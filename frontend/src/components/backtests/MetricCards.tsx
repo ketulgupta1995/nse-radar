@@ -14,11 +14,17 @@ interface Row {
 const ROWS: Row[] = [
   {
     label: "Yearly return",
-    explain: "How much the strategy grew per year on average (CAGR), next to the Nifty 500 index over the same days.",
+    explain: "How much the strategy grew per year on average (CAGR), next to the Nifty 500 index and the average stock (every stock in the tested universe, equally weighted) over the same days.",
     render: (m) => (
       <>
         <Num value={m.cagr} kind="pct" colored /> <span className="muted">vs index </span>
         <Num value={m.bench_cagr} kind="pct" />
+        {m.ew_cagr != null && (
+          <>
+            {" "}<span className="muted">· average stock </span>
+            <Num value={m.ew_cagr} kind="pct" />
+          </>
+        )}
       </>
     ),
   },

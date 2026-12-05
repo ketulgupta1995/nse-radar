@@ -189,8 +189,10 @@ def _load(r: sqlite3.Row | None, explore_runs: int = 0) -> dict:
         out[k] = json.loads(r[k]) if r[k] else None
     out["explore_runs"] = explore_runs
     out["attempt"] = (out["metrics"] or {}).get("attempt") if r["kind"] == "final" else None
+    out["profile"] = None
     if out["metrics"]:
         out["metrics"].pop("final_warnings", None)
+        out["profile"] = out["metrics"].pop("profile", None)
     return out
 
 

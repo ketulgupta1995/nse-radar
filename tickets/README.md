@@ -41,7 +41,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N024 | Swing strategies as backtest presets | N023 | sonnet | done |
 | N025 | Swing radar | N024 | sonnet | done |
 | N026 | Strategy trades on the stock chart | N024 | sonnet | done |
-| N027 | Equal-weight benchmark and "where it worked" | — | sonnet | todo |
+| N027 | Equal-weight benchmark and "where it worked" | — | sonnet | done |
 | N028 | Walk-forward rotation over a batch | N027 | sonnet | todo |
 | N029 | NSE four-level classification | — | sonnet | todo |
 | N030 | Sector map | N029 | sonnet | todo |

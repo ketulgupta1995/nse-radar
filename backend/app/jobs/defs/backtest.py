@@ -70,6 +70,8 @@ def finish_row(bid: int, row, cfg: BacktestConfig, result: dict) -> None:
             pending = json.loads(row["metrics"] or "{}")
             result["metrics"]["attempt"] = pending.get("attempt")
             extra = pending.get("final_warnings", [])
+    if result.get("profile"):  # stored inside the metrics JSON: the table has no column for it
+        result["metrics"]["profile"] = result["profile"]
     warnings = [*metrics.warnings_for(result, cfg), *extra]
     equity = result["equity"]
     if len(equity) > MAX_POINTS:

@@ -52,6 +52,13 @@ export default function EquityChart({ points, oosStart }: Props) {
       });
       b.setData(bench.map((p) => ({ time: p.t as Time, value: p.bench as number })));
     }
+    const ew = points.filter((p) => p.ew !== undefined);
+    if (ew.length) {
+      const e = chart.addSeries(LineSeries, {
+        color: css("--muted", "#6a7385"), lineWidth: 1, lineStyle: 2, priceLineVisible: false, title: "Average stock",
+      });
+      e.setData(ew.map((p) => ({ time: p.t as Time, value: p.ew as number })));
+    }
     const at = oosMarkerTime(points, oosStart);
     if (at) {
       const marker: SeriesMarker<Time> = {

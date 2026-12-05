@@ -6,6 +6,7 @@ import type { Backtest, BacktestListItem, RunSummary } from "../api/types";
 import BacktestForm from "../components/backtests/BacktestForm";
 import EquityChart from "../components/backtests/EquityChart";
 import MetricCards from "../components/backtests/MetricCards";
+import ProfileTab from "../components/backtests/ProfileTab";
 import TradesTable from "../components/backtests/TradesTable";
 import WarningsBox from "../components/backtests/WarningsBox";
 import Num from "../components/Num";
@@ -14,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCloud } from "@/lib/cloud";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { toast } from "@/components/ui/toaster";
@@ -88,6 +90,27 @@ function List({ onNew }: { onNew: () => void }) {
         emptyHint="A backtest replays a buy rule on past prices to see how it would have done."
       />
     </>
+  );
+}
+
+function ResultTabs({ bt }: { bt: Backtest }) {
+  const main = bt.metrics && bt.equity && (
+    <>
+      <h3>Account value against the Nifty 500 and the average stock</h3>
+      <EquityChart points={bt.equity} oosStart={bt.kind === "explore" ? null : bt.metrics.oos_start} />
+      <MetricCards metrics={bt.metrics} kind={bt.kind} />
+    </>
+  );
+  if (!bt.profile || Object.keys(bt.profile).length === 0) return main;
+  return (
+    <Tabs defaultValue="results">
+      <TabsList>
+        <TabsTrigger value="results">Results</TabsTrigger>
+        <TabsTrigger value="worked">Where it worked</TabsTrigger>
+      </TabsList>
+      <TabsContent value="results">{main}</TabsContent>
+      <TabsContent value="worked"><ProfileTab profile={bt.profile} /></TabsContent>
+    </Tabs>
   );
 }
 
@@ -185,9 +208,7 @@ function Result({ id }: { id: number }) {
       <WarningsBox warnings={bt.warnings ?? []} />
       {bt.metrics && bt.equity && (
         <>
-          <h3>Account value against the Nifty 500</h3>
-          <EquityChart points={bt.equity} oosStart={bt.kind === "explore" ? null : bt.metrics.oos_start} />
-          <MetricCards metrics={bt.metrics} kind={bt.kind} />
+          <ResultTabs bt={bt} />
           {bt.kind === "explore" && bt.explore_runs > 1 && (
             <p className="text-muted-foreground">
               {bt.explore_runs} backtests have been run on this training period. The best of many always looks better than it really is.

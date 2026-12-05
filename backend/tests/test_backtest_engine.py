@@ -489,3 +489,54 @@ def test_initial_capital_is_validated():
         _t105_cfg(initial_capital=0)
     with pytest.raises(ValueError):
         _t105_cfg(initial_capital=5_000)
+
+
+def _ew_frames(closes: dict[str, list[float]]) -> dict:
+    out = {}
+    for sym, c in closes.items():
+        n = len(c)
+        o = np.array(c, dtype=float)
+        out[sym] = pd.DataFrame(
+            {"open": o, "high": o + 0.5, "low": o - 0.5, "close": o, "volume": np.ones(n)}, index=IDX[:n]
+        )
+    return out
+
+
+def test_equal_weight_line_matches_hand_calculation_and_clips():
+    frames = _ew_frames({
+        "A": [100, 110, 121, 121],  # +10%, +10%, 0
+        "B": [100, 90, 90, 99],  # -10%, 0, +10%
+        "C": [100, 100, 300, 300],  # 0, +200% (clipped to +35%), 0
+    })
+    r = run_backtest(cfg([{"type": "time_stop", "params": {"days": 5}}]), frames=frames, bench=None, fund={})
+    ew = [p["ew"] for p in r["equity"]]
+    day2 = (0.10 - 0.10 + 0.0) / 3
+    day3 = (0.10 + 0.0 + 0.35) / 3
+    day4 = (0.0 + 0.10 + 0.0) / 3
+    expected = 1_000_000 * np.cumprod([1, 1 + day2, 1 + day3, 1 + day4])
+    assert ew == pytest.approx(list(expected), abs=0.01)
+
+
+def test_equal_weight_line_respects_the_eligible_mask():
+    frames = _ew_frames({"A": [100, 110, 121], "B": [100, 50, 25]})
+    elig = {
+        "A": pd.Series(True, index=IDX[:3]),
+        "B": pd.Series(False, index=IDX[:3]),
+    }
+    r = run_backtest(
+        cfg([{"type": "time_stop", "params": {"days": 5}}]), frames=frames, bench=None, fund={}, eligible=elig
+    )
+    assert [p["ew"] for p in r["equity"]] == pytest.approx([1_000_000, 1_100_000, 1_210_000], abs=0.01)
+
+
+def test_result_carries_a_profile_that_adds_up_to_the_trades():
+    r = run_backtest(
+        cfg([{"type": "time_stop", "params": {"days": 3}}], max_positions=1),
+        frames={"A": flat(), "B": flat(signal_days=(2, 12))},
+        bench=None,
+        fund={},
+    )
+    prof = r["profile"]
+    assert r["trades"]
+    for g in ("trend", "volatility", "strength", "market", "price"):
+        assert sum(b["n"] for b in prof[g].values()) == len(r["trades"])

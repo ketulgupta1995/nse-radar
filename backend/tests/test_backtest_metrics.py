@@ -244,3 +244,29 @@ def test_churn_warning_for_very_short_trades():
     assert metrics.CHURN not in metrics.warnings_for(res)
     res = {**base, "trades": [trade(1)] * 5, "metrics": {"all": {"trades": 5, "avg_days": 2.0}}}
     assert metrics.CHURN not in metrics.warnings_for(res)  # too few trades to judge
+
+
+def test_ew_cagr_in_metrics():
+    eq = curve([100, 200], bench=[100, 150])
+    for e in eq:
+        e["ew"] = e["v"] / 2
+    m = metrics.compute_metrics(eq, [], "2020-01-01", "2020-12-31")
+    assert m["ew_cagr"] is not None
+    assert metrics.compute_metrics(curve([100, 200]), [], "2020-01-01", "2020-12-31")["ew_cagr"] is None
+
+
+def test_profile_and_ew_are_stored_and_old_results_still_load(world, client):
+    bid, got = _run(client, _cfg())
+    assert all("ew" in p for p in got["equity"])
+    assert got["metrics"]["is"]["ew_cagr"] is not None
+    assert "profile" not in got["metrics"]
+    assert sum(b["n"] for b in got["profile"]["trend"].values()) == len(got["trades"])
+    with db.tx() as c:  # an old row: no ew on the points, no profile in the metrics JSON
+        row = c.execute("SELECT metrics, equity FROM backtests WHERE id=?", (bid,)).fetchone()
+        old_m = json.loads(row["metrics"])
+        old_m.pop("profile")
+        old_eq = [{k: v for k, v in p.items() if k != "ew"} for p in json.loads(row["equity"])]
+        c.execute("UPDATE backtests SET metrics=?, equity=? WHERE id=?",
+                  (json.dumps(old_m), json.dumps(old_eq), bid))  # fmt: skip
+    old = client.get(f"/api/backtests/{bid}").json()
+    assert old["profile"] is None and "ew" not in old["equity"][0]

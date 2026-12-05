@@ -61,6 +61,8 @@ def compute_metrics(equity: list[dict], trades: list[dict], start: str, end: str
     cagr = _cagr(vals, dates)
     bpts = [(e["t"], e["bench"]) for e in eq if e.get("bench") is not None]
     bench = _cagr([b for _, b in bpts], [t for t, _ in bpts]) if bpts else None
+    epts = [(e["t"], e["ew"]) for e in eq if e.get("ew") is not None]
+    ew = _cagr([v for _, v in epts], [t for t, _ in epts]) if epts else None
     s = pd.Series(vals, dtype=float)
     dd = float((s / s.cummax() - 1).min() * 100) if len(s) else None
     vol = float(s.pct_change().std() * math.sqrt(252) * 100) if len(s) > 2 else None
@@ -73,6 +75,7 @@ def compute_metrics(equity: list[dict], trades: list[dict], start: str, end: str
     return {
         "cagr": _r(cagr),
         "bench_cagr": _r(bench),
+        "ew_cagr": _r(ew),
         "excess": _r(cagr - bench) if cagr is not None and bench is not None else None,
         "max_drawdown": _r(dd),
         "volatility": _r(vol),

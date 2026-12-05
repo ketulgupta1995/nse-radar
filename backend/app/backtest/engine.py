@@ -14,6 +14,7 @@ from app.analytics import frames as frames_mod
 from app.analytics import fundamentals, indicators, rules
 from app.backtest import exits as exits_mod
 from app.backtest import history as history_mod
+from app.backtest import profile as profile_mod
 from app.backtest import universe as universe_mod
 from app.backtest.costs import fill_price, trade_costs
 
@@ -574,7 +575,11 @@ def run_backtest(
 
     warnings.extend(_industry_warning(cfg, d, trades))
     _add_bench(equity, d.dates, bench, cfg.initial_capital)
-    return {"equity": equity, "trades": trades, "metrics": {}, "warnings": warnings}
+    _add_ew(equity, _ew_curve(d, eligible, cfg.initial_capital, shared))
+    traded = sorted({t["symbol"] for t in trades})
+    inds = industries if industries is not None else _industry_map(traded, None, real or shared is not None)
+    prof = profile_mod.profile(trades, frames, bench, inds)
+    return {"equity": equity, "trades": trades, "metrics": {}, "warnings": warnings, "profile": prof}
 
 
 def _ranked(d: _Data, t: int, has_bar, exclude: dict) -> list:
@@ -645,3 +650,48 @@ def _add_bench(equity: list[dict], dates: pd.DatetimeIndex, bench, capital: floa
     for row, dt in zip(equity, dates, strict=True):
         if dt in scaled.index:
             row["bench"] = round(float(scaled[dt]), 2)
+
+
+EW_CLIP = 0.35  # a stock's daily return is clipped to +-35% (bad ticks, splits that slipped through)
+
+
+def _eligible_array(d: _Data, eligible: dict | None) -> np.ndarray | None:
+    """(days x symbols) bool of the point-in-time universe mask; None when every stock counts always."""
+    if not eligible:
+        return None
+    arr = np.ones(d.close.shape, dtype=bool)
+    for j, sym in enumerate(d.symbols):
+        mask = eligible.get(sym)
+        if mask is not None:
+            arr[:, j] = mask.reindex(d.dates, fill_value=False).to_numpy(dtype=bool)
+    return arr
+
+
+def _ew_curve(d: _Data, eligible: dict | None, capital: float, shared=None) -> np.ndarray:
+    """Equal-weight universe value per day, compounded from `capital` (flat on days with no stock)."""
+    n = len(d.dates)
+    if not n or not d.symbols:
+        return np.array([])
+    key = ("ew", d.dates[0], d.dates[-1], n, capital, id(eligible))
+    if shared is not None and key in shared.arrays:
+        return shared.arrays[key]
+    prev = np.vstack([np.full((1, d.close.shape[1]), np.nan), d.close_ff[:-1]])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ret = np.clip(d.close / prev - 1, -EW_CLIP, EW_CLIP)
+    ok = ~np.isnan(ret)
+    elig = _eligible_array(d, eligible)
+    if elig is not None:
+        ok &= elig
+    cnt = ok.sum(axis=1)
+    tot = np.where(ok, ret, 0.0).sum(axis=1)
+    daily = np.where(cnt > 0, tot / np.maximum(cnt, 1), 0.0)
+    daily[0] = 0.0
+    curve = capital * np.cumprod(1 + daily)
+    if shared is not None:
+        shared.arrays[key] = curve
+    return curve
+
+
+def _add_ew(equity: list[dict], curve: np.ndarray) -> None:
+    for row, v in zip(equity, curve, strict=False):
+        row["ew"] = round(float(v), 2)

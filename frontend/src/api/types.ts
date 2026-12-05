@@ -603,6 +603,7 @@ export interface BacktestConfig {
 export interface MetricSet {
   cagr: number | null;
   bench_cagr: number | null;
+  ew_cagr?: number | null;
   excess: number | null;
   max_drawdown: number | null;
   volatility: number | null;
@@ -629,6 +630,7 @@ export interface EquityPoint {
   t: string;
   v: number;
   bench?: number;
+  ew?: number;
 }
 
 export interface BacktestTrade {
@@ -643,6 +645,16 @@ export interface BacktestTrade {
   reason: string;
   days: number;
 }
+
+export interface ProfileBucket {
+  n: number;
+  win_rate: number;
+  avg_pct: number;
+  total_pnl: number;
+}
+
+/** {group: {bucket: stats}} - groups are trend, volatility, strength, market, price, industry. */
+export type BacktestProfile = Record<string, Record<string, ProfileBucket>>;
 
 export interface BacktestListItem {
   id: number;
@@ -666,6 +678,7 @@ export interface Backtest extends Omit<BacktestListItem, "metrics"> {
   metrics: Metrics | null;
   equity: EquityPoint[] | null;
   trades: BacktestTrade[] | null;
+  profile?: BacktestProfile | null;
   warnings: string[] | null;
 }
 
