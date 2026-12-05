@@ -57,5 +57,5 @@ test("on a laptop the heights are unchanged", () => {
   act(() => setPhone(false));
   render(<PriceChart data={data} active={[]} catalogue={[]} />);
   expect(screen.getByTestId("chart-main").style.height).toBe("");
-  expect(h.heights).toEqual([380, 140]);
+  expect(h.heights).toEqual([520, 140]);
 });

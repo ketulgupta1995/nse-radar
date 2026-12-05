@@ -463,9 +463,10 @@ export default function Stock() {
         />
       )}
       {phone && phoneBody}
-      {!phone && <div className="grid grid-cols-[minmax(0,13fr)_minmax(0,7fr)] items-start gap-4">
-        <div className="flex min-w-0 flex-col gap-4">
-          {chartCard}
+      {!phone && <div className="flex min-w-0 flex-col gap-4">
+        {chartCard}
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+        <div className="min-w-0">
           <QuarterlyTable fundamentals={fund} labels={labels} />
         </div>
         <Card className="min-w-0 p-3">
@@ -494,6 +495,7 @@ export default function Stock() {
             </TabsContent>
           </Tabs>
         </Card>
+        </div>
       </div>}
     </div>
   );

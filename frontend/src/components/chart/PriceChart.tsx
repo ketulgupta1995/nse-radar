@@ -88,7 +88,7 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
     const neg = c.down;
 
     // phone: height is max(220px, 60% of the width); lightweight-charts' own touch pan/zoom stays on
-    const mainH = () => (phone ? Math.max(220, Math.round(main.clientWidth * 0.6)) : 380);
+    const mainH = () => (phone ? Math.max(220, Math.round(main.clientWidth * 0.6)) : 520);
     const subH = phone ? 100 : 140;
     const chart: IChartApi = createChart(main, { ...opts, height: mainH(), width: main.clientWidth });
     const candles = chart.addSeries(CandlestickSeries, {
