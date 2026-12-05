@@ -6,6 +6,7 @@ import {
   Filter,
   FlaskConical,
   LayoutDashboard,
+  Lightbulb,
   LineChart,
   ListChecks,
   Newspaper,
@@ -17,6 +18,7 @@ import type { JSX } from "react";
 import Alerts from "./pages/Alerts";
 import Backtests from "./pages/Backtests";
 import Dashboard from "./pages/Dashboard";
+import Ideas from "./pages/Ideas";
 import Journal from "./pages/Journal";
 import NotFound from "./pages/NotFound";
 import Jobs from "./pages/Jobs";
@@ -57,6 +59,7 @@ export const routes: AppRoute[] = [
   { path: "/backtests/new", label: "New backtest", nav: false, element: <Backtests /> },
   { path: "/backtests/:id", label: "Backtest", nav: false, element: <Backtests /> },
   { path: "/track-record", label: "Track record", nav: true, group: "Validate", icon: LineChart, element: <TrackRecord /> },
+  { path: "/ideas", label: "Logged ideas", nav: true, group: "Validate", icon: Lightbulb, element: <Ideas /> },
   { path: "/jobs", label: "Jobs", nav: true, group: "System", icon: ListChecks, element: <Jobs /> },
   { path: "/sources", label: "Sources", nav: true, group: "System", icon: Database, element: <Sources /> },
   { path: "/alerts", label: "Alerts", nav: true, group: "Money", icon: Bell, element: <Alerts /> },

@@ -7,6 +7,7 @@ import type { ChecklistQuestions, Idea, IdeasPage, JournalStats, Position, Signa
 import EntryChecklist from "../components/checklist/EntryChecklist";
 import Journal from "../pages/Journal";
 import Portfolio from "../pages/Portfolio";
+import Ideas from "../pages/Ideas";
 import TrackRecord from "../pages/TrackRecord";
 import { setPhone } from "./phone";
 
@@ -106,7 +107,7 @@ test("Journal phone: closed trades render as cards, newest first", async () => {
   expect(screen.getAllByTestId("phone-card").length).toBeGreaterThan(0);
 });
 
-test("Track record phone: metrics are cards, ideas are cards, timeline opens on tap", async () => {
+test("Track record + Logged ideas phone: metrics are cards, ideas are cards, timeline opens on tap", async () => {
   const summary: SignalsSummary = {
     groups: [
       { key: "screen:1", label: "Momentum", kind: "screen", n_closed: 5, n_open: 2, n_pending: 0, hit_rate_pct: 60,
@@ -131,6 +132,8 @@ test("Track record phone: metrics are cards, ideas are cards, timeline opens on 
   await waitFor(() => expect(screen.getByTestId("group-block")).toBeTruthy());
   expect(screen.getByText("Win rate")).toBeTruthy();
   expect(screen.getByText("+1.4R")).toBeTruthy();
+  cleanup();
+  wrap(<Ideas />);
   const card = await screen.findByTestId("phone-card");
   expect(card.textContent).toContain("Return");
   expect(card.textContent).toContain("+2.5%");

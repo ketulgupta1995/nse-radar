@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -72,48 +72,10 @@ test("empty state", async () => {
   await waitFor(() => expect(screen.getByText(/Nothing logged yet/)).toBeTruthy());
 });
 
-test("default load asks for open ideas in the last 90 days and shows tab counts", async () => {
+test("links to the logged ideas page instead of listing them", async () => {
   const spy = mock([idea]);
   view();
-  await waitFor(() => expect(screen.getAllByText("TCS").length).toBeGreaterThan(0));
-  const first = ideaCalls(spy)[0];
-  expect(first).toMatch(/^\/signals\/ideas\?status=open&since=\d{4}-\d{2}-\d{2}&limit=50&offset=0$/);
-  const tabs = screen.getAllByRole("tab");
-  expect(tabs.map((t) => t.textContent)).toEqual(["Open4", "Pending entry2", "Closed7", "All13"]);
-  expect(screen.getByText("+2 more days")).toBeTruthy();
-});
-
-test("closed tab shows the Ended column and refetches", async () => {
-  const spy = mock([idea]);
-  view();
-  await waitFor(() => expect(screen.getAllByText("TCS").length).toBeGreaterThan(0));
-  fireEvent.click(screen.getByRole("tab", { name: /Closed/ }));
-  await waitFor(() => expect(screen.getByText("Ended")).toBeTruthy());
-  expect(ideaCalls(spy).some((p) => p.includes("status=closed"))).toBe(true);
-  expect(screen.getAllByText(/Hit target/).length).toBeGreaterThan(0);
-});
-
-test("search box refetches with q after the debounce", async () => {
-  const spy = mock([idea]);
-  view();
-  await waitFor(() => expect(screen.getAllByText("TCS").length).toBeGreaterThan(0));
-  vi.useFakeTimers();
-  fireEvent.change(screen.getByLabelText("Find a stock"), { target: { value: "tcs" } });
-  await act(async () => {
-    vi.advanceTimersByTime(300);
-  });
-  vi.useRealTimers();
-  await waitFor(() => expect(ideaCalls(spy).some((p) => p.includes("q=tcs"))).toBe(true));
-});
-
-test("selected idea shows its timeline and best/worst points", async () => {
-  mock([idea]);
-  view();
-  await waitFor(() => expect(screen.getByText(/Picked 3 times/)).toBeTruthy());
-  expect(screen.getByText("graded from here")).toBeTruthy();
-  expect(screen.getByText("Best point")).toBeTruthy();
-  expect(screen.getByText("+1.2R")).toBeTruthy();
-  expect(screen.getByText("-0.3R")).toBeTruthy();
-  fireEvent.keyDown(document, { key: "Escape" });
-  await waitFor(() => expect(screen.getByText(/Select an idea/)).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("too early")).toBeTruthy());
+  expect(screen.getByRole("link", { name: /See every logged idea/ }).getAttribute("href")).toBe("/ideas");
+  expect(ideaCalls(spy)).toEqual([]);
 });
