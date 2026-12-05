@@ -83,6 +83,7 @@ LIGHT = [
     "/api/backtests/exits",
     "/api/backtests/swing-presets",
     "/api/backtests/{backtest_id}",
+    "/api/swing/radar",
     "/api/signals",
     "/api/signals/summary",
     "/api/signals/ideas",

@@ -809,3 +809,25 @@ export interface ResearchReport {
   /** The stock has its own page in this app. */
   tracked: boolean;
 }
+
+/** One stock on the swing radar (GET /swing/radar). */
+export interface SwingRadarRow {
+  symbol: string;
+  name: string;
+  state: "triggered" | "forming";
+  strategies: string[];
+  close: number;
+  trigger: number | null;
+  stop: number;
+  target: number;
+  risk_pct: number;
+  dist_pct: number | null;
+  rs63: number | null;
+  industry: string | null;
+}
+
+export interface SwingRadar {
+  at: string | null;
+  as_of?: string | null;
+  rows: SwingRadarRow[];
+}
