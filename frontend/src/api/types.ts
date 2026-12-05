@@ -309,6 +309,24 @@ export interface SmcRead {
   trend: "up" | "down" | "range";
 }
 
+export interface StrategyTrade {
+  entry_date: string;
+  entry: number;
+  exit_date: string;
+  exit: number;
+  reason: string;
+  stop: number | null;
+  target: number | null;
+  pnl_pct: number;
+  days: number;
+}
+
+export interface StrategyTrades {
+  preset: string;
+  trades: StrategyTrade[];
+  summary: { trades: number; win_rate: number | null; avg_pct: number | null; total_pct: number | null };
+}
+
 export interface IndicatorParam {
   name: string;
   kind: "int" | "float";

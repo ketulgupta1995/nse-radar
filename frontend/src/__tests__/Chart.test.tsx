@@ -9,13 +9,16 @@ const h = vi.hoisted(() => ({
   setVisibleRange: vi.fn(),
   fitContent: vi.fn(),
   series: [] as object[],
+  markers: [] as { time: string }[][],
   crosshair: null as null | ((p: unknown) => void),
 }));
 vi.mock("lightweight-charts", () => ({
   CandlestickSeries: "candles",
   HistogramSeries: "hist",
   LineSeries: "line",
-  createSeriesMarkers: () => undefined,
+  createSeriesMarkers: (_s: unknown, m: { time: string }[]) => {
+    h.markers.push(m);
+  },
   createChart: () => ({
     addSeries: () => {
       const s = { setData: () => undefined, priceScale: () => ({ applyOptions: () => undefined }) };
@@ -38,6 +41,7 @@ vi.mock("lightweight-charts", () => ({
 
 beforeEach(() => {
   h.series.length = 0;
+  h.markers.length = 0;
   h.setVisibleRange.mockClear();
   h.fitContent.mockClear();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -105,4 +109,22 @@ test("smart-money layers add zone lines and markers", () => {
   h.series.length = 0;
   render(<PriceChart data={data} active={[]} catalogue={[]} />);
   expect(withSmc - h.series.length).toBe(4); // two zones, a top and a bottom line each
+});
+
+test("strategy trades add entry and exit markers, merged in time order with the smart-money ones", () => {
+  const trades = [
+    { entry_date: "2026-10-01", entry: 3, exit_date: "2026-11-06", exit: 5, reason: "target", stop: 2, target: 5, pnl_pct: 4.2, days: 1 },
+  ];
+  const smc = {
+    swings: [], events: [{ t: "2026-10-01", kind: "BOS", dir: "up", level: 4 }], order_blocks: [], fvgs: [], sweeps: [], trend: "up",
+  };
+  render(<PriceChart data={data} active={[]} catalogue={[]} />);
+  const plain = h.series.length;
+  cleanup();
+  h.series.length = 0;
+  render(<PriceChart data={data} active={[]} catalogue={[]} smc={smc as never} trades={trades} />);
+  expect(h.series.length - plain).toBe(2); // a stop line and a target line
+  const m = h.markers[h.markers.length - 1];
+  expect(m.map((x) => x.time)).toEqual(["2026-10-01", "2026-10-01", "2026-11-06"]);
+  expect(m.map((x) => (x as { text?: string }).text)).toContain("+4.2%");
 });

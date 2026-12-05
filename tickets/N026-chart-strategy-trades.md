@@ -19,3 +19,5 @@ SPEC §18, §12.2, §17.5. market-lab (reference only): `lab/swing_live.py` (`tr
 - All checks pass.
 
 ## Notes for the planner
+- Costs: pnl_pct uses a notional Rs 1,00,000 trade so the fixed charges (DP, brokerage cap) count the way they do in the engine. A trade still open at the last bar is shown with reason "still open", at the last close, no slippage (as the engine's "end of test").
+- Trades carry the stop/target at entry; a trailing stop's later moves are not drawn. The benchmark is loaded only when a preset's rule uses `rel_strength` or `index_vs_sma`.

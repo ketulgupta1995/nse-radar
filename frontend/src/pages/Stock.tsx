@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { ApiError, api } from "../api/client";
-import type { FundField, Fundamentals, IndicatorDef, Position, PriceSeries, SmcRead, SourceInfo, SymbolInfo } from "../api/types";
+import type { FundField, Fundamentals, IndicatorDef, Position, PriceSeries, SmcRead, SourceInfo, StrategyTrades, SwingPreset, SymbolInfo } from "../api/types";
 import IndicatorPicker, { loadSelection, saveSelection } from "../components/chart/IndicatorPicker";
 import PriceChart from "../components/chart/PriceChart";
 import AskClaude from "../components/ai/AskClaude";
@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -47,6 +48,21 @@ const SMC_HELP =
   "Sweep: price pokes past a recent high or low, then closes back inside, as if stops were grabbed. " +
   "HH, HL, LH, LL label each swing as a higher or lower high or low than the one before.";
 
+const STRATEGY_KEY = "nr.strategy";
+
+function loadStrategy(): string {
+  try {
+    return localStorage.getItem(STRATEGY_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+const DISCLAIMER = "Educational, rules-based output from public data. Not investment advice.";
+const STRATEGY_HELP =
+  "Pick a ready-made swing strategy to see every trade it would have taken on this stock in the past: a Buy arrow when it would have bought, " +
+  "a coloured arrow with the result when it would have sold, and dashed lines for its stop-loss (red) and profit target (green).";
+
 function startFor(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() - days);
@@ -62,6 +78,41 @@ interface PastAsk {
 }
 
 const ASK_LABELS: Record<string, string> = { stock_brief: "Brief", thesis_draft: "Draft thesis", checklist_challenge: "Challenge" };
+
+function StrategySummary({ data }: { data: StrategyTrades }) {
+  const { summary: s } = data;
+  return (
+    <section aria-label="Strategy results" className="mt-2 text-sm">
+      {s.trades === 0 ? (
+        <p className="muted">This strategy would not have taken any trade on this stock.</p>
+      ) : (
+        <div className="m-0 flex flex-wrap gap-x-6 gap-y-1">
+          <div>
+            <span className="text-muted-foreground">Trades</span>
+            <Explain text="How many times this strategy would have bought and later sold this stock." />{" "}
+            <span className="font-semibold"><Num value={s.trades} /></span>
+          </div>
+          <div>
+            <span className="text-muted-foreground">Win rate</span>
+            <Explain text="The share of those trades that ended in a profit after costs." />{" "}
+            <span className="font-semibold">{s.win_rate !== null && <Num value={s.win_rate} kind="pct" digits={0} />}</span>
+          </div>
+          <div>
+            <span className="text-muted-foreground">Average return per trade</span>
+            <Explain text="The typical gain or loss of one trade, after brokerage, taxes and slippage." />{" "}
+            <span className="font-semibold">{s.avg_pct !== null && <Num value={s.avg_pct} kind="pct" colored />}</span>
+          </div>
+          <div>
+            <span className="text-muted-foreground">Total of all trades</span>
+            <Explain text="All the trade returns added up. Trades are one at a time, so this is not the same as compounding." />{" "}
+            <span className="font-semibold">{s.total_pct !== null && <Num value={s.total_pct} kind="pct" colored />}</span>
+          </div>
+        </div>
+      )}
+      <p className="disclaimer">{DISCLAIMER}</p>
+    </section>
+  );
+}
 
 export default function Stock() {
   const { symbol = "" } = useParams();
@@ -82,6 +133,9 @@ export default function Stock() {
   const [askTick, setAskTick] = useState(0);
   const [smcOn, setSmcOn] = useState(loadSmcOn);
   const [smc, setSmc] = useState<SmcRead | null>(null);
+  const [presets, setPresets] = useState<SwingPreset[]>([]);
+  const [strategy, setStrategy] = useState(loadStrategy);
+  const [strat, setStrat] = useState<StrategyTrades | null>(null);
   const phone = useIsPhone();
   const [phoneTab, setPhoneTab] = useState("overview");
   const [menu, setMenu] = useState(false);
@@ -158,6 +212,32 @@ export default function Stock() {
     };
   }, [symbol, smcOn]);
 
+  useEffect(() => {
+    api.get<SwingPreset[]>("/backtests/swing-presets").then(setPresets).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    setStrat(null);
+    if (!strategy) return;
+    let stale = false;
+    api
+      .get<StrategyTrades>(`/prices/${encodeURIComponent(symbol)}/strategy-trades?preset=${encodeURIComponent(strategy)}`)
+      .then((r) => !stale && setStrat(r))
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [symbol, strategy]);
+
+  const pickStrategy = (key: string) => {
+    setStrategy(key);
+    try {
+      localStorage.setItem(STRATEGY_KEY, key);
+    } catch {
+      /* private mode: the choice just isn't remembered */
+    }
+  };
+
   const toggleSmc = (on: boolean) => {
     setSmcOn(on);
     try {
@@ -188,10 +268,21 @@ export default function Stock() {
           Smart money
         </Button>
         <Explain text={SMC_HELP} />
+        <label className="ml-4 flex items-center gap-1 text-sm">
+          Strategy
+          <Select value={strategy} onChange={(e) => pickStrategy(e.target.value)}>
+            <option value="">None</option>
+            {presets.map((p) => (
+              <option key={p.key} value={p.key}>{p.name}</option>
+            ))}
+          </Select>
+        </label>
+        <Explain text={STRATEGY_HELP} />
       </div>
       {chartError && <p className="neg">{chartError}</p>}
       {!series && !chartError && <Skeleton className="mt-2 h-80" />}
-      {series && series.bars.length > 0 && <PriceChart data={series} active={active} catalogue={catalogue} smc={smcOn ? smc : null} />}
+      {series && series.bars.length > 0 && <PriceChart data={series} active={active} catalogue={catalogue} smc={smcOn ? smc : null} trades={strat?.trades} />}
+      {strategy && strat && <StrategySummary data={strat} />}
       {series && series.bars.length === 0 && <EmptyState title="No prices for this stock yet." className="mt-2" />}
     </Card>
   );

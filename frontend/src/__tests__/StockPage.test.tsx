@@ -10,7 +10,10 @@ vi.mock("../components/chart/PriceChart", () => ({
   default: ({ smc }: { smc?: { trend: string } | null }) => <div>chart{smc ? ` smc:${smc.trend}` : ""}</div>,
 }));
 
-beforeEach(() => localStorage.removeItem("nr.smc"));
+beforeEach(() => {
+  localStorage.removeItem("nr.smc");
+  localStorage.removeItem("nr.strategy");
+});
 
 let tft: Record<string, unknown> = {};
 
@@ -20,6 +23,9 @@ beforeEach(() => {
   vi.spyOn(api, "get").mockImplementation(async (p: string) => {
     if (p.startsWith("/symbols/TCS"))
       return { symbol: "TCS", name: "Tata Consultancy", last_close: 4000, change_pct: -1.5, last_date: "2026-11-06", bars_source: "nse", in_watchlist: false, open_position_id: null, ...tft } as never;
+    if (p === "/backtests/swing-presets") return [{ key: "breakout20", name: "Breakout 20", description: "d", entry_rule: {}, exits: [] }] as never;
+    if (p.includes("/strategy-trades"))
+      return { preset: "breakout20", trades: [], summary: { trades: 7, win_rate: 57.1, avg_pct: 2.4, total_pct: 16.8 } } as never;
     if (p.endsWith("/smc")) return { swings: [], events: [], order_blocks: [], fvgs: [], sweeps: [], trend: "up" } as never;
     if (p.startsWith("/prices/")) return { bars: [{ t: "2026-11-06", o: 1, h: 2, l: 1, c: 2, v: 1 }], indicators: {} } as never;
     if (p.startsWith("/fundamentals/fields") || p.startsWith("/indicators") || p.startsWith("/sources") || p.startsWith("/ai/requests")) return [] as never;
@@ -61,6 +67,23 @@ test("Smart money toggle is off by default, then fetches once and passes smc to 
   expect(await screen.findByText("chart smc:up")).toBeTruthy();
   expect(smcCalls()).toBe(1);
   expect(localStorage.getItem("nr.smc")).toBe("1");
+});
+
+test("choosing a strategy fetches its trades, shows the summary and is remembered", async () => {
+  page();
+  await screen.findByText("TCS");
+  const get = api.get as unknown as ReturnType<typeof vi.fn>;
+  const calls = () => get.mock.calls.filter((c) => String(c[0]).includes("/strategy-trades"));
+  expect(calls().length).toBe(0);
+  fireEvent.change(await screen.findByRole("combobox", { name: /Strategy/ }), { target: { value: "breakout20" } });
+  const results = await screen.findByLabelText("Strategy results");
+  expect(calls().map((c) => c[0])).toEqual(["/prices/TCS/strategy-trades?preset=breakout20"]);
+  expect(results.textContent).toContain("Win rate");
+  expect(results.textContent).toContain("57%");
+  expect(results.textContent).toContain("Not investment advice");
+  expect(localStorage.getItem("nr.strategy")).toBe("breakout20");
+  fireEvent.change(screen.getByRole("combobox", { name: /Strategy/ }), { target: { value: "" } });
+  expect(screen.queryByLabelText("Strategy results")).toBeNull();
 });
 
 test("trade-for-trade badge shows only for BE/BZ stocks", async () => {
