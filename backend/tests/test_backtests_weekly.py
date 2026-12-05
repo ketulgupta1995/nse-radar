@@ -55,6 +55,22 @@ def test_replaces_last_week_and_keeps_other_backtests():
     assert json.loads(rows[1]["config"])["max_positions"] == 5  # setup borrowed from "Mine"
 
 
+def test_clears_running_rows_left_by_an_earlier_crash():
+    weekly.make_rows(date(2026, 11, 22))
+    with db.tx() as c:
+        c.execute("UPDATE backtests SET status='running', created_at='2026-11-22T08:00:00+05:30'")
+    weekly.make_rows(date(2026, 11, 29))
+    assert [r["status"] for r in _rows()] == ["queued", "queued"]
+
+
+def test_keeps_a_row_running_today():
+    weekly.make_rows(date(2026, 11, 29))
+    with db.tx() as c:
+        c.execute("UPDATE backtests SET status='running', created_at='2026-11-29T08:00:00+05:30'")
+    weekly.make_rows(date(2026, 11, 29))
+    assert [r["status"] for r in _rows()] == ["running", "running", "queued", "queued"]
+
+
 def test_scheduled_saturday_morning(monkeypatch):
     friday = datetime(2026, 11, 27, 18, 0, tzinfo=timeutil.now().tzinfo)
     monkeypatch.setattr(timeutil, "now", lambda: friday)

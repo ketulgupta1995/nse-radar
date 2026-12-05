@@ -80,6 +80,12 @@ def test_worker_count(monkeypatch):
     assert parallel.worker_count(cfgs) == 1  # one core kept free
 
 
+def test_worker_count_is_one_on_a_replica(monkeypatch):
+    monkeypatch.setattr(parallel.os, "cpu_count", lambda: 8)
+    monkeypatch.setattr(parallel.config, "REPLICA_PATH", "/tmp/replica.db")
+    assert parallel.worker_count([cfg(1), cfg(2), cfg(3)]) == 1  # workers would lock the replica file
+
+
 # ---- fake in-process pool --------------------------------------------------------------------
 
 

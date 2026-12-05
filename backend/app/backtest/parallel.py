@@ -9,7 +9,7 @@ import multiprocessing
 import os
 from collections.abc import Callable
 
-from app import db
+from app import config, db
 from app.backtest import batch
 from app.backtest.engine import BacktestConfig
 from app.jobs.context import StopRequested
@@ -23,7 +23,13 @@ PLUGIN_PACKAGES = (  # the packages main.py imports at startup
 
 
 def worker_count(cfgs: list[BacktestConfig]) -> int:
-    """How many processes to use; 1 means run in-process."""
+    """How many processes to use; 1 means run in-process.
+
+    Always 1 on an embedded replica (the Actions drain): every worker would open the same libsql replica
+    file while the parent syncs it, and libsql fails them with "database is locked".
+    """
+    if config.REPLICA_PATH:
+        return 1
     try:
         want = int(db.get_setting("backtest_workers"))
     except (KeyError, TypeError, ValueError):

@@ -41,9 +41,10 @@ def make_rows(today: date) -> list[int]:
     now = timeutil.now_iso()
     ids: list[int] = []
     with db.tx() as c:
-        c.execute(
-            "DELETE FROM backtests WHERE kind='explore' AND status <> 'running' AND name LIKE ?",
-            (PREFIX + "%",),
+        c.execute(  # a 'running' row from an earlier day is left over from a crashed run
+            "DELETE FROM backtests WHERE kind='explore' AND name LIKE ? "
+            "AND (status <> 'running' OR created_at < ?)",
+            (PREFIX + "%", today.isoformat()),
         )
         screens = c.execute("SELECT name, rule FROM screens ORDER BY id").fetchall()
         history = [
