@@ -36,5 +36,19 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N019 | Jobs, Sources and Settings on a phone, plus "Cloud" | N013, N005, N008 | sonnet | done |
 | N020 | Go live | N001–N011, N021 | Opus + owner | todo |
 | N021 | Cloud gaps found by the route audit | N009, N005 | opus | done |
+| N022 | Smart-money layers on the daily chart | — | sonnet | todo |
+| N023 | Swing-strategy indicators | — | sonnet | todo |
+| N024 | Swing strategies as backtest presets | N023 | sonnet | todo |
+| N025 | Swing radar | N024 | sonnet | todo |
+| N026 | Strategy trades on the stock chart | N024 | sonnet | todo |
+| N027 | Equal-weight benchmark and "where it worked" | — | sonnet | todo |
+| N028 | Walk-forward rotation over a batch | N027 | sonnet | todo |
+| N029 | NSE four-level classification | — | sonnet | todo |
+| N030 | Sector map | N029 | sonnet | todo |
+| N031 | Macro series: Nifty 50, India VIX, crude, USD/INR | — | sonnet | todo |
+| N032 | Research note (no Wikipedia) | N029, N030, N031 | sonnet | todo |
+| N033 | News tags and move since the headline | — | sonnet | todo |
 
 N012–N017 don't depend on the cloud tickets and can run while N001 waits on the owner.
+
+N022–N033 port market-lab's daily-data features (SPEC §18). Implemented by Sonnet one at a time; an Opus session reviews each diff and commits it.

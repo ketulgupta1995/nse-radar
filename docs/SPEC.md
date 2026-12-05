@@ -1777,3 +1777,14 @@ These override §8.3 and §10 where they differ.
 - `POST /api/custom-indicators/{id}/approve` → the still-pending indicator plus `run_id` (job `indicator_approve`). `sample` is no longer in the response; the 5 sample values are in the run's message.
 - Precomputed results that Vercel reads: settings `score_prices` (written by `screens_run`) and `bars_coverage` (written by `housekeeping`).
 
+
+## §18 Market Lab features (N022–N033)
+
+Owner decision, 2026-12-05: port the daily-data features of `~/ketul/claude_projects/market-lab` (MIT, the owner's copy) into nse-radar. **Wikipedia is never used.** Intraday/live features (Smart Money tape, 1-minute charts, intraday strategy lab) are out of scope.
+
+Rules for every §18 ticket:
+- market-lab code is a **reference**: read the function the ticket names and re-write it in nse-radar style (type hints, small functions, plug-ins, `logging`). Never import from market-lab, and never copy its HTTP code (nse-radar fetches only through `sources/`).
+- Everything runs on nse-radar's own daily data (`frames.load_frame`, `index_bars`, `fundamentals`, `quarters`). Heavy work (anything over the universe) is a **job** that writes a precomputed setting; Vercel routes read that setting or load at most one frame (§17.5). Every new GET route is added to `LIGHT` in `backend/tests/test_route_weight.py`.
+- Precomputed settings added by §18 (internal, not shown on the Settings page): `swing_radar` (N025), `sector_snapshot` (N030). Each is `{"at": iso time, ...}`.
+- Plain language and `<Explain>` on every number (AGENTS.md UI conventions). Every page works on a phone (§17.9).
+- Disclaimer line on every §18 page or panel that shows signals, scores or backtests: "Educational, rules-based output from public data. Not investment advice."
