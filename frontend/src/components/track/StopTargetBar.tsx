@@ -17,7 +17,7 @@ export function stopTargetPct(v: number, stop: number, target: number): number {
 /** Small bar from stop (left) to target (right): a tick at entry, a marker at today's price. */
 export default function StopTargetBar({ stop, target, entry, current, className }: Props) {
   if (stop == null || target == null || entry == null || current == null) {
-    return <span className="text-muted-foreground">Not entered yet</span>;
+    return <span className="whitespace-nowrap text-muted-foreground">Not entered yet</span>;
   }
   const e = stopTargetPct(entry, stop, target);
   const c = stopTargetPct(current, stop, target);

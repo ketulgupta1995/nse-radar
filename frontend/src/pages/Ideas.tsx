@@ -6,9 +6,9 @@ import { ApiError, api } from "../api/client";
 import type { Idea, IdeasPage, SignalGroup, SignalsSummary } from "../api/types";
 import Explain from "../components/Explain";
 import Num from "../components/Num";
-import IdeaPanel, { R, StatusPill, ideaStatus, seenLabel } from "../components/track/IdeaPanel";
-import StopTargetBar from "../components/track/StopTargetBar";
+import { BEST_WORST, R, StatusPill, ideaStatus, seenLabel } from "../components/track/IdeaPanel";
 import { Badge } from "@/components/ui/badge";
+import StopTargetBar from "../components/track/StopTargetBar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
@@ -17,7 +17,6 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { shortDay, todayIso } from "@/lib/dates";
-import { useIsPhone } from "@/lib/useIsPhone";
 import { cn } from "@/lib/utils";
 
 const EMPTY = "Nothing logged yet. New ideas are recorded each evening after the screens run.";
@@ -56,6 +55,46 @@ function FromChips({ idea }: { idea: Idea }) {
   );
 }
 
+function reasonText(r: unknown): string {
+  return typeof r === "string" ? r : JSON.stringify(r);
+}
+
+function Why({ idea }: { idea: Idea }) {
+  if (idea.reasons.length === 0) return <span className="text-muted-foreground">—</span>;
+  const text = idea.reasons.map(reasonText);
+  return (
+    <ul className="m-0 flex max-w-sm list-none md:min-w-56 flex-col gap-0.5 p-0 py-1.5 text-xs leading-snug" title={text.join("\n")}>
+      {text.map((t, i) => <li key={i}>{t}</li>)}
+    </ul>
+  );
+}
+
+const price = (v: number | null | undefined) => <Num value={v} kind="inr" digits={2} />;
+
+/** Stop ── bar ── Target, with entry and today's price underneath. */
+function Plan({ idea }: { idea: Idea }) {
+  const entered = ideaStatus(idea) !== "pending";
+  const cur = entered ? idea.current_price : null;
+  return (
+    <div className="flex flex-col gap-1 py-1.5 text-xs">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 md:flex-nowrap md:whitespace-nowrap">
+        <span className="neg" title="Stop">{price(idea.planned_stop)}</span>
+        {entered ? (
+          <StopTargetBar className="w-20 shrink-0" stop={idea.planned_stop} target={idea.planned_target} entry={idea.planned_entry} current={cur} />
+        ) : (
+          <span className="h-px w-20 shrink-0 border-t border-dashed border-border" aria-hidden />
+        )}
+        <span className="pos" title="Target">{price(idea.planned_target)}</span>
+      </div>
+      <div className="text-muted-foreground md:whitespace-nowrap">
+        Entry <span className="text-foreground">{price(idea.planned_entry)}</span>
+        {" · "}
+        {entered ? <>Now <span className="font-medium text-foreground">{price(cur)}</span></> : "not entered yet"}
+      </div>
+    </div>
+  );
+}
+
 function isTyping(t: EventTarget | null): boolean {
   return t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(t.tagName));
 }
@@ -72,8 +111,6 @@ function LoggedIdeas({ screens }: { screens: SignalGroup[] }) {
   const [qInput, setQInput] = useState(q);
   const [data, setData] = useState<IdeasPage | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selId, setSelId] = useState<number | null>(null);
-  const phone = useIsPhone();
 
   const update = (patch: Record<string, string>, keepPage = false) => {
     setParams(
@@ -112,7 +149,6 @@ function LoggedIdeas({ screens }: { screens: SignalGroup[] }) {
       .then((d) => {
         if (!live) return;
         setData(d);
-        setSelId((cur) => (cur != null && d.rows.some((r) => r.id === cur) ? cur : phone ? null : (d.rows[0]?.id ?? null)));
       })
       .catch((e) => live && setError(e instanceof ApiError ? e.message : String(e)));
     return () => {
@@ -122,7 +158,7 @@ function LoggedIdeas({ screens }: { screens: SignalGroup[] }) {
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
 
-  // keyboard: j/k move, / searches, Esc clears
+  // keyboard: / searches, Esc leaves the search box
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target)) {
@@ -133,19 +169,11 @@ function LoggedIdeas({ screens }: { screens: SignalGroup[] }) {
       if (e.key === "/") {
         e.preventDefault();
         document.getElementById("idea-search")?.focus();
-      } else if (e.key === "Escape") {
-        setSelId(null);
-      } else if ((e.key === "j" || e.key === "k") && rows.length) {
-        setSelId((cur) => {
-          const i = rows.findIndex((r) => r.id === cur);
-          const next = i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + (e.key === "j" ? 1 : -1)));
-          return rows[next].id;
-        });
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [rows]);
+  }, []);
 
   const closedTab = tab === "closed";
   const columns = useMemo<ColumnDef<Idea>[]>(
@@ -157,9 +185,7 @@ function LoggedIdeas({ screens }: { screens: SignalGroup[] }) {
         accessorFn: (i) => i.symbol,
         cell: ({ row }) => (
           <div className="py-1.5">
-            <Link to={`/stock/${row.original.symbol}`} className="font-mono font-medium" onClick={(e) => e.stopPropagation()}>
-              {row.original.symbol}
-            </Link>
+            <Link to={`/stock/${row.original.symbol}`} className="font-mono font-medium">{row.original.symbol}</Link>
             <div className="max-w-44 truncate text-xs text-muted-foreground">{row.original.name ?? ""}</div>
           </div>
         ),
@@ -179,46 +205,61 @@ function LoggedIdeas({ screens }: { screens: SignalGroup[] }) {
         },
       },
       { id: "from", header: "From", enableSorting: false, cell: ({ row }) => <FromChips idea={row.original} /> },
-      { id: "status", header: "Status", accessorFn: ideaStatus, cell: ({ row }) => <StatusPill status={ideaStatus(row.original)} /> },
-      closedTab
-        ? {
-            id: "ended",
-            header: "Ended",
-            accessorFn: (i) => i.outcome?.exit_date ?? "",
-            cell: ({ row }) => (
-              <span>
-                {row.original.outcome?.exit_reason ?? "—"}{" "}
-                <span className="num text-muted-foreground">{shortDay(row.original.outcome?.exit_date)}</span>
-              </span>
-            ),
-          }
-        : {
-            id: "progress",
-            header: () => <>Stop to target<Explain text="Where today's price sits between your stop (left) and target (right). The thin tick is the entry price." /></>,
-            enableSorting: false,
-            meta: { label: "Stop to target" },
-            cell: ({ row }) => {
-              const i = row.original;
-              const entered = ideaStatus(i) !== "pending";
-              return <StopTargetBar stop={i.planned_stop} target={i.planned_target} entry={i.planned_entry} current={entered ? i.current_price : null} />;
-            },
-          },
+      {
+        id: "status",
+        header: "Status",
+        accessorFn: (i) => (closedTab ? (i.outcome?.exit_date ?? "") : ideaStatus(i)),
+        cell: ({ row }) => {
+          const o = row.original.outcome;
+          return (
+            <div className="flex flex-col items-start gap-0.5">
+              <StatusPill status={ideaStatus(row.original)} />
+              {o?.status === "closed" && (
+                <span className="whitespace-nowrap text-xs text-muted-foreground">
+                  {o.exit_reason ?? "Ended"} <span className="num">{shortDay(o.exit_date)}</span>
+                </span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: "plan",
+        header: () => <>Plan<Explain text="Stop (red) on the left, target (green) on the right. On the bar the thin tick is the entry price and the marker is today's price. Entry and today's price are listed underneath." /></>,
+        enableSorting: false,
+        meta: { label: "Plan" },
+        cell: ({ row }) => <Plan idea={row.original} />,
+      },
       {
         id: "return",
-        header: () => <>Return<Explain text={closedTab ? "% gain or loss when the idea ended, after costs." : "% gain or loss so far, valued at the last close, after costs."} /></>,
+        header: () => <>Return<Explain text={`${closedTab ? "% gain or loss when the idea ended, after costs." : "% gain or loss so far, valued at the last close, after costs."} Below it: ${R_HELP}`} /></>,
         meta: { right: true, label: "Return" },
         sortUndefined: "last",
         accessorFn: (i) => i.outcome?.return_pct ?? undefined,
-        cell: ({ row }) => <Num value={row.original.outcome?.return_pct} kind="pct" colored />,
+        cell: ({ row }) => (
+          <div>
+            <Num value={row.original.outcome?.return_pct} kind="pct" colored />
+            {row.original.outcome?.r_multiple != null && <div className="text-xs"><R value={row.original.outcome.r_multiple} /></div>}
+          </div>
+        ),
       },
       {
-        id: "r",
-        header: () => <>R<Explain text={R_HELP} /></>,
-        meta: { right: true, label: "R" },
+        id: "best",
+        header: () => <>Best<Explain text={BEST_WORST} /></>,
+        meta: { right: true, label: "Best point" },
         sortUndefined: "last",
-        accessorFn: (i) => i.outcome?.r_multiple ?? undefined,
-        cell: ({ row }) => <R value={row.original.outcome?.r_multiple} />,
+        accessorFn: (i) => i.outcome?.mfe_r ?? undefined,
+        cell: ({ row }) => <R value={row.original.outcome?.mfe_r} />,
       },
+      {
+        id: "worst",
+        header: "Worst",
+        meta: { right: true, label: "Worst point" },
+        sortUndefined: "last",
+        accessorFn: (i) => i.outcome?.mae_r ?? undefined,
+        cell: ({ row }) => <R value={row.original.outcome?.mae_r} />,
+      },
+      { id: "why", header: "Why it was picked", enableSorting: false, cell: ({ row }) => <Why idea={row.original} /> },
     ],
     [closedTab],
   );
@@ -230,7 +271,6 @@ function LoggedIdeas({ screens }: { screens: SignalGroup[] }) {
     !counts ? null : k === "all" ? counts.open + counts.pending + counts.closed + counts.no_data : counts[k as keyof typeof counts];
   const total = data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PER_PAGE));
-  const selected = rows.find((r) => r.id === selId) ?? null;
 
   return (
     <Card>
@@ -302,37 +342,23 @@ function LoggedIdeas({ screens }: { screens: SignalGroup[] }) {
         <span className="text-xs text-muted-foreground">{data ? `${total} idea${total === 1 ? "" : "s"} in this view` : ""}</span>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0">
-          <DataTable
-            columns={columns}
-            data={rows}
-            loading={!data}
-            getRowId={(i) => String(i.id)}
-            onRowClick={(i) => setSelId((cur) => (phone && cur === i.id ? null : i.id))}
-            expandedRowId={phone && selId != null ? String(selId) : null}
-            renderExpanded={(i) => <IdeaPanel idea={i} />}
-            rowClassName={(i) => (i.id === selId ? "bg-accent/10 shadow-[inset_3px_0_0_var(--accent)] hover:bg-accent/10" : undefined)}
-            emptyTitle="No ideas match these filters. Try a longer date range or clear the search."
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 text-xs text-muted-foreground">
-            <span>{total ? `Showing ${page * PER_PAGE + 1}–${Math.min(total, (page + 1) * PER_PAGE)} of ${total}` : ""}</span>
-            <span>
-              <kbd className="num rounded border border-border px-1">j</kbd> <kbd className="num rounded border border-border px-1">k</kbd> move ·{" "}
-              <kbd className="num rounded border border-border px-1">/</kbd> search · <kbd className="num rounded border border-border px-1">Esc</kbd> clear
-            </span>
-            <span className="flex items-center gap-2">
-              <Button variant="outline" size="sm" disabled={page === 0} onClick={() => update({ page: String(page - 1) }, true)}>Previous</Button>
-              Page {page + 1} of {pages}
-              <Button variant="outline" size="sm" disabled={page >= pages - 1} onClick={() => update({ page: String(page + 1) }, true)}>Next</Button>
-            </span>
-          </div>
-        </div>
-        {!phone && (
-          <aside className="sticky top-4 rounded-card border border-border p-4" aria-live="polite">
-            <IdeaPanel idea={selected} />
-          </aside>
-        )}
+      <DataTable
+        columns={columns}
+        data={rows}
+        loading={!data}
+        getRowId={(i) => String(i.id)}
+        emptyTitle="No ideas match these filters. Try a longer date range or clear the search."
+      />
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 text-xs text-muted-foreground">
+        <span>{total ? `Showing ${page * PER_PAGE + 1}–${Math.min(total, (page + 1) * PER_PAGE)} of ${total}` : ""}</span>
+        <span>
+          <kbd className="num rounded border border-border px-1">/</kbd> search
+        </span>
+        <span className="flex items-center gap-2">
+          <Button variant="outline" size="sm" disabled={page === 0} onClick={() => update({ page: String(page - 1) }, true)}>Previous</Button>
+          Page {page + 1} of {pages}
+          <Button variant="outline" size="sm" disabled={page >= pages - 1} onClick={() => update({ page: String(page + 1) }, true)}>Next</Button>
+        </span>
       </div>
     </Card>
   );

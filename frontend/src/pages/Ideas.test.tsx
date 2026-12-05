@@ -72,14 +72,15 @@ test("default load asks for open ideas in the last 90 days and shows tab counts"
   const tabs = screen.getAllByRole("tab");
   expect(tabs.map((t) => t.textContent)).toEqual(["Open4", "Pending entry2", "Closed7", "All13"]);
   expect(screen.getByText("+2 more days")).toBeTruthy();
+  expect(screen.getAllByText("Momentum").some((e) => e.tagName !== "OPTION")).toBe(true);
 });
 
-test("closed tab shows the Ended column and refetches", async () => {
+test("closed tab shows how ideas ended and refetches", async () => {
   const spy = mock([idea]);
   view();
   await waitFor(() => expect(screen.getAllByText("TCS").length).toBeGreaterThan(0));
   fireEvent.click(screen.getByRole("tab", { name: /Closed/ }));
-  await waitFor(() => expect(screen.getByText("Ended")).toBeTruthy());
+  await waitFor(() => expect(screen.getAllByText(/Hit target/).length).toBeGreaterThan(0));
   expect(ideaCalls(spy).some((p) => p.includes("status=closed"))).toBe(true);
   expect(screen.getAllByText(/Hit target/).length).toBeGreaterThan(0);
 });
@@ -97,14 +98,15 @@ test("search box refetches with q after the debounce", async () => {
   await waitFor(() => expect(ideaCalls(spy).some((p) => p.includes("q=tcs"))).toBe(true));
 });
 
-test("selected idea shows its timeline and best/worst points", async () => {
+test("rows show the plan, best/worst points and reasons without a side card", async () => {
   mock([idea]);
   view();
-  await waitFor(() => expect(screen.getByText(/Picked 3 times/)).toBeTruthy());
-  expect(screen.getByText("graded from here")).toBeTruthy();
-  expect(screen.getByText("Best point")).toBeTruthy();
+  await waitFor(() => expect(screen.getByText("Strong trend")).toBeTruthy());
+  expect(screen.getByText("₹100.00")).toBeTruthy();
+  expect(screen.getByText("₹102.50")).toBeTruthy();
+  expect(screen.getByText("₹95.00")).toBeTruthy();
+  expect(screen.getByText("₹110.00")).toBeTruthy();
   expect(screen.getByText("+1.2R")).toBeTruthy();
   expect(screen.getByText("-0.3R")).toBeTruthy();
-  fireEvent.keyDown(document, { key: "Escape" });
-  await waitFor(() => expect(screen.getByText(/Select an idea/)).toBeTruthy());
+  expect(screen.queryByText(/Select an idea/)).toBeNull();
 });

@@ -107,7 +107,7 @@ test("Journal phone: closed trades render as cards, newest first", async () => {
   expect(screen.getAllByTestId("phone-card").length).toBeGreaterThan(0);
 });
 
-test("Track record + Logged ideas phone: metrics are cards, ideas are cards, timeline opens on tap", async () => {
+test("Track record + Logged ideas phone: metrics are cards, ideas are cards with the plan inline", async () => {
   const summary: SignalsSummary = {
     groups: [
       { key: "screen:1", label: "Momentum", kind: "screen", n_closed: 5, n_open: 2, n_pending: 0, hit_rate_pct: 60,
@@ -137,7 +137,6 @@ test("Track record + Logged ideas phone: metrics are cards, ideas are cards, tim
   const card = await screen.findByTestId("phone-card");
   expect(card.textContent).toContain("Return");
   expect(card.textContent).toContain("+2.5%");
-  expect(screen.queryByText(/Picked 1 time/)).toBeNull();
-  fireEvent.click(card);
-  await waitFor(() => expect(screen.getByText(/Picked 1 time/)).toBeTruthy());
+  expect(card.textContent).toContain("₹95.00");
+  expect(card.textContent).toContain("₹110.00");
 });
