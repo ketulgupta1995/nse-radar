@@ -52,6 +52,9 @@ def _mount_frontend(app: FastAPI) -> None:
     def spa(path: str):
         if path == "api" or path.startswith("api/"):
             return PlainTextResponse("Not found", status_code=404)
+        static = (_dist / path).resolve()
+        if path and static.is_file() and static.is_relative_to(_dist.resolve()):
+            return FileResponse(static)  # public/ files: manifest, icons
         index = _dist / "index.html"
         if index.is_file():
             return FileResponse(index)
