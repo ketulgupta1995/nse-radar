@@ -127,7 +127,7 @@ def dashboard() -> dict:
         since = _since(c, last_visit, open_positions) if last_visit else None
     unseen.sort(key=lambda a: SEVERITY.get(a["severity"], 3))  # stable: newest first within a severity
     return {
-        "shortlist": screens_api.shortlist(10),
+        "shortlist": frames.memo("dashboard.shortlist", lambda: screens_api.shortlist(10)),
         "alerts": unseen[:10],
         "positions": _positions_summary(open_positions),
         "data": _data_status(),

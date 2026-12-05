@@ -435,7 +435,7 @@ def last_trading_date(conn: sqlite3.Connection | None = None) -> str | None:
         ordered = registry.ordered("bars", c)
         if not ordered:
             return None
-        cached = bardb.cached_last_days(c) if config.RUNTIME == "vercel" else None
+        cached = bardb.last_days(c) if config.RUNTIME == "vercel" else None
         if cached and ordered[0].name in cached:  # one settings row (Turso bills every row read)
             return bardb.iso(cached[ordered[0].name])
         row = c.execute(  # one PK lookup per universe symbol, not a join over every bar

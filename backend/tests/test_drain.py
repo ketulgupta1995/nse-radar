@@ -143,6 +143,9 @@ def test_seeded_db_gets_bar_counts_once(monkeypatch):
     assert "rows" in db.get_setting(bardb.COVERAGE_KEY)
     assert drain.main([]) == 0
     assert len(runs("housekeeping")) == 1  # the snapshot exists now: not queued again
+    db.set_setting(bardb.COVERAGE_KEY, {"at": "x", "rows": {}})  # an old-shape snapshot: rebuilt
+    assert drain.main([]) == 0
+    assert len(runs("housekeeping")) == 2
 
 
 def test_reports_leftover_jobs_to_the_workflow(monkeypatch, tmp_path):

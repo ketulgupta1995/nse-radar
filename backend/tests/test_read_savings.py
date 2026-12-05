@@ -106,3 +106,32 @@ def test_since_visit_skips_the_visit_second_like_before():
             )
         out = dashboard._since(c, "2026-12-01T10:00:00.123+05:30", [])
     assert [a["created_at"] for a in out["alerts"]] == ["2026-12-01T10:00:01+05:30"]
+
+
+def test_vercel_heals_missing_snapshots_once_and_stores_them(monkeypatch):
+    """A DB whose housekeeping snapshot predates `sources` (and has no newest days or health counts):
+    the first Vercel request computes and stores them; later ones read the stored rows only."""
+    from app.api import data, jobs
+
+    with db.tx() as c:
+        save_bars("raw", _bars("2026-11-10"), c)
+        save_bars("raw", _bars("2026-11-12"), c)
+        c.execute("DELETE FROM settings WHERE key=?", (bardb.LAST_DAY_KEY,))
+    db.set_setting(bardb.COVERAGE_KEY, {"at": "x", "rows": {"raw": 4}})  # the old shape
+    monkeypatch.setattr(config, "RUNTIME", "vercel")
+    assert jobs._last_trading_date() == "2026-11-12"
+    with db.read() as c:
+        assert bardb.cached_last_days(c) == {"raw": 20261112}
+        cov = {"raw": {"symbols": 2, "first_date": 20261110, "last_date": 20261112}}
+        assert bardb.cached_coverage(c) == cov
+        assert not bardb.snapshot_stale(c)
+    assert db.get_setting(bardb.COVERAGE_KEY)["rows"] == {"raw": 4}  # housekeeping's row count kept
+    data._health()
+    assert db.get_setting(data.COUNTS_KEY)["symbols"] >= 0
+    frames.invalidate()
+    for name in ("LAST_DAY_SQL", "COVERAGE_LIGHT_SQL"):
+        monkeypatch.setattr(bardb, name, "SELECT no_such_column FROM bars")  # must not run again
+    monkeypatch.setattr(data, "_BARS_SQL", "SELECT no_such_column FROM bars")
+    monkeypatch.setattr(data, "slow_counts", lambda c: pytest.fail("counted again"))
+    assert jobs._last_trading_date() == "2026-11-12"
+    assert data._health()["bars"] == {"raw": {"symbols": 2, "last_date": "2026-11-12"}}

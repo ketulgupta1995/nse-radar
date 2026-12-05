@@ -109,19 +109,20 @@ def _coverage(c) -> dict:
     first, last = d["lo"], d["hi"]
     trading = 0
     if first and last:
-        bench = frames.load_benchmark()
+        bench = frames.load_benchmark(first)  # only the logged span is read, not the whole history
         trading = int(sum(1 for t in bench.index if first <= t.date().isoformat() <= last))
     return {"first_day": first, "last_day": last, "days_logged": d["n"], "trading_days": trading}
 
 
-def _all_loggings(c) -> list[dict]:
-    """Every logging with its outcome columns (prefixed `o_`) and the company name, oldest first."""
+def _all_loggings(c, names: bool = True) -> list[dict]:
+    """Every logging with its outcome columns (prefixed `o_`) and the company name, oldest first.
+    `names=False` skips the symbols join (a row read per logging on Turso) and leaves `name` None."""
     cols = ", ".join(f"o.{k} AS o_{k}" for k in OUTCOME_COLS)
+    name, join = ("s.name", " LEFT JOIN symbols s ON s.symbol = g.symbol") if names else ("NULL", "")
     rows = c.execute(
         f"SELECT g.id, g.source, g.screen_id, g.screen_name, g.symbol, g.as_of, g.rank, g.score, "
-        f"g.reasons, g.planned_entry, g.planned_stop, g.planned_target, s.name AS name, {cols} "
-        "FROM signals g LEFT JOIN signal_outcomes o ON o.signal_id = g.id "
-        "LEFT JOIN symbols s ON s.symbol = g.symbol ORDER BY g.as_of, g.id"
+        f"g.reasons, g.planned_entry, g.planned_stop, g.planned_target, {name} AS name, {cols} "
+        f"FROM signals g LEFT JOIN signal_outcomes o ON o.signal_id = g.id{join} ORDER BY g.as_of, g.id"
     ).fetchall()
     out = []
     for r in rows:
@@ -141,8 +142,13 @@ def _idea_stats(idea: dict) -> dict:
 
 @router.get("/signals/summary")
 def summary() -> dict:
+    # changes only when the signal jobs run: reused for a few minutes on Vercel (SPEC §17.2)
+    return frames.memo("signals.summary", _summary)
+
+
+def _summary() -> dict:
     with db.read() as c:
-        sigs = _all_loggings(c)
+        sigs = _all_loggings(c, names=False)  # the summary shows no company names
         coverage = _coverage(c)
     grouped = ideas.group_ideas(sigs)
 

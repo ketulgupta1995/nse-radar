@@ -101,12 +101,14 @@ def _ensure_bar_counts() -> None:
     enqueues nothing): queue `housekeeping` once so the Sources page on Vercel shows row counts (N021)."""
     if config.RUNTIME != "actions":
         return
-    try:
-        db.get_setting(bardb.COVERAGE_KEY)
-        return
-    except KeyError:
-        pass
-    runner.enqueue("housekeeping", trigger="system")
+    from app.api import data  # lazy: the API module is only needed for its key
+
+    with db.read() as c:
+        stale = bardb.snapshot_stale(c) or db.fetchone_if_table(
+            c, "SELECT 1 FROM settings WHERE key=?", (data.COUNTS_KEY,)
+        ) is None
+    if stale:  # missing, or written before Vercel's readers needed it (no `sources`, no newest days)
+        runner.enqueue("housekeeping", trigger="system")
 
 
 def _drain(lanes: tuple[str, ...], expired: threading.Event, counts: dict[str, int]) -> None:

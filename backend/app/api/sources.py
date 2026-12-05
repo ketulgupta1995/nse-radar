@@ -17,13 +17,18 @@ CAPABILITIES = ("universe", "bars", "actions", "index", "fundamentals", "quarter
 
 def _stats(c, name: str) -> dict:
     since = (timeutil.now() - timedelta(days=7)).isoformat(timespec="seconds")
-    counts = {
-        r["status"]: r["n"]
-        for r in c.execute(
-            "SELECT status, COUNT(*) n FROM source_fetch WHERE source=? AND fetched_at >= ? GROUP BY status",
-            (name, since),
-        )
-    }
+
+    def read() -> dict:  # ~1-3K index rows per busy source: reused on Vercel (the Jobs page loads /sources)
+        return {
+            r["status"]: r["n"]
+            for r in c.execute(
+                "SELECT status, COUNT(*) n FROM source_fetch WHERE source=? AND fetched_at >= ? "
+                "GROUP BY status",
+                (name, since),
+            )
+        }
+
+    counts = frames.memo(f"sources.stats.{name}", read)
     return {
         "ok_7d": counts.get("ok", 0),
         "failed_7d": counts.get("failed", 0),
@@ -133,10 +138,9 @@ def _bars_coverage() -> list[dict]:
             out = [dict(r) for r in c.execute(bardb.COVERAGE_SQL)]
         else:
             cached = bardb.cached_coverage(c)  # housekeeping's numbers: no per-symbol seeks at all
-            if cached is not None:
-                out = [{"source": k, **v} for k, v in cached.items()]
-            else:
-                out = [dict(r) for r in c.execute(bardb.COVERAGE_LIGHT_SQL)]
+            if cached is None:
+                cached = bardb.heal_coverage(c)  # once, stored for every later request
+            out = [{"source": k, **v} for k, v in cached.items()]
             try:
                 counts = db.get_setting(bardb.COVERAGE_KEY, c).get("rows", {})
             except KeyError:

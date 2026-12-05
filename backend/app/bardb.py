@@ -91,6 +91,45 @@ COVERAGE_LIGHT_SQL = (
 )
 
 
+def heal_coverage(conn: sqlite3.Connection) -> dict[str, dict]:
+    """`cached_coverage` for when housekeeping hasn't stored it yet (a fresh DB, or a snapshot written before
+    it had `sources`): compute it ONCE from key seeks (~30K rows) and store it, with the newest days, so the
+    next request on any Vercel instance reads one row instead of repeating the seeks every cache TTL.
+    Housekeeping later overwrites both with exact numbers. Vercel only."""
+    from app import db  # lazy: db imports this module
+
+    rows = [dict(r) for r in conn.execute(COVERAGE_LIGHT_SQL)]
+    sources = {
+        r["source"]: {"symbols": r["symbols"], "first_date": r["first_date"], "last_date": r["last_date"]}
+        for r in rows
+    }
+    row = conn.execute("SELECT value FROM settings WHERE key=?", (COVERAGE_KEY,)).fetchone()
+    stored = json.loads(row[0]) if row else {}
+    db.set_setting(COVERAGE_KEY, {"at": stored.get("at"), "rows": stored.get("rows", {}), "sources": sources})
+    last = cached_last_days(conn) or {}
+    for s, v in sources.items():
+        if v["last_date"]:
+            last[s] = max(last.get(s, 0), int(v["last_date"]))
+    db.set_setting(LAST_DAY_KEY, last)
+    return sources
+
+
+def last_days(conn: sqlite3.Connection) -> dict[str, int]:
+    """{source: newest day}: the LAST_DAY_KEY row, healed by `heal_coverage` when missing. Vercel only."""
+    cached = cached_last_days(conn)
+    if cached:
+        return cached
+    return {s: int(v["last_date"]) for s, v in heal_coverage(conn).items() if v["last_date"]}
+
+
+def snapshot_stale(conn: sqlite3.Connection) -> bool:
+    """True when a housekeeping snapshot Vercel relies on is missing or in an old shape."""
+    row = conn.execute("SELECT value FROM settings WHERE key=?", (COVERAGE_KEY,)).fetchone()
+    if row is None or "sources" not in json.loads(row[0]):
+        return True
+    return cached_last_days(conn) is None
+
+
 def day(iso: str) -> int:
     """'2026-11-13' -> 20261113."""
     return int(iso[0:4] + iso[5:7] + iso[8:10])

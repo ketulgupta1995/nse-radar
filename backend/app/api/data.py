@@ -89,12 +89,18 @@ def _cached_counts(c) -> dict | None:
         return None
     try:
         return db.get_setting(COUNTS_KEY, c)
-    except KeyError:
-        return None
+    except KeyError:  # housekeeping hasn't stored them yet: count once and store, not per request
+        counts = slow_counts(c)
+        db.set_setting(COUNTS_KEY, counts)
+        return counts
 
 
 def _bars(c) -> dict:
-    cached = bardb.cached_coverage(c) if config.RUNTIME == "vercel" else None
+    cached = None
+    if config.RUNTIME == "vercel":
+        cached = bardb.cached_coverage(c)
+        if cached is None:
+            cached = bardb.heal_coverage(c)
     if cached is not None:
         return {
             s: {"symbols": v["symbols"], "last_date": bardb.iso(v["last_date"])} for s, v in cached.items()

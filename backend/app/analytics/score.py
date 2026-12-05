@@ -199,17 +199,23 @@ def _read_tables(extra: dict, saved_prices: bool = False) -> tuple[
         extra["weights"] = db.get_setting("score_weights", c)
         if saved_prices:
             extra["prices"] = _saved_prices(c)
+        # candidates only (SPEC §17.5), names and fundamentals by key seek in the same pass: one scan
+        # of screen_results instead of three (Turso bills every row read)
         rows = c.execute(
-            "SELECT r.symbol, r.screen_id, s.name FROM screen_results r JOIN screens s ON s.id=r.screen_id"
+            "SELECT r.symbol, r.screen_id, s.name AS screen, y.name, f.data FROM screen_results r "
+            "JOIN screens s ON s.id=r.screen_id LEFT JOIN symbols y ON y.symbol=r.symbol "
+            "LEFT JOIN fundamentals f ON f.symbol=r.symbol"
         ).fetchall()
         excess = _screen_excess(c)
-        mine = "WHERE symbol IN (SELECT symbol FROM screen_results)"  # candidates only (SPEC §17.5)
-        fund_rows = c.execute(f"SELECT symbol, data FROM fundamentals {mine}")
-        fund = {r["symbol"]: json.loads(r["data"]) for r in fund_rows}
-        names = {r["symbol"]: r["name"] for r in c.execute(f"SELECT symbol, name FROM symbols {mine}")}
     by_symbol: dict[str, list[tuple[int, str]]] = {}
+    fund: dict[str, dict] = {}
+    names: dict[str, str] = {}
     for r in rows:
-        by_symbol.setdefault(r["symbol"], []).append((r["screen_id"], r["name"]))
+        by_symbol.setdefault(r["symbol"], []).append((r["screen_id"], r["screen"]))
+        if r["name"] is not None:
+            names[r["symbol"]] = r["name"]
+        if r["data"] is not None and r["symbol"] not in fund:
+            fund[r["symbol"]] = json.loads(r["data"])
     return by_symbol, excess, fund, names
 
 

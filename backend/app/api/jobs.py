@@ -181,7 +181,7 @@ def _disabled_sources(jobs: list) -> set[str]:
 def _last_trading_date() -> str | None:
     def read() -> str | None:
         with db.read() as c:
-            cached = bardb.cached_last_days(c) if config.RUNTIME == "vercel" else None
+            cached = bardb.last_days(c) if config.RUNTIME == "vercel" else None
             if cached:  # one settings row instead of a key seek per (source, symbol)
                 return bardb.iso(max(cached.values()))
             row = c.execute(bardb.LAST_DAY_SQL).fetchone()
