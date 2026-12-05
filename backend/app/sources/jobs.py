@@ -227,7 +227,7 @@ def _fetch(source: str, capability: str, key: str, variant: JobVariant):
             last = store.last_bar_date(source, key, conn)
         elif capability == "index":
             last = None
-            index_last.update({n: store.last_index_date(source, conn, n) for n in INDEX_NAMES})
+            index_last.update(store.last_index_dates(source, conn))  # one GROUP BY, not one per series
         else:
             last = None
         known: set[str] = set()

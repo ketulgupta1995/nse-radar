@@ -227,14 +227,19 @@ def list_runs(job: str | None = None, status: str | None = None, limit: int = 50
         return [_run_summary(r) for r in c.execute(sql, (*args, max(1, min(limit, 500)))).fetchall()]
 
 
+def run_detail(c, run_id: int) -> dict:
+    """A run's summary plus its failed items (two indexed reads). Shared with the backtest poll."""
+    row = _get_run(c, run_id)
+    failed = c.execute(
+        "SELECT key, detail FROM job_items WHERE run_id=? AND status='failed' ORDER BY key", (run_id,)
+    ).fetchall()
+    return _run_summary(row) | {"items_failed": [dict(r) for r in failed]}
+
+
 @router.get("/jobs/runs/{run_id}")
 def get_run(run_id: int) -> dict:
     with db.tx() as c:
-        row = _get_run(c, run_id)
-        failed = c.execute(
-            "SELECT key, detail FROM job_items WHERE run_id=? AND status='failed' ORDER BY key", (run_id,)
-        ).fetchall()
-    return _run_summary(row) | {"items_failed": [dict(r) for r in failed]}
+        return run_detail(c, run_id)
 
 
 @router.get("/jobs/runs/{run_id}/items")

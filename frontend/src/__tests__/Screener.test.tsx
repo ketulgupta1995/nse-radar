@@ -180,9 +180,9 @@ test("Run now shows the job status, then refreshes the results", async () => {
   await screen.findByText("OLD");
   fireEvent.click(screen.getByText("Run now"));
   expect(await screen.findByText("Waiting in the queue…")).toBeTruthy();
-  await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
   expect(await screen.findByText("Running…")).toBeTruthy();
-  await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
   expect(await screen.findByText("Finished.")).toBeTruthy();
   expect(await screen.findByText("NEWBIE")).toBeTruthy();
 });

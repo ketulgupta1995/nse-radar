@@ -4,10 +4,12 @@ import json
 import sqlite3
 from datetime import date, timedelta
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ValidationError
 
 from app import db, timeutil
+from app.analytics import frames
+from app.api import jobs as jobs_api
 from app.backtest import exits, metrics
 from app.backtest.engine import BacktestConfig
 from app.jobs import runner
@@ -169,14 +171,18 @@ def list_exits() -> list[dict]:
     return exits.catalogue()
 
 
-def _explore_counts(c: sqlite3.Connection) -> dict[int, int]:
-    """id -> number of explore rows created up to it whose training window overlaps its own."""
-    rows = c.execute("SELECT id, kind, config FROM backtests ORDER BY id").fetchall()
-    wins = [(r["id"], r["kind"] == "explore", _window(json.loads(r["config"]), "explore")) for r in rows]
-    return {
-        i: sum(1 for j, is_explore, w2 in wins if is_explore and j <= i and _overlap(w, w2))
-        for i, _, w in wins
-    }
+def _explore_runs(c: sqlite3.Connection, row: sqlite3.Row) -> int:
+    """Explore rows created up to this one whose training window overlaps its own.
+
+    Reads only explore rows with a smaller-or-equal id (index `backtests_kind`), never the big columns.
+    Later rows can't change it, so vercel mode keeps it for the cache TTL (polls don't recount)."""
+
+    def count() -> int:
+        w = _window(json.loads(row["config"]), "explore")
+        rows = c.execute("SELECT config FROM backtests WHERE kind='explore' AND id<=?", (row["id"],))
+        return sum(1 for r in rows if _overlap(w, _window(json.loads(r["config"]), "explore")))
+
+    return frames.memo(f"explore_runs:{row['id']}", count)
 
 
 def _load(r: sqlite3.Row | None, explore_runs: int = 0) -> dict:
@@ -196,33 +202,50 @@ def _load(r: sqlite3.Row | None, explore_runs: int = 0) -> dict:
     return out
 
 
-def _brief(m: dict | None) -> dict | None:
-    return None if m is None else {"cagr": m.get("cagr"), "excess": m.get("excess")}
+_BRIEF = ("cagr", "excess", "max_drawdown", "trades")  # what the list shows (phones add the last two)
+MAX_LIST = 100  # newest first; the page asks for more only when the owner wants older ones
+
+
+def _brief_sql(part: str) -> str:
+    return ", ".join(f"json_extract(metrics, '$.{part}.{k}') AS {part}_{k}" for k in _BRIEF)
+
+
+def _brief(r: sqlite3.Row, part: str) -> dict | None:
+    vals = {k: r[f"{part}_{k}"] for k in _BRIEF}
+    return None if r[f"has_{part}"] == 0 else vals
 
 
 @router.get("/backtests")
-def list_backtests() -> list[dict]:
+def list_backtests(limit: int = Query(MAX_LIST, ge=1, le=5000)) -> list[dict]:
+    # Only the summary numbers leave the DB (json_extract), not the whole metrics JSON with its profile.
     with db.tx() as c:
         rows = c.execute(
-            "SELECT id, name, status, kind, parent_id, created_at, finished_at, metrics "
-            "FROM backtests ORDER BY id DESC"
+            "SELECT id, name, status, kind, parent_id, created_at, finished_at, "
+            "COALESCE(metrics, '') NOT IN ('', '{}', 'null') AS has_m, "
+            "COALESCE(json_type(metrics, '$.is'), 'null') <> 'null' AS has_is, "
+            "COALESCE(json_type(metrics, '$.oos'), 'null') <> 'null' AS has_oos, "
+            f"{_brief_sql('is')}, {_brief_sql('oos')} FROM backtests ORDER BY id DESC LIMIT ?",
+            (limit,),
         ).fetchall()
-    out = []
-    for r in rows:
-        m = json.loads(r["metrics"]) if r["metrics"] else {}
-        out.append({
+    return [
+        {
             "id": r["id"], "name": r["name"], "status": r["status"], "kind": r["kind"],
             "parent_id": r["parent_id"], "created_at": r["created_at"], "finished_at": r["finished_at"],
-            "metrics": {"is": _brief(m.get("is")), "oos": _brief(m.get("oos"))} if m else None,
-        })  # fmt: skip
-    return out
+            "metrics": {"is": _brief(r, "is"), "oos": _brief(r, "oos")} if r["has_m"] else None,
+        }  # fmt: skip
+        for r in rows
+    ]
 
 
 @router.get("/backtests/{backtest_id:int}")  # :int so /backtests/swing-presets (N024) is not an id
 def get_backtest(backtest_id: int) -> dict:
     with db.tx() as c:
         row = c.execute("SELECT * FROM backtests WHERE id=?", (backtest_id,)).fetchone()
-        return _load(row, _explore_counts(c).get(backtest_id, 0) if row else 0)
+        out = _load(row, _explore_runs(c, row) if row else 0)
+        # While it runs, the page polls: include the job run so each poll is one request, not two.
+        live = out["status"] in ("queued", "running") and out["run_id"]
+        out["run"] = jobs_api.run_detail(c, out["run_id"]) if live else None
+    return out
 
 
 @router.delete("/backtests/{backtest_id}")

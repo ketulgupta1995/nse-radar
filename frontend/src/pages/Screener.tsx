@@ -8,13 +8,14 @@ import ScreenResults from "../components/screens/ScreenResults";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { whenVisible } from "@/lib/visible";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { toast } from "@/components/ui/toaster";
 import { emptyRule } from "../lib/rules";
 
-const POLL_MS = 1500;
+const POLL_MS = 3000; // each poll is a Vercel call + Turso reads (free tier)
 
 type Mode = { kind: "view" } | { kind: "edit"; id: number | null; draft: Draft };
 
@@ -70,7 +71,7 @@ export default function Screener() {
       .then(async (r) => {
         if (r.status === "queued" || r.status === "running") {
           setRunText(r.status === "queued" ? "Waiting in the queue…" : "Running…");
-          timer.current = setTimeout(() => poll(runId, screenId), POLL_MS);
+          timer.current = setTimeout(() => void whenVisible().then(() => poll(runId, screenId)), POLL_MS); // hidden tab: wait
           return;
         }
         const done = r.status === "done";

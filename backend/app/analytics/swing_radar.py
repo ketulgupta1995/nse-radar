@@ -8,7 +8,7 @@ from typing import Any
 
 import pandas as pd
 
-from app import db, timeutil
+from app import timeutil
 from app.analytics import frames, indicators, rules
 from app.backtest import swing_presets
 
@@ -94,11 +94,6 @@ def _scan_one(sym: str, name, frame, bench, presets, industry) -> dict | None:
     return row
 
 
-def _names() -> dict[str, str | None]:
-    with db.tx() as c:
-        return {r["symbol"]: r["name"] for r in c.execute("SELECT symbol, name FROM symbols")}
-
-
 def _order(r: dict) -> tuple:
     rs = r["rs63"]
     return (r["state"] != "triggered", rs is None, -(rs or 0.0), r["symbol"])
@@ -109,7 +104,7 @@ def scan(symbols: list[str], ctx=None) -> dict:
     presets = swing_presets.load()
     start = (timeutil.today() - timedelta(days=HISTORY_DAYS)).isoformat()
     bench = frames.load_benchmark()
-    names = _names()
+    names = frames.symbol_names()
     loaded = []
     for sym in symbols:
         if ctx is not None:

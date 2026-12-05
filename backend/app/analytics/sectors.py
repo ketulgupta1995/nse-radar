@@ -8,7 +8,7 @@ from typing import Any
 
 import pandas as pd
 
-from app import db, timeutil
+from app import timeutil
 from app.analytics import frames
 
 log = logging.getLogger(__name__)
@@ -59,11 +59,6 @@ def _group_of(sym: str, classes: dict[str, dict]) -> tuple[str | None, str | Non
     c = classes.get(sym) or {}
     sector = (c.get("sector") or "").strip() or frames.industry_of(sym)
     return sector, (c.get("basic_industry") or "").strip() or None
-
-
-def _names() -> dict[str, str | None]:
-    with db.tx() as c:
-        return {r["symbol"]: r["name"] for r in c.execute("SELECT symbol, name FROM symbols")}
 
 
 def _rank(values: pd.Series) -> dict[str, int]:
@@ -118,7 +113,7 @@ def snapshot(symbols: list[str], ctx=None) -> dict:
     now = timeutil.now_iso()
     if df.empty:
         return {"at": now, "as_of": None, "market": None, "sectors": [], "themes": [], "members": {}}
-    classes, names = frames.classification_map(), _names()
+    classes, names = frames.classification_map(), frames.symbol_names()
     pairs = {s: _group_of(s, classes) for s in df.columns}
     sector_of = pd.Series({s: p[0] for s, p in pairs.items()}, dtype=object)
     basic_of = pd.Series({s: p[1] for s, p in pairs.items()}, dtype=object)

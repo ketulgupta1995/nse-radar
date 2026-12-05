@@ -1,6 +1,8 @@
 """Batch overview (SPEC §12, N034): backtests started together share one `backtest_batch` run id.
 
 Two light routes. Neither reads the `equity` or `trades` JSON, and neither queries once per batch.
+Only `metrics.is` leaves the database (`json_extract`), and every lookup goes through an index
+(`job_runs_job`, `backtests_run`, `backtests_parent`), so Turso reads just the batch's rows.
 (`backtests_weekly` rows have no run id, so the weekly check never shows up as a batch.)
 """
 
@@ -14,10 +16,8 @@ from app import db
 
 router = APIRouter()
 
-_BATCH_ROWS = (
-    "FROM backtests b JOIN job_runs j ON j.id = b.run_id "
-    "WHERE b.kind='explore' AND j.job='backtest_batch'"
-)
+_COLS = "b.id, b.name, b.status, b.created_at, b.run_id, json_extract(b.metrics, '$.is') AS m_is"
+MAX_BATCHES = 50  # the list shows the newest batches; older ones stay reachable by URL
 _SUFFIX = re.compile(r"\s*#\d*\s*$")
 MIN_NAME = 3
 
@@ -35,15 +35,17 @@ def batch_name(names: list[str | None], n: int) -> str:
     return prefix if len(prefix) >= MIN_NAME else fallback
 
 
-def _is(metrics: str | None) -> dict:
-    return (json.loads(metrics) if metrics else {}).get("is") or {}
+def _is(m_is: str | None) -> dict:
+    return json.loads(m_is) if m_is else {}
 
 
 @router.get("/backtests/batches")
 def list_batches() -> list[dict]:
     with db.tx() as c:
         rows = c.execute(
-            f"SELECT b.id, b.name, b.status, b.created_at, b.run_id, b.metrics {_BATCH_ROWS} ORDER BY b.id"
+            f"SELECT {_COLS} FROM backtests b WHERE b.kind='explore' AND b.run_id IN "
+            "(SELECT id FROM job_runs WHERE job='backtest_batch' ORDER BY id DESC LIMIT ?) ORDER BY b.id",
+            (MAX_BATCHES,),
         ).fetchall()
     groups: dict[int, list] = {}
     for r in rows:
@@ -52,7 +54,7 @@ def list_batches() -> list[dict]:
     for run_id, rs in groups.items():
         best = None
         for r in rs:
-            m = _is(r["metrics"])
+            m = _is(r["m_is"])
             if r["status"] == "done" and m.get("cagr") is not None and (best is None or m["cagr"] > best[0]):
                 best = (m["cagr"], r, m)
         out.append({
@@ -75,8 +77,8 @@ def list_batches() -> list[dict]:
 def get_batch(run_id: int) -> dict:
     with db.tx() as c:
         rows = c.execute(
-            f"SELECT b.id, b.name, b.status, b.created_at, b.metrics {_BATCH_ROWS} "
-            "AND b.run_id=? ORDER BY b.id",
+            f"SELECT {_COLS} FROM backtests b JOIN job_runs j ON j.id = b.run_id "
+            "WHERE b.run_id=? AND b.kind='explore' AND j.job='backtest_batch' ORDER BY b.id",
             (run_id,),
         ).fetchall()
         if not rows:
@@ -92,7 +94,7 @@ def get_batch(run_id: int) -> dict:
     out = []
     for r in rows:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
-        m = _is(r["metrics"])
+        m = _is(r["m_is"])
         out.append({
             "id": r["id"], "name": r["name"] or f"Backtest {r['id']}", "status": r["status"],
             "cagr": m.get("cagr"), "excess": m.get("excess"), "ew_cagr": m.get("ew_cagr"),

@@ -7,6 +7,7 @@ import PasteAnswerDialog from "../ai/PasteAnswerDialog";
 import CustomIndicatorReview from "./CustomIndicatorReview";
 import { Button } from "@/components/ui/button";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { tabHidden } from "@/lib/visible";
 
 export interface DescribeResult {
   ok: boolean;
@@ -54,7 +55,7 @@ interface CodeRequest {
   result: CodeResult | null;
 }
 
-const POLL_MS = 2000;
+const POLL_MS = 3000; // each poll is a Vercel call + Turso reads (free tier)
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 
 export default function DescribeScreen({ onAccept }: Props) {
@@ -81,6 +82,7 @@ export default function DescribeScreen({ onAccept }: Props) {
     const started = Date.now();
     const tick = setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 1000);
     const poll = setInterval(() => {
+      if (tabHidden()) return; // a hidden tab skips the poll
       api
         .get<AiRequest>(`/ai/requests/${id}`)
         .then((r) => {
@@ -128,6 +130,7 @@ export default function DescribeScreen({ onAccept }: Props) {
     const started = Date.now();
     const tick = setInterval(() => setCodeElapsed(Math.round((Date.now() - started) / 1000)), 1000);
     const poll = setInterval(() => {
+      if (tabHidden()) return; // a hidden tab skips the poll
       api
         .get<CodeRequest>(`/ai/requests/${codeId}`)
         .then((r) => {

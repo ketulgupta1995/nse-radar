@@ -63,7 +63,7 @@ def _moves(items: list[dict], symbol: str) -> None:
     One frame for the whole request; None without bars or without an earlier bar."""
     for it in items:
         it["move_pct"] = None
-    df = frames.load_frame(symbol)
+    df = frames.load_frame(symbol)  # same key as the chart's frame: a cache hit, no extra SQL
     if df.empty:
         return
     close = df["close"]

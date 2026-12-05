@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useIsPhone } from "@/lib/useIsPhone";
 import Markdown from "./Markdown";
 import PasteAnswerDialog from "./PasteAnswerDialog";
+import { tabHidden } from "@/lib/visible";
 
 interface AiRequest {
   id: number;
@@ -28,7 +29,7 @@ interface Props {
   onDone?: (response: string) => void;
 }
 
-const POLL_MS = 2000;
+const POLL_MS = 3000; // each poll is a Vercel call + Turso reads (free tier)
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 
 export default function AskClaude({ kind, symbol, payload, label, onDone }: Props) {
@@ -53,6 +54,7 @@ export default function AskClaude({ kind, symbol, payload, label, onDone }: Prop
     const started = Date.now();
     const tick = setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 1000);
     const poll = setInterval(() => {
+      if (tabHidden()) return; // a hidden tab skips the poll
       api
         .get<AiRequest>(`/ai/requests/${id}`)
         .then((r) => {

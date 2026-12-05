@@ -2,14 +2,12 @@
 
 from fastapi import APIRouter
 
-from app import db
+from app.analytics import frames
 
 router = APIRouter()
 
 
 @router.get("/swing/radar")
 def radar() -> dict:
-    try:
-        return db.get_setting("swing_radar")
-    except KeyError:
-        return {"at": None, "rows": []}
+    snap = frames.setting("swing_radar")  # one row, reused for the vercel cache TTL
+    return snap if snap is not None else {"at": None, "rows": []}

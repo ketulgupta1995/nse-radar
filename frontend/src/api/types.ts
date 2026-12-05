@@ -723,6 +723,8 @@ export interface BacktestListItem {
 export interface Backtest extends Omit<BacktestListItem, "metrics"> {
   run_id: number | null;
   explore_runs: number;
+  /** The job run while queued/running (so a poll is one request); null once finished. */
+  run?: RunSummary | null;
   attempt: number | null;
   config: BacktestConfig;
   metrics: Metrics | null;

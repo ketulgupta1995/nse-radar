@@ -30,6 +30,7 @@ _breadth: dict[tuple, pd.Series] = {}
 _results: dict[tuple, list[pd.Timestamp]] = {}
 _industry_returns: dict[tuple, pd.DataFrame] = {}
 _industries: dict[str, str | None] = {}
+_names: dict[str, str | None] = {}
 _classes: dict[str, dict] = {}
 _memo: dict[str, Any] = {}
 _lock = threading.Lock()
@@ -70,6 +71,7 @@ def _clear() -> None:
         _results.clear()
         _industry_returns.clear()
         _industries.clear()
+        _names.clear()
         _classes.clear()
         _memo.clear()
         _cleared_at = time.monotonic()
@@ -84,9 +86,10 @@ def _expire() -> None:
         _clear()
 
 
-def memo(key: str, fn: Callable[[], Any]) -> Any:
+def memo(key: str, fn: Callable[[], Any], keep: Callable[[Any], bool] | None = None) -> Any:
     """`fn()`, reused for up to `VERCEL_CACHE_TTL_S` in vercel mode, so a page polled every few seconds
-    doesn't re-read Turso each time. Locally (and in the drain) always fresh. Cleared by `invalidate()`."""
+    doesn't re-read Turso each time. Locally (and in the drain) always fresh. Cleared by `invalidate()`.
+    `keep(value)` False means "still changing": return it but don't cache it."""
     if config.RUNTIME != "vercel":
         return fn()
     _expire()
@@ -94,9 +97,23 @@ def memo(key: str, fn: Callable[[], Any]) -> Any:
         if key in _memo:
             return _memo[key]
     value = fn()
-    with _lock:
-        _memo[key] = value
+    if keep is None or keep(value):
+        with _lock:
+            _memo[key] = value
     return value
+
+
+def setting(key: str) -> Any:
+    """`db.get_setting(key)` (None when unset), memoised like `memo`: job outputs such as the sector
+    snapshot are one big row that pages poll, and they change only when their job runs."""
+
+    def go() -> Any:
+        try:
+            return db.get_setting(key)
+        except KeyError:
+            return None
+
+    return memo(f"setting:{key}", go)
 
 
 def bars_source(symbol: str, conn: sqlite3.Connection | None = None) -> str | None:
@@ -211,16 +228,26 @@ def results_dates(symbol: str) -> list[pd.Timestamp]:
     return list(out)
 
 
-def _index_series(name: str) -> pd.Series:
-    """Closes of index `name` merged across enabled index sources (priority order, gaps filled)."""
+def _index_series(name: str, start: str | None = None, days: int | None = None) -> pd.Series:
+    """Closes of index `name` merged across enabled index sources (priority order, gaps filled).
+
+    The date window is applied in SQL so Turso reads only the rows we keep: `start` keeps dates on or
+    after it; `days` keeps each source's last `days` calendar days (sliced again after merging)."""
+    sql = "SELECT date, close FROM index_bars WHERE source=? AND index_name=?"
+    if start:
+        sql += " AND date >= ?"
+    elif days is not None:
+        sql += " AND date >= date((SELECT MAX(date) FROM index_bars WHERE source=? AND index_name=?), ?)"
     merged: pd.Series | None = None
     top = ""
     with adjust.use_conn(None) as c:
         for src in registry.ordered("index", c):
-            rows = c.execute(
-                "SELECT date, close FROM index_bars WHERE source=? AND index_name=? ORDER BY date",
-                (src.name, name),
-            ).fetchall()
+            args: tuple = (src.name, name)
+            if start:
+                args += (start,)
+            elif days is not None:
+                args += (src.name, name, f"-{int(days)} days")
+            rows = c.execute(sql + " ORDER BY date", args).fetchall()
             if not rows:
                 continue
             s = pd.Series(
@@ -241,21 +268,25 @@ def load_benchmark(start: str | None = None) -> pd.Series:
 
     Per date the first source in priority order wins; lower-priority sources fill dates it lacks
     (a source with only recent days must not cut the history short). `attrs["source"]` is the
-    highest-priority source that contributed.
+    highest-priority source that contributed. Only rows from `start` on are read; reused for
+    `VERCEL_CACHE_TTL_S` in vercel mode (`memo`).
     """
-    merged = _index_series(INDEX_NAME)
-    return merged[merged.index >= pd.Timestamp(start)] if start else merged
+    return memo(f"index:{INDEX_NAME}:start:{start}", lambda: _index_series(INDEX_NAME, start)).copy()
 
 
 def load_index(name: str, days: int = 400) -> pd.Series:
     """Last `days` calendar days of one stored index/macro series (NIFTY 50, INDIA VIX, BRENT, USDINR);
-    empty when nothing is stored. One query per enabled index source."""
-    s = _index_series(name)
-    if s.empty:
-        return s
-    out = s[s.index >= s.index[-1] - pd.Timedelta(days=days)]
-    out.attrs["source"] = s.attrs.get("source", "")
-    return out
+    empty when nothing is stored. One small query per enabled index source; memoised like the benchmark."""
+
+    def go() -> pd.Series:
+        s = _index_series(name, days=days)
+        if s.empty:
+            return s
+        out = s[s.index >= s.index[-1] - pd.Timedelta(days=days)]
+        out.attrs["source"] = s.attrs.get("source", "")
+        return out
+
+    return memo(f"index:{name}:days:{days}", go).copy()
 
 
 def load_breadth(n: int) -> pd.Series:
@@ -291,20 +322,35 @@ def load_breadth(n: int) -> pd.Series:
     return out.copy()
 
 
-def industry_of(symbol: str) -> str | None:
-    """`symbols.industry`, stripped; None if empty or unknown. Cached until `invalidate()`."""
+def _load_symbols() -> None:
+    """Fill the industry and name maps from ONE read of `symbols` (both cached until `invalidate()`)."""
     _expire()
     with _lock:
-        loaded = bool(_industries)
-    if not loaded:
-        with adjust.use_conn(None) as c:
-            rows = c.execute("SELECT symbol, industry FROM symbols").fetchall()
-        fresh = {r["symbol"]: ((r["industry"] or "").strip() or None) for r in rows}
-        with _lock:
-            _industries.update(fresh)
-            _industries.setdefault("", None)  # marks the map as loaded even if the table is empty
+        if _industries:
+            return
+    with adjust.use_conn(None) as c:
+        rows = c.execute("SELECT symbol, name, industry FROM symbols").fetchall()
+    inds = {r["symbol"]: ((r["industry"] or "").strip() or None) for r in rows}
+    names = {r["symbol"]: r["name"] for r in rows}
+    with _lock:
+        _industries.update(inds)
+        _industries.setdefault("", None)  # marks the maps as loaded even if the table is empty
+        _names.clear()
+        _names.update(names)
+
+
+def industry_of(symbol: str) -> str | None:
+    """`symbols.industry`, stripped; None if empty or unknown. Cached until `invalidate()`."""
+    _load_symbols()
     with _lock:
         return _industries.get(symbol.upper())
+
+
+def symbol_names() -> dict[str, str | None]:
+    """symbol -> `symbols.name` (a copy). Shares `industry_of`'s single cached read."""
+    _load_symbols()
+    with _lock:
+        return dict(_names)
 
 
 def forget_classification() -> None:

@@ -4,7 +4,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 
-from app import db
+from app.analytics import frames
 
 router = APIRouter()
 
@@ -12,10 +12,7 @@ Range = Literal["d1", "w1", "m1", "m3"]
 
 
 def _snapshot() -> dict | None:
-    try:
-        return db.get_setting("sector_snapshot")
-    except KeyError:
-        return None
+    return frames.setting("sector_snapshot")  # one row, reused for the vercel cache TTL
 
 
 def _order(s: dict, rng: str) -> tuple:

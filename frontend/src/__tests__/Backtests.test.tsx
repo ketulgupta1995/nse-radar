@@ -421,3 +421,29 @@ test("Load into form puts a preset's rule and exits in the form", async () => {
   expect(body.config.exits).toEqual(preset.exits);
   expect(body.config.entry_rule).toEqual(rule);
 });
+
+test("a running backtest's poll uses the run it carries, without a second request", async () => {
+  const running = {
+    id: 6, name: "L", status: "running", kind: "explore", run_id: 9, created_at: "2026-11-09T10:00:00", finished_at: null,
+    config: {}, warnings: [], metrics: null, equity: null, trades: null, run: { total: 100, done: 25 },
+  } as unknown as Backtest;
+  const get = vi.spyOn(api, "get").mockResolvedValue(running);
+  render(
+    <MemoryRouter initialEntries={["/backtests/6"]}>
+      <Routes><Route path="/backtests/:id" element={<Backtests />} /></Routes>
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText(/day 25 of 100/)).toBeTruthy();
+  expect(get.mock.calls.some(([p]) => String(p).startsWith("/jobs/runs"))).toBe(false);
+});
+
+test("the list offers older backtests only when the first page is full", async () => {
+  const row = (id: number) => ({ id, name: `B${id}`, status: "done", kind: "final", parent_id: null,
+    created_at: "2026-11-09T10:00:00", finished_at: null, metrics: null });
+  const get = vi.spyOn(api, "get").mockImplementation((p: string) =>
+    Promise.resolve(p.includes("limit=") ? [...Array(101)].map((_, i) => row(i + 1)) : [...Array(100)].map((_, i) => row(i + 1))));
+  render(<MemoryRouter initialEntries={["/backtests"]}><Routes><Route path="/backtests" element={<Backtests />} /></Routes></MemoryRouter>);
+  fireEvent.click(await screen.findByText("Show older backtests"));
+  await waitFor(() => expect(get).toHaveBeenCalledWith("/backtests?limit=5000"));
+  await waitFor(() => expect(screen.queryByText("Show older backtests")).toBeNull());
+});

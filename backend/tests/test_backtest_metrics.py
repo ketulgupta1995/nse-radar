@@ -137,7 +137,9 @@ def test_api_flow(world, client):
     assert got["status"] == "done" and got["trades"] and got["equity"] and got["kind"] == "explore"
     assert metrics.SURVIVORSHIP in got["warnings"]
     assert set(got["metrics"]) >= {"all", "is", "oos", "oos_start"}
-    assert client.get("/api/backtests").json()[0]["metrics"]["is"].keys() == {"cagr", "excess"}
+    assert client.get("/api/backtests").json()[0]["metrics"]["is"].keys() == {
+        "cagr", "excess", "max_drawdown", "trades"
+    }
     assert client.delete(f"/api/backtests/{made['id']}").status_code == 200
     assert client.get(f"/api/backtests/{made['id']}").status_code == 404
 

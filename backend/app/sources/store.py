@@ -206,8 +206,7 @@ def save_classification(source: str, items: list[Classification], conn: sqlite3.
             for c in items
         ],
     )
-    try:  # only the classification cache is stale; price caches stay
-        importlib.import_module("app.analytics.frames").forget_classification()
+    try:  # only the classification cache is stale; price caches stay. Cleared once, after COMMIT
         db.after_commit(importlib.import_module("app.analytics.frames").forget_classification)
     except ModuleNotFoundError:
         pass
@@ -289,6 +288,14 @@ def last_bar_date(source: str, symbol: str, conn: sqlite3.Connection) -> str | N
         (source, symbol),
     ).fetchone()
     return bardb.iso(row[0])
+
+
+def last_index_dates(source: str, conn: sqlite3.Connection) -> dict[str, str]:
+    """index_name -> last stored date for `source`, in one query (the PK makes it an index walk)."""
+    rows = conn.execute(
+        "SELECT index_name, MAX(date) FROM index_bars WHERE source=? GROUP BY index_name", (source,)
+    ).fetchall()
+    return {r[0]: r[1] for r in rows}
 
 
 def last_index_date(source: str, conn: sqlite3.Connection, index_name: str | None = None) -> str | None:

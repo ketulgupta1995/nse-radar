@@ -111,6 +111,9 @@ CREATE TABLE IF NOT EXISTS backtests (
   run_id INTEGER, metrics TEXT, equity TEXT, trades TEXT, warnings TEXT, created_at TEXT NOT NULL, finished_at TEXT,
   kind TEXT NOT NULL DEFAULT 'explore' CHECK (kind IN ('explore','final','legacy')),   -- T113, §12.6
   parent_id INTEGER, fingerprint TEXT);                                               -- T113: final -> its explore run
+CREATE INDEX IF NOT EXISTS backtests_run ON backtests(run_id);                      -- 017: batch pages
+CREATE INDEX IF NOT EXISTS backtests_parent ON backtests(parent_id, kind);          -- 017: finals of a batch
+CREATE INDEX IF NOT EXISTS backtests_kind ON backtests(kind, id);                   -- 017: explore count
 
 -- jobs
 CREATE TABLE IF NOT EXISTS job_schedules (
@@ -131,6 +134,7 @@ CREATE TABLE IF NOT EXISTS job_items (
   run_id INTEGER NOT NULL REFERENCES job_runs(id) ON DELETE CASCADE, key TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('ok','skipped','failed')), detail TEXT, at TEXT NOT NULL,
   PRIMARY KEY (run_id, key));
+CREATE INDEX IF NOT EXISTS job_items_failed ON job_items(run_id, key) WHERE status='failed';  -- 017: run polls
 CREATE TABLE IF NOT EXISTS job_logs (
   id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES job_runs(id) ON DELETE CASCADE,
   at TEXT NOT NULL, level TEXT NOT NULL CHECK (level IN ('info','warn','error')), msg TEXT NOT NULL);
@@ -205,3 +209,5 @@ CREATE TABLE IF NOT EXISTS classification (          -- NSE's four-level groupin
   symbol TEXT PRIMARY KEY, macro TEXT, sector TEXT, industry TEXT, basic_industry TEXT,
   pe REAL, sector_pe REAL, high52 REAL, low52 REAL,
   source TEXT NOT NULL, fetched_at TEXT NOT NULL) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS classification_basic ON classification(basic_industry); -- 017: research-note peers
+CREATE INDEX IF NOT EXISTS classification_sector ON classification(sector);        -- 017

@@ -102,31 +102,34 @@ def _quarters(sym: str, conn: sqlite3.Connection) -> list[dict]:
     return sorted(seen.values(), key=lambda q: q["period_end"])[-QUARTERS:]
 
 
+_PEER_FIELDS = ("market_cap_cr", "pe", "roe_pct", "debt_to_equity", "profit_growth_yoy_pct")
+
+
 def _peer_rows(sym: str, cls: dict, conn: sqlite3.Connection) -> list[dict]:
     """Up to 8 peers by size, from ONE query: same basic industry if it has 3+, else the same sector."""
     basic, sector = cls.get("basic_industry"), cls.get("sector")
     if not basic and not sector:
         return []
-    rows = conn.execute(
-        "SELECT c.symbol, c.basic_industry, c.sector, c.pe AS cpe, s.name, f.data FROM classification c "
+    fields = ", ".join(f"json_extract(f.data, '$.{k}') AS f_{k}" for k in _PEER_FIELDS)
+    rows = conn.execute(  # only the fields used leave the DB; the classification indexes find the rows
+        f"SELECT c.symbol, c.basic_industry, c.sector, c.pe AS cpe, s.name, {fields} FROM classification c "
         "LEFT JOIN symbols s ON s.symbol=c.symbol LEFT JOIN fundamentals f ON f.symbol=c.symbol "
         "WHERE c.symbol<>? AND (c.basic_industry=? OR c.sector=?)",
         (sym, basic, sector),
     ).fetchall()
     out = []
     for r in rows:
-        d = json.loads(r["data"]) if r["data"] else {}
         out.append(
             {
                 "symbol": r["symbol"],
                 "name": r["name"] or r["symbol"],
                 "same_basic": r["basic_industry"] == basic and bool(basic),
                 "same_sector": r["sector"] == sector,
-                "mcap_cr": _num(d.get("market_cap_cr")),
-                "pe": _num(r["cpe"]) or _num(d.get("pe")),
-                "roe_pct": _num(d.get("roe_pct")),
-                "debt_to_equity": _num(d.get("debt_to_equity")),
-                "profit_growth_yoy_pct": _num(d.get("profit_growth_yoy_pct")),
+                "mcap_cr": _num(r["f_market_cap_cr"]),
+                "pe": _num(r["cpe"]) or _num(r["f_pe"]),
+                "roe_pct": _num(r["f_roe_pct"]),
+                "debt_to_equity": _num(r["f_debt_to_equity"]),
+                "profit_growth_yoy_pct": _num(r["f_profit_growth_yoy_pct"]),
             }
         )
     pool = [p for p in out if p["same_basic"]]
@@ -136,11 +139,12 @@ def _peer_rows(sym: str, cls: dict, conn: sqlite3.Connection) -> list[dict]:
     return [{k: v for k, v in p.items() if not k.startswith("same_")} for p in pool[:MAX_PEERS]]
 
 
-def _snapshot_sector(sector: str | None, conn: sqlite3.Connection) -> tuple[dict | None, int]:
-    row = conn.execute("SELECT value FROM settings WHERE key='sector_snapshot'").fetchone()
-    if row is None or not sector:
+def _snapshot_sector(sector: str | None) -> tuple[dict | None, int]:
+    if not sector:
+        return None, 0  # no read at all
+    snap = frames.setting("sector_snapshot")  # shared with /sectors: one parse per cache TTL
+    if snap is None:
         return None, 0
-    snap = json.loads(row["value"])
     secs = snap.get("sectors", [])
     return next((s for s in secs if s.get("name") == sector), None), len(secs)
 
@@ -601,12 +605,13 @@ def build(sym: str, conn: sqlite3.Connection) -> dict:
     cls = dict(crow) if crow else {}
     sector_name = cls.get("sector") or row["industry"]
     peers = _peer_rows(sym, cls, conn) if cls else []
-    sec_row, n_sectors = _snapshot_sector(cls.get("sector"), conn)
+    sec_row, n_sectors = _snapshot_sector(cls.get("sector"))
     info, known = _info(cls.get("basic_industry"), cls.get("macro"), sector_name)
     norm = float(presets().get("_margin_norm", {}).get(cls.get("macro") or "", FALLBACK_NORM))
 
     start = (timeutil.today() - timedelta(days=420)).isoformat()
-    frame = frames.load_frame(sym, start)
+    frame = frames.load_frame(sym)  # the stock page's cached full frame (same key): no extra bars read
+    frame = frame[frame.index >= pd.Timestamp(start)]
     bench = frames.load_benchmark(start)
     series = {
         code: frames.load_index(name, 140) for code, name in SERIES.items() if code in info.get("factors", {})

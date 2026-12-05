@@ -17,11 +17,13 @@ import { DataTable } from "@/components/ui/data-table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCloud } from "@/lib/cloud";
+import { whenVisible } from "@/lib/visible";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { toast } from "@/components/ui/toaster";
 
 const CLOUD_WAIT = "Waiting for the cloud worker (usually 1–2 min)";
-const POLL_MS = 1500;
+const POLL_MS = 5000; // each poll is a Vercel call + Turso reads (free tier): progress every 5 s is enough
+const LIST_PAGE = 100; // the API returns the newest 100 unless asked for more
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 
 const KIND_LABEL: Record<string, string> = { explore: "Training", final: "Final", legacy: "Old" };
@@ -34,9 +36,10 @@ const suffix = (b: BacktestListItem) =>
 function List({ onNew, onBatches }: { onNew: () => void; onBatches: () => void }) {
   const [items, setItems] = useState<BacktestListItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
   useEffect(() => {
-    api.get<BacktestListItem[]>("/backtests").then(setItems).catch((e) => setError(msg(e)));
-  }, []);
+    api.get<BacktestListItem[]>(all ? "/backtests?limit=5000" : "/backtests").then(setItems).catch((e) => setError(msg(e)));
+  }, [all]);
   const phone = useIsPhone();
   const { runtime } = useCloud();
   const columns = useMemo<ColumnDef<BacktestListItem>[]>(
@@ -90,6 +93,9 @@ function List({ onNew, onBatches }: { onNew: () => void; onBatches: () => void }
         emptyTitle="No backtests yet."
         emptyHint="A backtest replays a buy rule on past prices to see how it would have done."
       />
+      {!all && items?.length === LIST_PAGE && (
+        <p><Button variant="outline" size="sm" onClick={() => setAll(true)}>Show older backtests</Button></p>
+      )}
     </>
   );
 }
@@ -130,8 +136,9 @@ function Result({ id }: { id: number }) {
       const b = await api.get<Backtest>(`/backtests/${id}`);
       setBt(b);
       if (b.status === "queued" || b.status === "running") {
-        if (b.run_id) setRun(await api.get<RunSummary>(`/jobs/runs/${b.run_id}`));
-        timer.current = setTimeout(load, POLL_MS);
+        if (b.run !== undefined) setRun(b.run); // the run comes with the backtest: one request per poll
+        else if (b.run_id) setRun(await api.get<RunSummary>(`/jobs/runs/${b.run_id}`));
+        timer.current = setTimeout(() => void whenVisible().then(load), POLL_MS); // hidden tab: wait
       } else setRun(null);
     } catch (e) {
       setError(msg(e));
