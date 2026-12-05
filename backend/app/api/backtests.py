@@ -79,7 +79,7 @@ def _create(name: str | None, config: dict) -> dict:
     return _insert(name, _validate(config).model_dump_json(), "explore")
 
 
-MAX_BATCH = 20
+MAX_BATCH = 25  # N024: "Run all swing strategies" sends 23
 
 
 @router.post("/backtests/batch")
@@ -216,7 +216,7 @@ def list_backtests() -> list[dict]:
     return out
 
 
-@router.get("/backtests/{backtest_id}")
+@router.get("/backtests/{backtest_id:int}")  # :int so /backtests/swing-presets (N024) is not an id
 def get_backtest(backtest_id: int) -> dict:
     with db.tx() as c:
         row = c.execute("SELECT * FROM backtests WHERE id=?", (backtest_id,)).fetchone()

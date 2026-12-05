@@ -19,3 +19,7 @@ SPEC §18, §12 (backtesting), §8. market-lab (reference only): `lab/swing.py` 
 - All checks pass.
 
 ## Notes for the planner
+- `POST /backtests/batch` capped a batch at 20 configs, so the 23-preset batch was refused. Raised `MAX_BATCH` to 25 in `api/backtests.py` and updated the over-limit test (21 -> 26). SPEC §12.4 line ~1246 still says "1-20 configs".
+- `GET /backtests/{backtest_id}` would have swallowed `/backtests/swing-presets` (backtests router loads first); made it `{backtest_id:int}`.
+- Presets differ from market-lab: see each `description`. All add the 200-day / 50-over-200 uptrend filter (market-lab's also needed 20-EMA above the 50-day; 52wk, golden, supertrend, gap_go, rsi2 etc. had weaker filters). Exits are the fixed `rr2_20` (stop k ATR, target 2k ATR, 20 days) for trend setups and `mr5` for rsi2/3down/bb_low; stops are flat ATR distances, not candle lows. squeeze uses width <= 8% (no 120-day-min indicator); adx drops +DI>-DI; rs_leader is vs Nifty 500.
+- The card lives inside the New backtest form (needs the form's settings), not on the list view.

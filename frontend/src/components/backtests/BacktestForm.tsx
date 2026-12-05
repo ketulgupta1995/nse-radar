@@ -9,6 +9,7 @@ import { type Rule, emptyRule } from "../../lib/rules";
 import Explain from "../Explain";
 import RuleBuilder from "../rules/RuleBuilder";
 import BatchOptions from "./BatchOptions";
+import SwingPresets from "./SwingPresets";
 import ExitEditor from "./ExitEditor";
 import { useCloud } from "@/lib/cloud";
 import { toast } from "@/components/ui/toaster";
@@ -284,6 +285,18 @@ export default function BacktestForm({ onStarted, onBatchStarted, onCancel }: Pr
         name={name}
         busy={busy || periodProblem !== null}
         onRun={(configs, names) => void submitBatch(configs, names)}
+      />
+
+      <SwingPresets
+        cfg={cfg}
+        busy={busy || periodProblem !== null}
+        onRun={(configs, names) => void submitBatch(configs, names)}
+        onLoad={(p) => {
+          setEntry(CUSTOM);
+          setRule(structuredClone(p.entry_rule));
+          setName(p.name);
+          patch({ exits: structuredClone(p.exits) });
+        }}
       />
 
       <p>

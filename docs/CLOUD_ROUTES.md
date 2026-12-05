@@ -63,6 +63,7 @@ never appear in `GET /api/settings`.
 | `/api/data/health` | counts of small tables; per source: symbols with bars, newest day | 14 | light (was a scan of every bar) | the bars part is one key seek per (source, symbol) instead of a scan (same answer, both modes); the whole answer is reused for 5 min on Vercel |
 | `/api/data/checks`, `/data/unparsed-actions`, `/data/event-factors`, `/data/symbol-changes` | small tables | 4–5 | light | as local |
 | `/api/backtests`, `/backtests/exits`, `/backtests/{id}` | `backtests` rows (equity/trades only for one) | 0–5 | light | as local |
+| `/api/backtests/swing-presets` | none: reads `presets/swing_strategies.json` (N024) | 0 | light | as local |
 | `/api/signals` | signals page (limit 200) + latest close per stock | 7 | light (was 84: one frame per stock) | batched closes |
 | `/api/signals/summary` | every signal with its outcome, benchmark dates | 9 | light | as local. Reads the whole signal log in one statement: fine at today's size, revisit past ~50k signals |
 | `/api/signals/ideas` | every signal grouped into ideas, latest close for the page | 6 | light (was 73) | batched closes. Same whole-log note as above |

@@ -1243,7 +1243,7 @@ Computed for all, in-sample and out-of-sample:
 POST /api/backtests body {name?, config} -> {id, run_id}          # always kind "explore" (T113)
 POST /api/backtests/batch body {name?, configs:[config,...], names?:[str,...]} -> {ids:[...], run_id}
                                                                   # T119: optional names (same length as configs, else 400) are the row names instead of "<name> #<n>"
-                                                                  # T116: 1-20 configs, each validated like POST /backtests (400 names the index,
+                                                                  # T116: 1-25 configs (N024), each validated like POST /backtests (400 names the index,
                                                                   # nothing inserted); one explore row each ("<name> #<n>"), one backtest_batch job
 POST /api/backtests/{id}/final -> {id, run_id, attempt}           # T113, §12.6
 GET  /api/backtests -> [{id,name,status,kind,parent_id,created_at,finished_at,metrics:{is:{cagr,excess},oos:{cagr,excess}|null}}]

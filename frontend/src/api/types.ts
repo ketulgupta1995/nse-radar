@@ -551,6 +551,14 @@ export interface BatchIn {
   names?: string[];
 }
 
+export interface SwingPreset {
+  key: string;
+  name: string;
+  description: string;
+  entry_rule: import("../lib/rules").Rule;
+  exits: ExitSpec[];
+}
+
 export interface BatchOut {
   ids: number[];
   run_id: number;

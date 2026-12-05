@@ -214,7 +214,7 @@ def _post(client, configs, name="b"):
 
 def test_api_validation(world, client):
     assert _post(client, []).status_code == 400
-    assert _post(client, [_cfg()] * 21).status_code == 400
+    assert _post(client, [_cfg()] * 26).status_code == 400
     r = _post(client, [_cfg(), _cfg(exits=[{"type": "zzz"}])])
     assert r.status_code == 400 and "1" in r.json()["detail"]
     assert client.get("/api/backtests").json() == []

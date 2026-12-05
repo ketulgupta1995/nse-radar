@@ -373,3 +373,51 @@ test("starting money defaults to the Settings capital and can be changed", async
   await waitFor(() => expect(post).toHaveBeenCalled());
   expect((post.mock.calls[0][1] as { config: BacktestConfig }).config.initial_capital).toBe(200000);
 });
+
+test("Run all swing strategies posts one batch with the presets' names and the form's settings", async () => {
+  const presets = Array.from({ length: 23 }, (_, i) => ({
+    key: `k${i}`, name: `Preset ${i}`, description: "d", entry_rule: rule,
+    exits: [{ type: "time_stop", params: { days: i + 1 } }],
+  }));
+  vi.spyOn(api, "get").mockImplementation((path: string) => {
+    if (path === "/backtests/swing-presets") return Promise.resolve(presets);
+    if (path === "/screens") return Promise.resolve(screens);
+    if (path === "/settings") return Promise.resolve({ holdout_start: "2022-01-01", capital_inr: 500000 });
+    if (path === "/backtests/exits") return Promise.resolve(exits);
+    return Promise.resolve([]);
+  });
+  const post = vi.spyOn(api, "post").mockResolvedValue({ ids: [], run_id: 1 });
+  render(<MemoryRouter><BacktestForm onStarted={() => undefined} onCancel={() => undefined} /></MemoryRouter>);
+  fireEvent.click(await screen.findByText("Run all 23"));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  const [path, body] = post.mock.calls[0] as [string, { configs: BacktestConfig[]; names: string[] }];
+  expect(path).toBe("/backtests/batch");
+  expect(body.configs).toHaveLength(23);
+  expect(body.names).toEqual(presets.map((p) => p.name));
+  expect(body.configs[4].exits).toEqual(presets[4].exits);
+  expect(body.configs[4].initial_capital).toBe(500000);
+  expect(body.configs[0].universe).toBe("liquid500");
+  expect(screen.getByText(/Not investment advice/)).toBeTruthy();
+});
+
+test("Load into form puts a preset's rule and exits in the form", async () => {
+  const preset = { key: "k", name: "My preset", description: "d", entry_rule: rule, exits: [{ type: "time_stop", params: { days: 7 } }] };
+  vi.spyOn(api, "get").mockImplementation((path: string) => {
+    if (path === "/backtests/swing-presets") return Promise.resolve([preset]);
+    if (path === "/screens") return Promise.resolve(screens);
+    if (path === "/settings") return Promise.resolve({ holdout_start: "2022-01-01" });
+    if (path === "/backtests/exits") return Promise.resolve(exits);
+    return Promise.resolve([]);
+  });
+  const post = vi.spyOn(api, "post").mockResolvedValue({ id: 9, run_id: 1 });
+  render(<MemoryRouter><BacktestForm onStarted={() => undefined} onCancel={() => undefined} /></MemoryRouter>);
+  fireEvent.click(await screen.findByText("▸ Show the list"));
+  fireEvent.click(screen.getByLabelText("Load My preset into form"));
+  fireEvent.click(screen.getByText("Run on training period"));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  const [path, body] = post.mock.calls[0] as [string, { name: string; config: BacktestConfig }];
+  expect(path).toBe("/backtests");
+  expect(body.name).toBe("My preset");
+  expect(body.config.exits).toEqual(preset.exits);
+  expect(body.config.entry_rule).toEqual(rule);
+});

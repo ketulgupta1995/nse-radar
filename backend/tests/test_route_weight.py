@@ -81,6 +81,7 @@ LIGHT = [
     "/api/data/symbol-changes?symbol=S01",
     "/api/backtests",
     "/api/backtests/exits",
+    "/api/backtests/swing-presets",
     "/api/backtests/{backtest_id}",
     "/api/signals",
     "/api/signals/summary",

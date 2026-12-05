@@ -1,0 +1,1904 @@
+[
+ {
+  "key": "breakout20",
+  "name": "20-day breakout",
+  "description": "Buys when the price closes above its highest high of the last 20 days. Exits: stop 2 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "highest",
+      "params": {
+       "n": 20
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 4
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "breakout55",
+  "name": "55-day breakout (Turtle)",
+  "description": "Buys when the price closes above its highest high of the last 55 days. Exits: stop 2.5 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "highest",
+      "params": {
+       "n": 55
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2.5
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 5.0
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "52wk",
+  "name": "52-week high + volume",
+  "description": "Buys a new 52-week high made on at least 1.5 times the usual volume. Also requires an uptrend (market-lab did not). Exits: stop 2.5 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "highest",
+      "params": {
+       "n": 252
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "volume_ratio",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "value": 1.5
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2.5
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 5.0
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "pullback20",
+  "name": "Pullback to 20-day EMA",
+  "description": "Buys a green day that dipped to the 20-day EMA and closed back above it. Stop is a flat ATR distance, market-lab used the candle low. Exits: stop 1.5 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "low"
+     },
+     "op": "<=",
+     "right": {
+      "ind": "ema",
+      "params": {
+       "n": 20
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "ema",
+      "params": {
+       "n": 20
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "open"
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 1.5
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 3.0
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "pullback50",
+  "name": "Pullback to 50-day average",
+  "description": "Buys a green day that touched the 50-day average (within 1%) and closed above it. Stop is a flat ATR distance, market-lab used the candle low. Exits: stop 1.5 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "low"
+     },
+     "op": "<=",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      },
+      "times": 1.01
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "open"
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 1.5
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 3.0
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "rsi2",
+  "name": "RSI(2) dip",
+  "description": "Buys a very short-term oversold dip (2-day RSI under 10) in an uptrend. Exits: stop 2.5 ATR below the buy, sold when the price closes back above its 5-day average, or after 10 days.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "rsi",
+      "params": {
+       "n": 2
+      }
+     },
+     "op": "<",
+     "right": {
+      "value": 10
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2.5
+    }
+   },
+   {
+    "type": "rule_exit",
+    "params": {
+     "rule": {
+      "all": [
+       {
+        "left": {
+         "ind": "close"
+        },
+        "op": ">",
+        "right": {
+         "ind": "sma",
+         "params": {
+          "n": 5
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 10
+    }
+   }
+  ]
+ },
+ {
+  "key": "3down",
+  "name": "3 down days in an uptrend",
+  "description": "Buys after three lower closes in a row in an uptrend. Exits: stop 2.5 ATR below the buy, sold when the price closes back above its 5-day average, or after 10 days.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "down_streak"
+     },
+     "op": ">=",
+     "right": {
+      "value": 3
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2.5
+    }
+   },
+   {
+    "type": "rule_exit",
+    "params": {
+     "rule": {
+      "all": [
+       {
+        "left": {
+         "ind": "close"
+        },
+        "op": ">",
+        "right": {
+         "ind": "sma",
+         "params": {
+          "n": 5
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 10
+    }
+   }
+  ]
+ },
+ {
+  "key": "bb_low",
+  "name": "Close under lower Bollinger band",
+  "description": "Buys when the price closes below its lower Bollinger band in an uptrend. Exits: stop 2.5 ATR below the buy, sold when the price closes back above its 5-day average, or after 10 days.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "bb_pctb",
+      "params": {
+       "n": 20,
+       "k": 2
+      }
+     },
+     "op": "<",
+     "right": {
+      "value": 0
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2.5
+    }
+   },
+   {
+    "type": "rule_exit",
+    "params": {
+     "rule": {
+      "all": [
+       {
+        "left": {
+         "ind": "close"
+        },
+        "op": ">",
+        "right": {
+         "ind": "sma",
+         "params": {
+          "n": 5
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 10
+    }
+   }
+  ]
+ },
+ {
+  "key": "squeeze",
+  "name": "Volatility squeeze breakout",
+  "description": "Buys a close above the upper Bollinger band right after a quiet, tight spell. Tight means bands under 8% wide (market-lab: near their 6-month low); stop is a flat ATR distance. Exits: stop 2 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "bb_width_pct",
+      "params": {
+       "n": 20,
+       "k": 2
+      },
+      "offset": 1
+     },
+     "op": "<=",
+     "right": {
+      "value": 8
+     }
+    },
+    {
+     "left": {
+      "ind": "bb_pctb",
+      "params": {
+       "n": 20,
+       "k": 2
+      }
+     },
+     "op": ">",
+     "right": {
+      "value": 1
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 4
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "nr7",
+  "name": "NR7 breakout",
+  "description": "Buys a close above the high of yesterday's narrowest-range day of the last 7. Stop is a flat ATR distance, market-lab used yesterday's low. Exits: stop 1.5 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "nr",
+      "params": {
+       "n": 7
+      },
+      "offset": 1
+     },
+     "op": ">=",
+     "right": {
+      "value": 1
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "high",
+      "offset": 1
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 1.5
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 3.0
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "inside",
+  "name": "Inside-day breakout",
+  "description": "Buys a close above the high of the day before an inside day. Stop is a flat ATR distance, market-lab used yesterday's low. Exits: stop 1.5 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "inside_bar",
+      "offset": 1
+     },
+     "op": ">=",
+     "right": {
+      "value": 1
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "high",
+      "offset": 2
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 1.5
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 3.0
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "flag",
+  "name": "Bull flag",
+  "description": "Buys a break above a tight 5-day pause after a sharp rise of more than 12%. Stop is a flat ATR distance, market-lab used the flag low. Exits: stop 2 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "return_pct",
+      "params": {
+       "n": 10
+      },
+      "offset": 5
+     },
+     "op": ">",
+     "right": {
+      "value": 12
+     }
+    },
+    {
+     "left": {
+      "ind": "tightness_atr",
+      "params": {
+       "n": 5
+      },
+      "offset": 1
+     },
+     "op": "<",
+     "right": {
+      "value": 2
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "highest",
+      "params": {
+       "n": 5
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 4
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "ema_cross",
+  "name": "EMA20 / SMA50 cross",
+  "description": "Buys when the 20-day EMA crosses above the 50-day average. Exits: stop 2.5 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "ema",
+      "params": {
+       "n": 20
+      }
+     },
+     "op": "crosses_above",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2.5
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 5.0
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "golden",
+  "name": "Golden cross",
+  "description": "Buys when the 50-day average crosses above the 200-day average. Exits: stop 3 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": "crosses_above",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 3
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 6
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "macd",
+  "name": "MACD cross above zero",
+  "description": "Buys when MACD crosses above its signal line while MACD is above zero. Exits: stop 2.5 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "macd_hist"
+     },
+     "op": "crosses_above",
+     "right": {
+      "value": 0
+     }
+    },
+    {
+     "left": {
+      "ind": "ema",
+      "params": {
+       "n": 12
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "ema",
+      "params": {
+       "n": 26
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2.5
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 5.0
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "supertrend",
+  "name": "Supertrend flip",
+  "description": "Buys the day the Supertrend turns from down to up. Stop is a flat ATR distance, market-lab used the Supertrend line; also requires the 50-day above the 200-day. Exits: stop 2.5 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "supertrend_dir"
+     },
+     "op": "crosses_above",
+     "right": {
+      "value": 0
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2.5
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 5.0
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "adx",
+  "name": "ADX trend dip-buy",
+  "description": "Buys a close back above the 10-day EMA in a strong trend (ADX above 25). Does not check +DI above -DI (no such indicator); stop is a flat ATR distance. Exits: stop 2 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "adx",
+      "params": {
+       "n": 14
+      }
+     },
+     "op": ">",
+     "right": {
+      "value": 25
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": "crosses_above",
+     "right": {
+      "ind": "ema",
+      "params": {
+       "n": 10
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 4
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "engulf",
+  "name": "Bullish engulfing at the 20-day EMA",
+  "description": "Buys a bullish engulfing candle that touched the 20-day EMA zone. Stop is a flat ATR distance, market-lab used the candle low. Exits: stop 1.5 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "bull_engulf"
+     },
+     "op": ">=",
+     "right": {
+      "value": 1
+     }
+    },
+    {
+     "left": {
+      "ind": "low"
+     },
+     "op": "<=",
+     "right": {
+      "ind": "ema",
+      "params": {
+       "n": 20
+      },
+      "times": 1.01
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 1.5
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 3.0
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "hammer",
+  "name": "Hammer at a moving average",
+  "description": "Buys a hammer candle that touched the 50-day average or 20-day EMA. Hammer wick test is slightly different; stop is a flat ATR distance. Exits: stop 1.5 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "hammer"
+     },
+     "op": ">=",
+     "right": {
+      "value": 1
+     }
+    },
+    {
+     "any": [
+      {
+       "left": {
+        "ind": "low"
+       },
+       "op": "<=",
+       "right": {
+        "ind": "sma",
+        "params": {
+         "n": 50
+        },
+        "times": 1.01
+       }
+      },
+      {
+       "left": {
+        "ind": "low"
+       },
+       "op": "<=",
+       "right": {
+        "ind": "ema",
+        "params": {
+         "n": 20
+        }
+       }
+      }
+     ]
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 1.5
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 3.0
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "pocket",
+  "name": "Pocket pivot",
+  "description": "Buys an up day on volume above the biggest down-day volume of the last 10, near the 50-day average. Exits: stop 2 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "pocket_pivot",
+      "params": {
+       "n": 10
+      }
+     },
+     "op": ">=",
+     "right": {
+      "value": 1
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "ema",
+      "params": {
+       "n": 10
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "low"
+     },
+     "op": "<=",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      },
+      "times": 1.05
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 4
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "gap_go",
+  "name": "Gap and go",
+  "description": "Buys a gap up of over 3% on more than 2.5 times the usual volume that closes green. Also requires an uptrend (market-lab only checked the 50-day); stop is a flat ATR distance. Exits: stop 1.5 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "gap_pct"
+     },
+     "op": ">",
+     "right": {
+      "value": 3
+     }
+    },
+    {
+     "left": {
+      "ind": "volume_ratio",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "value": 2.5
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "open"
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 1.5
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 3.0
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "vcp",
+  "name": "VCP tightening break",
+  "description": "Buys a volume break above a tight 10-day base within 8% of the 52-week high. Stop is a flat ATR distance, market-lab used the base low. Exits: stop 2 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "tightness_atr",
+      "params": {
+       "n": 10
+      },
+      "offset": 1
+     },
+     "op": "<",
+     "right": {
+      "value": 3.6
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">=",
+     "right": {
+      "ind": "highest",
+      "params": {
+       "n": 252
+      },
+      "times": 0.92
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "highest",
+      "params": {
+       "n": 10
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "volume_ratio",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "value": 1.3
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 4
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ },
+ {
+  "key": "rs_leader",
+  "name": "Relative-strength leader dip-buy",
+  "description": "Buys a close back above the 10-day EMA in a stock beating the market by over 15 points in 3 months. Measured against the Nifty 500; stop is a flat ATR distance. Exits: stop 2 ATR below the buy, profit target twice that distance away, sold after 20 days at most.",
+  "entry_rule": {
+   "all": [
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": "crosses_above",
+     "right": {
+      "ind": "ema",
+      "params": {
+       "n": 10
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "rel_strength",
+      "params": {
+       "n": 63
+      }
+     },
+     "op": ">",
+     "right": {
+      "value": 15
+     }
+    },
+    {
+     "left": {
+      "ind": "close"
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    },
+    {
+     "left": {
+      "ind": "sma",
+      "params": {
+       "n": 50
+      }
+     },
+     "op": ">",
+     "right": {
+      "ind": "sma",
+      "params": {
+       "n": 200
+      }
+     }
+    }
+   ]
+  },
+  "exits": [
+   {
+    "type": "stop_atr",
+    "params": {
+     "k": 2
+    }
+   },
+   {
+    "type": "target_atr",
+    "params": {
+     "k": 4
+    }
+   },
+   {
+    "type": "time_stop",
+    "params": {
+     "days": 20
+    }
+   }
+  ]
+ }
+]
