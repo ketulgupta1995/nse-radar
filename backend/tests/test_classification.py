@@ -112,3 +112,18 @@ def test_classification_map_vercel_ttl(monkeypatch):
     assert frames.classification_map()["TCS"]["sector"] != "New"
     monkeypatch.setattr(frames, "_cleared_at", frames._cleared_at - frames.VERCEL_CACHE_TTL_S - 1)
     assert frames.classification_map()["TCS"]["sector"] == "New"
+
+
+def test_routes_survive_before_the_migration(client):
+    """Vercel may serve the new code before the drain creates the table: no 500, just no classification."""
+    with db.tx() as c:
+        c.execute("INSERT INTO symbols(symbol, name, in_universe) VALUES ('ABC','Abc',1)")
+        c.execute("DROP TABLE classification")
+    assert client.get("/api/symbols/ABC").json()["classification"] is None
+    note = client.get("/api/research-note/ABC")
+    assert note.status_code == 200
+
+
+def test_fetchone_if_table_reraises_other_errors():
+    with db.tx() as c, pytest.raises(Exception, match="syntax"):
+        db.fetchone_if_table(c, "SELEC 1")

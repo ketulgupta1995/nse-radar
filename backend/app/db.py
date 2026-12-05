@@ -277,6 +277,17 @@ def _run(conn: sqlite3.Connection | None, fn):
         return fn(c)
 
 
+def fetchone_if_table(conn: sqlite3.Connection, sql: str, params: tuple = ()):
+    """`fetchone()`, or None while the table doesn't exist yet: Vercel can run new code before the drain
+    has applied its migration (SPEC §17.2). Other errors propagate (sqlite3 or libsql's ValueError)."""
+    try:
+        return conn.execute(sql, params).fetchone()
+    except (sqlite3.OperationalError, ValueError) as e:
+        if "no such table" in str(e).lower():
+            return None
+        raise
+
+
 def get_setting(key: str, conn: sqlite3.Connection | None = None) -> Any:
     def go(c: sqlite3.Connection) -> Any:
         row = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()

@@ -18,7 +18,7 @@ from typing import Any
 
 import pandas as pd
 
-from app import timeutil
+from app import db, timeutil
 from app.analytics import frames
 
 PRESET = Path(__file__).resolve().parent.parent / "presets" / "industries.json"
@@ -593,10 +593,11 @@ def build(sym: str, conn: sqlite3.Connection) -> dict:
         raise KeyError(sym)
     fund = _fundamentals(sym, conn)
     qs = _quarters(sym, conn)
-    crow = conn.execute(
+    crow = db.fetchone_if_table(  # None until the drain has applied the N029 migration
+        conn,
         "SELECT macro, sector, industry, basic_industry, pe, sector_pe FROM classification WHERE symbol=?",
         (sym,),
-    ).fetchone()
+    )
     cls = dict(crow) if crow else {}
     sector_name = cls.get("sector") or row["industry"]
     peers = _peer_rows(sym, cls, conn) if cls else []
