@@ -862,3 +862,15 @@ export interface SwingRadar {
   as_of?: string | null;
   rows: SwingRadarRow[];
 }
+
+export interface WalkForward {
+  run_id: number;
+  look: number;
+  top: number;
+  configs: number;
+  months: { month: string; picked: string[]; ret_pct: number }[];
+  cagr_pct: number | null;
+  win_months_pct: number | null;
+  vs_best_single: { name: string; cagr_pct: number | null } | null;
+  vs_average: number | null;
+}

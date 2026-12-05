@@ -83,6 +83,7 @@ LIGHT = [
     "/api/backtests",
     "/api/backtests/exits",
     "/api/backtests/swing-presets",
+    "/api/backtests/batch/{run_id}/walk-forward?look=3&top=2",
     "/api/backtests/{backtest_id}",
     "/api/swing/radar",
     "/api/signals",
@@ -193,6 +194,14 @@ def _seed() -> dict:
             "INSERT INTO job_runs(job, trigger, status, queued_at) VALUES ('noop','manual','done','x')"
         ).lastrowid
         ids["run_id"] = run
+        months = [f"2026-{m:02d}-15" for m in range(1, 11)]  # N028: a small batch sharing that run_id
+        for i in range(5):
+            trades = [{"exit_date": d, "pnl_pct": float((i + k) % 5 - 1)} for d in months for k in range(3)]
+            c.execute(
+                "INSERT INTO backtests(name, config, status, kind, run_id, trades, created_at) "
+                "VALUES (?,?,'done','explore',?,?,'x')",
+                (f"batch{i}", json.dumps({"start": "2015-01-01"}), run, json.dumps(trades)),
+            )
         ids["request_id"] = c.execute(
             "INSERT INTO ai_requests(kind, prompt, status, created_at) VALUES ('stock_brief','p','done','x')"
         ).lastrowid

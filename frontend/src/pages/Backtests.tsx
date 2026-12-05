@@ -8,6 +8,7 @@ import EquityChart from "../components/backtests/EquityChart";
 import MetricCards from "../components/backtests/MetricCards";
 import ProfileTab from "../components/backtests/ProfileTab";
 import TradesTable from "../components/backtests/TradesTable";
+import WalkForwardPanel from "../components/backtests/WalkForwardPanel";
 import WarningsBox from "../components/backtests/WarningsBox";
 import Num from "../components/Num";
 import { Badge, StatusChip } from "@/components/ui/badge";
@@ -244,6 +245,7 @@ function Result({ id }: { id: number }) {
           )}
         </>
       )}
+      {bt.kind === "explore" && bt.status === "done" && bt.run_id != null && <WalkForwardPanel runId={bt.run_id} />}
       {bt.trades && (
         <>
           <h3>Trades ({bt.trades.length})</h3>
