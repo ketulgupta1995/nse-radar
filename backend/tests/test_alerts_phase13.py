@@ -271,3 +271,37 @@ def test_catalyst_category_and_age(world):  # noqa: F811
         _ann(c, "TTT", f"{days[29]}T11:00:00+05:30", category="dividend")
         _ann(c, "TTT", "2026-11-02T11:00:00+05:30")  # 7 days before NOW
     assert read(catalyst.scan) == []
+
+
+def _vix(monkeypatch, vals):
+    s = pd.Series(vals, index=pd.bdate_range(end="2026-11-06", periods=len(vals)), dtype=float)
+    monkeypatch.setattr(frames, "load_index", lambda name, days=400: s if name == "INDIA VIX" else s.iloc[:0])
+
+
+def test_vix_cross_up_and_down(world, monkeypatch):  # noqa: F811
+    patch(monkeypatch, _flat_then(10, []))
+    _vix(monkeypatch, [16.0] * 20 + [18.0, 19.0, 21.5])
+    (d,) = read(regime.scan)
+    assert d.severity == "warn" and d.dedupe_key == "regime:vix:up:2026-11-06"
+    assert "Market fear is rising: India VIX crossed 20" in d.message
+    _vix(monkeypatch, [18.0] * 20 + [16.0, 15.5, 14.2])
+    (d,) = read(regime.scan)
+    assert d.severity == "info" and d.dedupe_key == "regime:vix:down:2026-11-06"
+    assert "Market has calmed: India VIX fell below 15" in d.message
+
+
+def test_vix_no_alert_without_cross_or_data(world, monkeypatch):  # noqa: F811
+    patch(monkeypatch, _flat_then(10, []))
+    _vix(monkeypatch, [22.0] * 25)  # already high for long: no fresh cross
+    assert read(regime.scan) == []
+    _vix(monkeypatch, [])
+    assert read(regime.scan) == []
+
+
+
+def test_vix_staying_high_keeps_the_cross_date_key(world, monkeypatch):  # noqa: F811
+    """VIX crossed 20 three bars ago and stayed up: the key is the cross day, so no repeat alert."""
+    patch(monkeypatch, _flat_then(10, []))
+    _vix(monkeypatch, [16.0] * 20 + [21.0, 22.0, 23.0])
+    (d,) = read(regime.scan)
+    assert d.dedupe_key == "regime:vix:up:2026-11-04"

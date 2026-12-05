@@ -211,20 +211,15 @@ def results_dates(symbol: str) -> list[pd.Timestamp]:
     return list(out)
 
 
-def load_benchmark(start: str | None = None) -> pd.Series:
-    """Nifty 500 closes merged across enabled index sources.
-
-    Per date the first source in priority order wins; lower-priority sources fill dates it lacks
-    (a source with only recent days must not cut the history short). `attrs["source"]` is the
-    highest-priority source that contributed.
-    """
+def _index_series(name: str) -> pd.Series:
+    """Closes of index `name` merged across enabled index sources (priority order, gaps filled)."""
     merged: pd.Series | None = None
     top = ""
     with adjust.use_conn(None) as c:
         for src in registry.ordered("index", c):
             rows = c.execute(
                 "SELECT date, close FROM index_bars WHERE source=? AND index_name=? ORDER BY date",
-                (src.name, INDEX_NAME),
+                (src.name, name),
             ).fetchall()
             if not rows:
                 continue
@@ -235,10 +230,32 @@ def load_benchmark(start: str | None = None) -> pd.Series:
             )
             merged, top = (s, src.name) if merged is None else (merged.combine_first(s), top)
     if merged is None:
-        return pd.Series([], index=pd.DatetimeIndex([]), name=INDEX_NAME, dtype=float)
-    merged = merged.sort_index().rename(INDEX_NAME)
+        return pd.Series([], index=pd.DatetimeIndex([]), name=name, dtype=float)
+    merged = merged.sort_index().rename(name)
     merged.attrs["source"] = top
+    return merged
+
+
+def load_benchmark(start: str | None = None) -> pd.Series:
+    """Nifty 500 closes merged across enabled index sources.
+
+    Per date the first source in priority order wins; lower-priority sources fill dates it lacks
+    (a source with only recent days must not cut the history short). `attrs["source"]` is the
+    highest-priority source that contributed.
+    """
+    merged = _index_series(INDEX_NAME)
     return merged[merged.index >= pd.Timestamp(start)] if start else merged
+
+
+def load_index(name: str, days: int = 400) -> pd.Series:
+    """Last `days` calendar days of one stored index/macro series (NIFTY 50, INDIA VIX, BRENT, USDINR);
+    empty when nothing is stored. One query per enabled index source."""
+    s = _index_series(name)
+    if s.empty:
+        return s
+    out = s[s.index >= s.index[-1] - pd.Timedelta(days=days)]
+    out.attrs["source"] = s.attrs.get("source", "")
+    return out
 
 
 def load_breadth(n: int) -> pd.Series:

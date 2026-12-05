@@ -12,6 +12,7 @@ from app.sources.base import (
     Bar,
     BaseSource,
     CapabilitySpec,
+    IndexBar,
     JobVariant,
     NewsItem,
     NotFound,
@@ -404,3 +405,69 @@ def test_universe_jobs_reach_every_stock_each_run():
         for cs in src.capabilities:
             if cs.capability in caps:
                 assert all(v.max_items >= 500 for v in cs.jobs), (src.name, cs.capability)
+
+
+# ---- index capability: benchmark + macro series ----
+
+
+INDEX_CALLS: list[tuple[str, date]] = []
+
+
+class FakeIndex(BaseSource):
+    name, label, description, homepage = "fakeidx", "Fake index", "fake index source", "h"
+    capabilities = (CapabilitySpec("index", "whole", (JobVariant(),)),)
+
+    def index_bars(self, index_name, start):
+        INDEX_CALLS.append((index_name, start))
+        exc = BEHAVIOUR.get(index_name)
+        if exc:
+            raise exc
+        return [IndexBar(index_name, "2026-11-06", 100.0)]
+
+
+def _index_names():
+    with db.tx() as c:
+        return sorted(r[0] for r in c.execute("SELECT DISTINCT index_name FROM index_bars"))
+
+
+def _register_index():
+    INDEX_CALLS.clear()
+    registry.register(FakeIndex())
+    sj.register_source_jobs()
+
+
+def test_index_job_stores_all_five_series():
+    _register_index()
+    r = run("index.fakeidx")
+    assert r["status"] == "done"
+    assert _index_names() == sorted(sj.INDEX_NAMES)
+    assert [n for n, _ in INDEX_CALLS][0] == "NIFTY 500"
+
+
+def test_index_extra_series_failure_does_not_fail_job():
+    _register_index()
+    BEHAVIOUR["INDIA VIX"] = SourceError("boom")
+    BEHAVIOUR["BRENT"] = NotFound("no ticker")
+    r = run("index.fakeidx")
+    assert r["items"]["all"]["status"] == "ok"
+    assert _index_names() == ["NIFTY 50", "NIFTY 500", "USDINR"]
+
+
+def test_index_benchmark_failure_fails_item():
+    _register_index()
+    BEHAVIOUR["NIFTY 500"] = SourceError("down")
+    r = run("index.fakeidx")
+    assert r["items"]["all"]["status"] == "failed"
+    assert _index_names() == []
+
+
+def test_index_incremental_start_is_per_series():
+    _register_index()
+    with db.tx() as c:
+        store.save_index("fakeidx", [IndexBar("NIFTY 500", "2026-11-03", 1.0)], c)
+        store.save_index("fakeidx", [IndexBar("BRENT", "2026-10-20", 1.0)], c)
+    run("index.fakeidx", keys=["all"])
+    starts = dict(INDEX_CALLS)
+    assert starts["NIFTY 500"] == date(2026, 10, 29)
+    assert starts["BRENT"] == date(2026, 10, 15)
+    assert starts["INDIA VIX"] == config.HISTORY_START

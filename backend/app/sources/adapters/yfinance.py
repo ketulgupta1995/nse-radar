@@ -32,7 +32,13 @@ from app.sources.base import (
 
 log = logging.getLogger(__name__)
 
-INDEX_TICKERS = {"NIFTY 500": "^CRSLDX"}
+INDEX_TICKERS = {
+    "NIFTY 500": "^CRSLDX",
+    "NIFTY 50": "^NSEI",
+    "INDIA VIX": "^INDIAVIX",
+    "BRENT": "BZ=F",
+    "USDINR": "INR=X",
+}
 MIN_INTERVAL_S = 1.0
 
 _lock = threading.Lock()

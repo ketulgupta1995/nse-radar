@@ -297,3 +297,12 @@ def test_repair_frame_keeps_symbol_attr():
     seed_raw_split()
     out, _ = repair_frame(frames.load_frame("AAA"))
     assert out.attrs["symbol"] == "AAA"
+
+
+def test_load_index():
+    with db.tx() as c:
+        save_index("adj", [IndexBar("INDIA VIX", f"2026-11-0{d}", 10.0 + d) for d in range(1, 7)], c)
+        save_index("adj", [IndexBar("BRENT", "2026-11-06", 80.0)], c)
+    s = frames.load_index("INDIA VIX", days=2)
+    assert list(s) == [14.0, 15.0, 16.0] and s.name == "INDIA VIX"
+    assert frames.load_index("NOPE").empty

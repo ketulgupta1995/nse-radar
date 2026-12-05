@@ -73,7 +73,7 @@ def test_error_mapping(fake, monkeypatch):
 
 def test_index_unknown_name(fake):
     with pytest.raises(NotFound):
-        yfa.YFinance().index_bars("NIFTY 50", pd.Timestamp("2026-11-01").date())
+        yfa.YFinance().index_bars("NIFTY MIDCAP 999", pd.Timestamp("2026-11-01").date())
 
 
 def test_fundamentals_unit_conversions(fake, monkeypatch):

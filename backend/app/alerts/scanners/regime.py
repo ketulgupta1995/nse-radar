@@ -13,6 +13,8 @@ from app.analytics import frames
 REGIME_LOOKBACK = 10
 SMA_DAYS = 200
 BREADTH_LEVEL = 50.0
+VIX_HIGH = 20.0
+VIX_LOW = 15.0
 
 
 def _latest_cross(line: pd.Series, level: float) -> tuple[pd.Timestamp, bool] | None:
@@ -64,8 +66,27 @@ def _breadth_alert() -> AlertDraft | None:
     return AlertDraft("market_regime", msg, f"regime:breadth:{iso}", None, "/", sev)
 
 
+def _vix_alert() -> AlertDraft | None:
+    """India VIX crossing above 20 or below 15 within REGIME_LOOKBACK bars; keyed by the cross date, so
+    one cross gives one alert. No VIX data, no alert."""
+    vix = frames.load_index("INDIA VIX", 60).dropna()
+    up = _latest_cross(vix, VIX_HIGH)
+    down = _latest_cross(vix, VIX_LOW)
+    up = up if up is not None and up[1] else None  # rose through 20
+    down = down if down is not None and not down[1] else None  # fell through 15
+    if up is None and down is None:
+        return None
+    if down is None or (up is not None and up[0] >= down[0]):
+        iso = up[0].date().isoformat()
+        msg = f"Market fear is rising: India VIX crossed {VIX_HIGH:.0f} on {day_name(iso)}."
+        return AlertDraft("market_regime", msg, f"regime:vix:up:{iso}", None, "/", "warn")
+    iso = down[0].date().isoformat()
+    msg = f"Market has calmed: India VIX fell below {VIX_LOW:.0f} on {day_name(iso)}."
+    return AlertDraft("market_regime", msg, f"regime:vix:down:{iso}", None, "/", "info")
+
+
 def scan(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
-    return [d for d in (_index_alert(), _breadth_alert()) if d is not None]
+    return [d for d in (_index_alert(), _breadth_alert(), _vix_alert()) if d is not None]
 
 
 register(AlertScanner("market_regime", "Market trend changed", scan))

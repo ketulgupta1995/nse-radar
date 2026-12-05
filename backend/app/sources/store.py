@@ -291,8 +291,13 @@ def last_bar_date(source: str, symbol: str, conn: sqlite3.Connection) -> str | N
     return bardb.iso(row[0])
 
 
-def last_index_date(source: str, conn: sqlite3.Connection) -> str | None:
-    row = conn.execute("SELECT MAX(date) FROM index_bars WHERE source=?", (source,)).fetchone()
+def last_index_date(source: str, conn: sqlite3.Connection, index_name: str | None = None) -> str | None:
+    if index_name is None:
+        row = conn.execute("SELECT MAX(date) FROM index_bars WHERE source=?", (source,)).fetchone()
+    else:
+        row = conn.execute(
+            "SELECT MAX(date) FROM index_bars WHERE source=? AND index_name=?", (source, index_name)
+        ).fetchone()
     return row[0]
 
 

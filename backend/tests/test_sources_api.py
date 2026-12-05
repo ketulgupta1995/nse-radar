@@ -101,3 +101,13 @@ def test_coverage_shape(api):
     ]
     assert api.get("/api/sources/coverage?capability=quarters").json() == []
     assert api.get("/api/sources/coverage?capability=news").status_code == 400
+
+
+def test_index_coverage_counts_only_benchmark(api):
+    from app.sources.base import IndexBar
+    from app.sources.store import save_index
+
+    with db.tx() as c:
+        save_index("px", [IndexBar(n, "2026-11-06", 1.0) for n in ("NIFTY 500", "INDIA VIX", "BRENT")], c)
+    rows = api.get("/api/sources/coverage?capability=index").json()
+    assert [(r["source"], r["symbols"], r["rows"]) for r in rows] == [("px", 1, 1)]

@@ -111,9 +111,10 @@ def coverage(capability: str = "bars") -> list[dict]:
     if capability == "bars":
         return frames.memo("sources.coverage.bars", _bars_coverage)
     table, sym, day = tables[capability]
+    where = f" WHERE index_name='{frames.INDEX_NAME}'" if capability == "index" else ""  # benchmark only
     sql = (
         f"SELECT source, COUNT(DISTINCT {sym}) symbols, MIN({day}) first_date, "
-        f"MAX({day}) last_date, COUNT(*) rows FROM {table} GROUP BY source"
+        f"MAX({day}) last_date, COUNT(*) rows FROM {table}{where} GROUP BY source"
     )
     def read() -> list[dict]:
         with db.read() as c:

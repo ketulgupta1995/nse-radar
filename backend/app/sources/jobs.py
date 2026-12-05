@@ -14,6 +14,7 @@ from app.sources import registry, store
 from app.sources.base import (
     JobVariant,
     NotFound,
+    SourceError,
     SourceRefused,
     from_fetch_error,
 )
@@ -53,7 +54,8 @@ STAGES: dict[str, tuple[int, tuple[str, ...]]] = {
 }
 BACKFILL_STAGE = 7
 ANNOUNCEMENT_MAX_LOOKBACK_DAYS = 30
-INDEX_NAME = "NIFTY 500"
+INDEX_NAME = "NIFTY 500"  # the benchmark; its failure fails the item
+INDEX_NAMES = (INDEX_NAME, "NIFTY 50", "INDIA VIX", "BRENT", "USDINR")  # the rest are best-effort
 
 Fetched = dict[str, tuple[str, str]]  # key -> (status, fetched_at ISO)
 
@@ -219,11 +221,13 @@ def _fetch(source: str, capability: str, key: str, variant: JobVariant):
     spec = registry.spec(source, capability)
     assert spec is not None
     today = timeutil.today()
+    index_last: dict[str, str | None] = {}
     with db.tx() as conn:
         if capability == "bars" and spec.mode == "by_symbol":
             last = store.last_bar_date(source, key, conn)
         elif capability == "index":
-            last = store.last_index_date(source, conn)
+            last = None
+            index_last.update({n: store.last_index_date(source, conn, n) for n in INDEX_NAMES})
         else:
             last = None
         known: set[str] = set()
@@ -268,7 +272,7 @@ def _fetch(source: str, capability: str, key: str, variant: JobVariant):
         if capability == "actions":
             return src.actions(key)
         if capability == "index":
-            return src.index_bars(INDEX_NAME, start)
+            return _fetch_index_series(src, index_last)
         if capability == "fundamentals":
             return [src.fundamentals(key)]
         if capability == "quarters":
@@ -289,6 +293,26 @@ def _fetch(source: str, capability: str, key: str, variant: JobVariant):
     except FetchError as e:
         raise from_fetch_error(e) from e
     raise ValueError(f"unknown capability: {capability}")
+
+
+def _series_start(last: str | None) -> date:
+    return date.fromisoformat(last) - timedelta(days=5) if last else config.HISTORY_START
+
+
+def _fetch_index_series(src, index_last: dict[str, str | None]) -> list:
+    """NIFTY 500 first (any error propagates), then each extra series from its own last stored date;
+    an extra that fails is logged and skipped."""
+    out = list(src.index_bars(INDEX_NAME, _series_start(index_last.get(INDEX_NAME))))
+    for name in INDEX_NAMES[1:]:
+        try:
+            out.extend(src.index_bars(name, _series_start(index_last.get(name))))
+        except SourceRefused:
+            raise
+        except NotFound as e:
+            log.info("%s: no %s series (%s)", src.name, name, e)
+        except (FetchError, SourceError) as e:
+            log.warning("%s: %s series skipped: %s", src.name, name, e)
+    return out
 
 
 def _note_error(source: str, error: str) -> None:
