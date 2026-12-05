@@ -293,6 +293,22 @@ export interface PriceSeries {
   actions: CorpAction[];
 }
 
+export interface SmcZone {
+  t_start: string;
+  top: number;
+  bottom: number;
+  dir: "bull" | "bear";
+}
+
+export interface SmcRead {
+  swings: { t: string; price: number; kind: "high" | "low"; label: "HH" | "HL" | "LH" | "LL" | null }[];
+  events: { t: string; kind: "BOS" | "CHoCH"; dir: "up" | "down"; level: number }[];
+  order_blocks: SmcZone[];
+  fvgs: SmcZone[];
+  sweeps: { t: string; level: number; side: "high" | "low" }[];
+  trend: "up" | "down" | "range";
+}
+
 export interface IndicatorParam {
   name: string;
   kind: "int" | "float";

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { ApiError, api } from "../api/client";
-import type { FundField, Fundamentals, IndicatorDef, Position, PriceSeries, SourceInfo, SymbolInfo } from "../api/types";
+import type { FundField, Fundamentals, IndicatorDef, Position, PriceSeries, SmcRead, SourceInfo, SymbolInfo } from "../api/types";
 import IndicatorPicker, { loadSelection, saveSelection } from "../components/chart/IndicatorPicker";
 import PriceChart from "../components/chart/PriceChart";
 import AskClaude from "../components/ai/AskClaude";
@@ -28,6 +28,24 @@ import { ClipboardCheck, MoreHorizontal, Sparkles, XCircle } from "lucide-react"
 
 // Fetch five years once; the chart's timeframe buttons only change what part of it is visible.
 const HISTORY_DAYS = 1826;
+
+const SMC_KEY = "nr.smc";
+
+function loadSmcOn(): boolean {
+  try {
+    return localStorage.getItem(SMC_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+const SMC_HELP =
+  "BOS (break of structure): price closes beyond the last swing high or low in the direction of the trend. " +
+  "CHoCH (change of character): the first such break against the trend, an early hint it may be turning. " +
+  "Order block: the last opposite-coloured candle before a strong move, where big buyers or sellers may have acted. " +
+  "Fair-value gap: a hole left between candles when price jumped, which price often returns to fill. " +
+  "Sweep: price pokes past a recent high or low, then closes back inside, as if stops were grabbed. " +
+  "HH, HL, LH, LL label each swing as a higher or lower high or low than the one before.";
 
 function startFor(days: number): string {
   const d = new Date();
@@ -62,6 +80,8 @@ export default function Stock() {
   const [tab, setTab] = useState<"announcements" | "news">("announcements");
   const [past, setPast] = useState<PastAsk[]>([]);
   const [askTick, setAskTick] = useState(0);
+  const [smcOn, setSmcOn] = useState(loadSmcOn);
+  const [smc, setSmc] = useState<SmcRead | null>(null);
   const phone = useIsPhone();
   const [phoneTab, setPhoneTab] = useState("overview");
   const [menu, setMenu] = useState(false);
@@ -125,6 +145,28 @@ export default function Stock() {
     };
   }, [symbol, active]);
 
+  useEffect(() => {
+    setSmc(null);
+    if (!smcOn) return;
+    let stale = false;
+    api
+      .get<SmcRead>(`/prices/${encodeURIComponent(symbol)}/smc`)
+      .then((r) => !stale && setSmc(r))
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [symbol, smcOn]);
+
+  const toggleSmc = (on: boolean) => {
+    setSmcOn(on);
+    try {
+      localStorage.setItem(SMC_KEY, on ? "1" : "0");
+    } catch {
+      /* private mode: the choice just isn't remembered */
+    }
+  };
+
   const changeActive = (v: string[]) => {
     setActive(v);
     saveSelection(v);
@@ -141,9 +183,15 @@ export default function Stock() {
   const chartCard = (
     <Card>
       <IndicatorPicker catalogue={catalogue} value={active} onChange={changeActive} />
+      <div className="mt-2 flex items-center">
+        <Button variant={smcOn ? "default" : "outline"} size="sm" aria-pressed={smcOn} onClick={() => toggleSmc(!smcOn)}>
+          Smart money
+        </Button>
+        <Explain text={SMC_HELP} />
+      </div>
       {chartError && <p className="neg">{chartError}</p>}
       {!series && !chartError && <Skeleton className="mt-2 h-80" />}
-      {series && series.bars.length > 0 && <PriceChart data={series} active={active} catalogue={catalogue} />}
+      {series && series.bars.length > 0 && <PriceChart data={series} active={active} catalogue={catalogue} smc={smcOn ? smc : null} />}
       {series && series.bars.length === 0 && <EmptyState title="No prices for this stock yet." className="mt-2" />}
     </Card>
   );

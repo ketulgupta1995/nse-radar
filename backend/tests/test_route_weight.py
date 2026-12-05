@@ -50,6 +50,7 @@ LIGHT = [
     "/api/symbols/search?q=S0",
     "/api/symbols/{sym}",
     "/api/prices/{sym}?indicators=sma:50,rel_strength:63",
+    "/api/prices/{sym}/smc",
     "/api/fundamentals/fields",
     "/api/fundamentals/{sym}",
     "/api/indicators",

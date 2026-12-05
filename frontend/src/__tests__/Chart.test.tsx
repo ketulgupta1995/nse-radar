@@ -89,3 +89,20 @@ test("legend shows the last bar, then the hovered bar", () => {
   act(() => h.crosshair?.({ time: undefined, seriesData: new Map() }));
   expect(screen.getByTestId("legend").textContent).toContain("C 6.00");
 });
+
+test("smart-money layers add zone lines and markers", () => {
+  const smc = {
+    swings: [{ t: "2026-10-01", price: 4, kind: "high", label: "HH" }],
+    events: [{ t: "2026-11-06", kind: "BOS", dir: "up", level: 4 }],
+    order_blocks: [{ t_start: "2026-10-01", top: 4, bottom: 3, dir: "bull" }],
+    fvgs: [{ t_start: "2026-10-01", top: 5, bottom: 4, dir: "bear" }],
+    sweeps: [],
+    trend: "up",
+  } as const;
+  render(<PriceChart data={data} active={[]} catalogue={[]} smc={smc as never} />);
+  const withSmc = h.series.length;
+  cleanup();
+  h.series.length = 0;
+  render(<PriceChart data={data} active={[]} catalogue={[]} />);
+  expect(withSmc - h.series.length).toBe(4); // two zones, a top and a bottom line each
+});

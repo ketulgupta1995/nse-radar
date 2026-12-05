@@ -41,6 +41,7 @@ never appear in `GET /api/settings`.
 | `/api/symbols/search` | `symbols` (LIKE, limit 20) | 4 | light | as local |
 | `/api/symbols/{sym}` | one stock's frame, instrument, watchlist, open position, next results | 30 | light (one frame) | as local |
 | `/api/prices/{sym}` | one stock's frame, benchmark if rel_strength, splits | 31 | light (one frame) | as local. A custom indicator in `indicators=` is unknown on Vercel (400) |
+| `/api/prices/{sym}/smc` | one stock's frame → smart-money read (N022) | few | light (one frame) | as local |
 | `/api/fundamentals/fields`, `/api/indicators`, `/api/rules/ops` | code only | 0 | light | as local. `/indicators` lists no custom indicators on Vercel |
 | `/api/fundamentals/{sym}` | one stock's fundamentals, quarters, snapshots | 7 | light | as local |
 | `/api/screens` | screens, result counts, last-run setting | 6 | light | as local |

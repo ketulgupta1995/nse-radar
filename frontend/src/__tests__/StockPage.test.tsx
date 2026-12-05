@@ -6,7 +6,11 @@ import { setPhone } from "./phone";
 import { api } from "../api/client";
 import Stock from "../pages/Stock";
 
-vi.mock("../components/chart/PriceChart", () => ({ default: () => <div>chart</div> }));
+vi.mock("../components/chart/PriceChart", () => ({
+  default: ({ smc }: { smc?: { trend: string } | null }) => <div>chart{smc ? ` smc:${smc.trend}` : ""}</div>,
+}));
+
+beforeEach(() => localStorage.removeItem("nr.smc"));
 
 let tft: Record<string, unknown> = {};
 
@@ -16,6 +20,7 @@ beforeEach(() => {
   vi.spyOn(api, "get").mockImplementation(async (p: string) => {
     if (p.startsWith("/symbols/TCS"))
       return { symbol: "TCS", name: "Tata Consultancy", last_close: 4000, change_pct: -1.5, last_date: "2026-11-06", bars_source: "nse", in_watchlist: false, open_position_id: null, ...tft } as never;
+    if (p.endsWith("/smc")) return { swings: [], events: [], order_blocks: [], fvgs: [], sweeps: [], trend: "up" } as never;
     if (p.startsWith("/prices/")) return { bars: [{ t: "2026-11-06", o: 1, h: 2, l: 1, c: 2, v: 1 }], indicators: {} } as never;
     if (p.startsWith("/fundamentals/fields") || p.startsWith("/indicators") || p.startsWith("/sources") || p.startsWith("/ai/requests")) return [] as never;
     if (p.startsWith("/announcements") || p.startsWith("/news")) return [] as never;
@@ -42,6 +47,20 @@ test("header shows symbol, price, change and the watchlist star", async () => {
   expect(screen.getByText("-1.5%")).toBeTruthy();
   expect(screen.getByRole("button", { name: /Watch/ })).toBeTruthy();
   expect(screen.getByText("Start checklist")).toBeTruthy();
+});
+
+test("Smart money toggle is off by default, then fetches once and passes smc to the chart", async () => {
+  page();
+  await screen.findByText("TCS");
+  const get = api.get as unknown as ReturnType<typeof vi.fn>;
+  const smcCalls = () => get.mock.calls.filter((c) => String(c[0]).endsWith("/smc")).length;
+  expect(smcCalls()).toBe(0);
+  const btn = screen.getByRole("button", { name: "Smart money" });
+  expect(btn.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(btn);
+  expect(await screen.findByText("chart smc:up")).toBeTruthy();
+  expect(smcCalls()).toBe(1);
+  expect(localStorage.getItem("nr.smc")).toBe("1");
 });
 
 test("trade-for-trade badge shows only for BE/BZ stocks", async () => {

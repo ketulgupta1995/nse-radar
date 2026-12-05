@@ -7,9 +7,9 @@ import {
 } from "lightweight-charts";
 import type { IChartApi, SeriesMarker, Time } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
-import type { IndicatorDef, PriceSeries } from "../../api/types";
+import type { IndicatorDef, PriceSeries, SmcRead } from "../../api/types";
 import { Button } from "@/components/ui/button";
-import { chartColors, useThemeVersion } from "@/lib/chartTheme";
+import { chartColors, useThemeVersion, withAlpha } from "@/lib/chartTheme";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { chipLabel } from "./IndicatorPicker";
 
@@ -19,6 +19,7 @@ interface Props {
   data: PriceSeries;
   active: string[];
   catalogue: IndicatorDef[];
+  smc?: SmcRead | null;
 }
 
 export const TIMEFRAMES: [string, number | null][] = [["1M", 30], ["3M", 91], ["6M", 182], ["1Y", 365], ["All", null]];
@@ -52,7 +53,7 @@ function markerFor(subject: string): { text: string } {
   return { text: /bonus/i.test(subject) ? "B" : "S" };
 }
 
-export default function PriceChart({ data, active, catalogue }: Props) {
+export default function PriceChart({ data, active, catalogue, smc }: Props) {
   const mainRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -158,6 +159,42 @@ export default function PriceChart({ data, active, catalogue }: Props) {
         color: c.accent,
         text: markerFor(a.subject).text,
       }));
+    if (smc) {
+      const barDates = new Set(data.bars.map((b) => b.t));
+      const at = (t: string) => barDates.has(t);
+      for (const s of smc.swings)
+        if (s.label && at(s.t))
+          markers.push({
+            time: s.t as Time, position: s.kind === "high" ? "aboveBar" : "belowBar", shape: "circle", size: 0.5,
+            color: c.muted, text: s.label,
+          });
+      for (const e of smc.events)
+        if (at(e.t))
+          markers.push({
+            time: e.t as Time, position: e.dir === "up" ? "belowBar" : "aboveBar",
+            shape: e.dir === "up" ? "arrowUp" : "arrowDown", color: e.dir === "up" ? c.success : c.danger, text: e.kind,
+          });
+      for (const w of smc.sweeps)
+        if (at(w.t))
+          markers.push({
+            time: w.t as Time, position: w.side === "high" ? "aboveBar" : "belowBar", shape: "circle", size: 0.5,
+            color: c.accent, text: "sweep",
+          });
+      // zones: a top and a bottom line from where the zone began to the last bar
+      const lastT = data.bars[data.bars.length - 1].t;
+      for (const z of [...smc.order_blocks, ...smc.fvgs]) {
+        const color = withAlpha(z.dir === "bull" ? c.success : c.danger, 0.55);
+        const span = data.bars.filter((b) => b.t >= z.t_start).map((b) => b.t);
+        if (span.length === 0 || span[span.length - 1] !== lastT) continue;
+        for (const v of [z.top, z.bottom]) {
+          const line = chart.addSeries(LineSeries, {
+            color, lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
+          });
+          line.setData(span.map((t) => ({ time: t as Time, value: v })));
+        }
+      }
+      markers.sort((a, b) => String(a.time).localeCompare(String(b.time)));
+    }
     if (markers.length) createSeriesMarkers(candles, markers);
 
     // keep the two time axes in step, whichever pane is scrolled or zoomed
@@ -187,7 +224,7 @@ export default function PriceChart({ data, active, catalogue }: Props) {
       subChart.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, active, catalogue, theme, phone]);
+  }, [data, active, catalogue, theme, phone, smc]);
 
   const pickRange = (key: string) => {
     setRange(key);

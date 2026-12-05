@@ -8,13 +8,15 @@ export interface ChartColors {
   up: string;
   down: string;
   accent: string;
+  success: string;
+  danger: string;
   crosshair: string;
 }
 
 /** Used only when a CSS token is missing (e.g. in tests). Mirrors the dark and light tokens in index.css. */
 const FALLBACK: Record<"light" | "dark", ChartColors> = {
-  light: { background: "#ffffff", text: "#1a1d24", muted: "#626b7c", grid: "#dfe2e8", up: "#12805c", down: "#c0392b", accent: "#4f5fe0", crosshair: "#626b7c" },
-  dark: { background: "#171a21", text: "#e6e9ef", muted: "#98a1b3", grid: "#2a2f3a", up: "#3fbf93", down: "#ef6b5c", accent: "#5b6cf0", crosshair: "#98a1b3" },
+  light: { background: "#ffffff", text: "#1a1d24", muted: "#626b7c", grid: "#dfe2e8", up: "#12805c", down: "#c0392b", accent: "#4f5fe0", success: "#12805c", danger: "#c0392b", crosshair: "#626b7c" },
+  dark: { background: "#171a21", text: "#e6e9ef", muted: "#98a1b3", grid: "#2a2f3a", up: "#3fbf93", down: "#ef6b5c", accent: "#5b6cf0", success: "#3fbf93", danger: "#ef6b5c", crosshair: "#98a1b3" },
 };
 
 /** Reads the chart colours from the design tokens on <html>, so the chart follows the theme. */
@@ -30,6 +32,8 @@ export function chartColors(root: HTMLElement = document.documentElement): Chart
     up: t("--pos", fb.up),
     down: t("--neg", fb.down),
     accent: t("--accent", fb.accent),
+    success: t("--success", fb.success),
+    danger: t("--danger", fb.danger),
     crosshair: t("--muted-foreground", fb.crosshair),
   };
 }
@@ -43,4 +47,10 @@ export function useThemeVersion(): number {
     return () => obs.disconnect();
   }, []);
   return version;
+}
+
+/** A colour at low opacity (hex tokens only; anything else is returned as it is). */
+export function withAlpha(color: string, alpha: number): string {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return color;
+  return color + Math.round(alpha * 255).toString(16).padStart(2, "0");
 }
