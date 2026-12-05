@@ -6,6 +6,7 @@ import {
   Filter,
   FlaskConical,
   LayoutDashboard,
+  LayoutGrid,
   Lightbulb,
   LineChart,
   ListChecks,
@@ -27,6 +28,7 @@ import Portfolio from "./pages/Portfolio";
 import Research from "./pages/Research";
 import Screener from "./pages/Screener";
 import Settings from "./pages/Settings";
+import Sectors from "./pages/Sectors";
 import SwingRadar from "./pages/SwingRadar";
 import Sources from "./pages/Sources";
 import Stock from "./pages/Stock";
@@ -55,6 +57,8 @@ export const routes: AppRoute[] = [
   { path: "/watchlist", label: "Watchlist", nav: true, group: "Research", icon: Star, phoneTab: 3, element: <Watchlist /> },
   { path: "/research", label: "Broker reports", nav: true, group: "Research", icon: Newspaper, element: <Research /> },
   { path: "/swing-radar", label: "Swing radar", nav: true, group: "Research", icon: Radar, element: <SwingRadar /> },
+  { path: "/sectors", label: "Sectors", nav: true, group: "Research", icon: LayoutGrid, element: <Sectors /> },
+  { path: "/sectors/:name", label: "Sector", nav: false, element: <Sectors /> },
   { path: "/stock/:symbol", label: "Stock", nav: false, element: <Stock /> },
   { path: "/positions", label: "Portfolio", nav: true, group: "Money", icon: Wallet, phoneTab: 4, element: <Portfolio /> },
   { path: "/journal", label: "Journal", nav: true, group: "Money", icon: BookOpen, element: <Journal /> },

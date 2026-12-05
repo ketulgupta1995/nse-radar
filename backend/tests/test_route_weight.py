@@ -86,6 +86,8 @@ LIGHT = [
     "/api/backtests/batch/{run_id}/walk-forward?look=3&top=2",
     "/api/backtests/{backtest_id}",
     "/api/swing/radar",
+    "/api/sectors?range=m1",
+    "/api/sectors/{name}",
     "/api/signals",
     "/api/signals/summary",
     "/api/signals/ideas",
@@ -207,6 +209,12 @@ def _seed() -> dict:
         ).lastrowid
     frames.invalidate()
     assert score.save_prices() == N_SYMBOLS  # what the screens_run job leaves for the shortlist
+    sec = {"name": "Oil Gas & Consumable Fuels", "n": 3, "ret": {}, "vs_market": {"d1": 1.0, "m1": 2.0},
+           "rank": {}, "breadth": 50.0, "rank_history": []}  # fmt: skip
+    snap = {"at": "x", "as_of": DAYS[-1], "market": {"n": 60, "ret": {}}, "sectors": [sec],
+            "themes": [], "members": {sec["name"]: []}}  # fmt: skip
+    db.set_setting("sector_snapshot", snap)
+    ids["name"] = "Oil%20Gas%20%26%20Consumable%20Fuels"
     db.set_setting("last_visit_at", "2026-11-01T18:00:00+05:30")  # the dashboard's "since" part runs too
     return ids
 

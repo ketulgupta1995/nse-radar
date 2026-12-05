@@ -886,3 +886,58 @@ export interface WalkForward {
   vs_best_single: { name: string; cagr_pct: number | null } | null;
   vs_average: number | null;
 }
+
+export type SectorRange = "d1" | "w1" | "m1" | "m3";
+
+/** One sector in the sector map (GET /sectors, GET /sectors/{name}). */
+export interface SectorRow {
+  name: string;
+  n: number;
+  ret: Record<SectorRange, number | null>;
+  vs_market: Record<SectorRange, number | null>;
+  rank: Record<SectorRange, number | null>;
+  breadth: number | null;
+  rank_history: { date: string; rank: number }[];
+}
+
+export interface SectorTheme {
+  name: string;
+  sector: string | null;
+  n: number;
+  beat: number;
+  pct: number;
+}
+
+export interface SectorMember {
+  symbol: string;
+  name: string;
+  ret1: number | null;
+  ret5: number | null;
+  ret21: number | null;
+  ret63: number | null;
+  rs63: number | null;
+  above50: boolean;
+  pe: number | null;
+}
+
+export interface SectorMarket {
+  n: number;
+  ret: Record<SectorRange, number | null>;
+}
+
+export interface SectorList {
+  at: string | null;
+  as_of: string | null;
+  range: SectorRange;
+  market: SectorMarket | null;
+  sectors: SectorRow[];
+  themes: SectorTheme[];
+}
+
+export interface SectorDetail {
+  at: string | null;
+  as_of: string | null;
+  market: SectorMarket | null;
+  sector: SectorRow;
+  members: SectorMember[];
+}

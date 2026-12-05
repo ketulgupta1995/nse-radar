@@ -44,7 +44,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N027 | Equal-weight benchmark and "where it worked" | — | sonnet | done |
 | N028 | Walk-forward rotation over a batch | N027 | sonnet | done |
 | N029 | NSE four-level classification | — | sonnet | done |
-| N030 | Sector map | N029 | sonnet | todo |
+| N030 | Sector map | N029 | sonnet | done |
 | N031 | Macro series: Nifty 50, India VIX, crude, USD/INR | — | sonnet | todo |
 | N032 | Research note (no Wikipedia) | N029, N030, N031 | sonnet | todo |
 | N033 | News tags and move since the headline | — | sonnet | todo |

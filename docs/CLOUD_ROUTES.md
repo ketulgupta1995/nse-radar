@@ -67,6 +67,7 @@ never appear in `GET /api/settings`.
 | `/api/backtests/swing-presets` | none: reads `presets/swing_strategies.json` (N024) | 0 | light | as local |
 | `/api/backtests/batch/{run_id}/walk-forward` | one query: the batch's `backtests` rows (trades JSON, up to 25) | 2 | light | as local; pure arithmetic over stored trades, no frames (N028) |
 | `/api/swing/radar` | one `settings` row (`swing_radar`, written by the job; N025) | 1 | light | as local |
+| `/api/sectors`, `/api/sectors/{name}` | one `settings` row (`sector_snapshot`, written by the job; N030) | 1 | light | as local; the name may hold spaces and `&` (URL-encoded) |
 | `/api/signals` | signals page (limit 200) + latest close per stock | 7 | light (was 84: one frame per stock) | batched closes |
 | `/api/signals/summary` | every signal with its outcome, benchmark dates | 9 | light | as local. Reads the whole signal log in one statement: fine at today's size, revisit past ~50k signals |
 | `/api/signals/ideas` | every signal grouped into ideas, latest close for the page | 6 | light (was 73) | batched closes. Same whole-log note as above |
