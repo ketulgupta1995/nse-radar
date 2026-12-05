@@ -21,6 +21,7 @@ Capability = Literal[
     "symbol_changes",
     "events",
     "research",
+    "classification",
 ]
 
 
@@ -141,6 +142,21 @@ class ResearchReport:
     url: str | None = None
 
 
+@dataclass(frozen=True)
+class Classification:
+    """NSE's own four-level grouping of one stock, with its P/E and 52-week range (₹)."""
+
+    symbol: str
+    macro: str | None = None
+    sector: str | None = None
+    industry: str | None = None
+    basic_industry: str | None = None
+    pe: float | None = None
+    sector_pe: float | None = None
+    high52: float | None = None
+    low52: float | None = None
+
+
 class SourceRefused(Exception):
     """Site refused us (401/403/405/429): the job stops and the source is paused."""
 
@@ -230,6 +246,9 @@ class BaseSource:
         raise NotImplementedError
 
     def research(self) -> list[ResearchReport]:
+        raise NotImplementedError
+
+    def classification(self, symbol: str) -> Classification:
         raise NotImplementedError
 
     def secret(self, key: str) -> str | None:

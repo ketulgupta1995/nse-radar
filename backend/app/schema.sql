@@ -200,3 +200,8 @@ CREATE INDEX IF NOT EXISTS symbol_changes_new ON symbol_changes(new_symbol);
 CREATE TABLE IF NOT EXISTS source_secrets (          -- credentials in vercel/actions mode (N021, SPEC §3.6);
   source TEXT, key TEXT, value TEXT,                 -- locally they stay in data/secrets.json
   PRIMARY KEY (source, key));
+
+CREATE TABLE IF NOT EXISTS classification (          -- NSE's four-level grouping per stock (N029, SPEC §18)
+  symbol TEXT PRIMARY KEY, macro TEXT, sector TEXT, industry TEXT, basic_industry TEXT,
+  pe REAL, sector_pe REAL, high52 REAL, low52 REAL,
+  source TEXT NOT NULL, fetched_at TEXT NOT NULL) WITHOUT ROWID;

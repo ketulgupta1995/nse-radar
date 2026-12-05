@@ -55,6 +55,23 @@ test("header shows symbol, price, change and the watchlist star", async () => {
   expect(screen.getByText("Start checklist")).toBeTruthy();
 });
 
+test("header shows NSE's four classification levels as chips", async () => {
+  tft = { classification: { macro: "Information Technology", sector: "IT Sector", industry: "IT - Software", basic_industry: "Computers - Software & Consulting", pe: 27.8, sector_pe: 24.3, high52: 4592, low52: 2866 } };
+  page();
+  await screen.findByText("TCS");
+  expect(screen.getByText("Information Technology")).toBeTruthy();
+  expect(screen.getByText("IT Sector")).toBeTruthy();
+  expect(screen.getByText("IT - Software")).toBeTruthy();
+  expect(screen.getByText("Computers - Software & Consulting")).toBeTruthy();
+});
+
+test("no classification chips when it is null", async () => {
+  tft = { classification: null };
+  page();
+  await screen.findByText("TCS");
+  expect(screen.queryByTestId("classification")).toBeNull();
+});
+
 test("Smart money toggle is off by default, then fetches once and passes smc to the chart", async () => {
   page();
   await screen.findByText("TCS");

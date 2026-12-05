@@ -18,6 +18,7 @@ from app.sources.base import (
     Announcement,
     Bar,
     BaseSource,
+    Classification,
     Event,
     FundSnapshot,
     IndexBar,
@@ -44,6 +45,7 @@ RECORD_TYPES = {
     "quarters": Quarter, "announcements": Announcement, "news": NewsItem,
     "symbol_changes": SymbolChange, "events": Event,
     "research": ResearchReport,
+    "classification": Classification,
 }  # fmt: skip
 
 
@@ -160,6 +162,8 @@ def call(src: BaseSource, capability: str, args: dict):
         return src.symbol_changes()
     if capability == "research":
         return src.research()
+    if capability == "classification":
+        return [src.classification(a["symbol"])]
     if capability == "events":
         return src.events()
     raise AssertionError(f"unknown capability in cases.json: {capability}")
@@ -210,6 +214,10 @@ def check_record(r) -> None:
         assert r.report_id and r.stock and r.author and r.type in ("Buy", "Sell"), r
         assert is_iso_date(r.date) and (r.symbol is None or r.symbol == r.symbol.upper()), r
         for v in (r.ltp, r.target, r.reco_price, r.change_pct, r.upside_pct):
+            assert v is None or finite(v), r
+    elif isinstance(r, Classification):
+        assert r.symbol == r.symbol.upper() and (r.macro or r.sector or r.industry), r
+        for v in (r.pe, r.sector_pe, r.high52, r.low52):
             assert v is None or finite(v), r
     elif isinstance(r, NewsItem):
         assert has_offset(r.ts) and r.title and r.url, r

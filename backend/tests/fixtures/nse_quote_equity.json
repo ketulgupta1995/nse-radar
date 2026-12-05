@@ -1,0 +1,12 @@
+{
+  "info": {"symbol": "TCS", "companyName": "Tata Consultancy Services Limited", "isFNOSec": true, "isin": "INE467B01029"},
+  "metadata": {"series": "EQ", "symbol": "TCS", "isin": "INE467B01029", "listingDate": "25-Aug-2004",
+               "industry": "IT - Software", "pdSectorPe": 24.35, "pdSymbolPe": 27.8, "pdSectorInd": "NIFTY IT"},
+  "securityInfo": {"boardStatus": "Main", "tradingStatus": "Active", "faceValue": 1, "issuedSize": 3618087518},
+  "priceInfo": {"lastPrice": 3210.5, "change": 12.4, "pChange": 0.39, "previousClose": 3198.1, "open": 3200,
+                "intraDayHighLow": {"min": 3190.2, "max": 3225.0, "value": 3210.5},
+                "weekHighLow": {"min": 2866.6, "max": 4592.25, "minDate": "05-Mar-2026", "maxDate": "16-Dec-2025", "value": 3210.5}},
+  "industryInfo": {"macro": "Information Technology", "sector": "Information Technology",
+                   "industry": "IT - Software", "basicIndustry": "Computers - Software & Consulting"},
+  "preOpenMarket": {"IEP": 0, "totalTradedVolume": 0}
+}

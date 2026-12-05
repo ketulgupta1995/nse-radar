@@ -39,7 +39,7 @@ never appear in `GET /api/settings`.
 | `/api/sources/coverage?capability=bars` | locally: a scan of every bar | 3 | **heavy locally**, light on Vercel | symbols, first and last day come from two key seeks per (source, symbol); `rows` comes from the housekeeping job's daily count (snapshot `bars_coverage`; 0 until the first run). Reused for 5 min |
 | `/api/sources/coverage?capability=index\|fundamentals\|quarters` | `GROUP BY` over the small tables | 4 | light | as local |
 | `/api/symbols/search` | `symbols` (LIKE, limit 20) | 4 | light | as local |
-| `/api/symbols/{sym}` | one stock's frame, instrument, watchlist, open position, next results | 30 | light (one frame) | as local |
+| `/api/symbols/{sym}` | one stock's frame, instrument, watchlist, open position, next results, NSE classification | 31 | light (one frame) | as local |
 | `/api/prices/{sym}` | one stock's frame, benchmark if rel_strength, splits | 31 | light (one frame) | as local. A custom indicator in `indicators=` is unknown on Vercel (400) |
 | `/api/prices/{sym}/smc` | one stock's frame → smart-money read (N022) | few | light (one frame) | as local |
 | `/api/prices/{sym}/strategy-trades?preset=` | one stock's frame (plus the index for relative-strength presets) → one-stock trade walk (N026) | few | light (one frame) | as local |

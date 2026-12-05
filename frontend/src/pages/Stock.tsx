@@ -13,6 +13,7 @@ import Num from "../components/Num";
 import Announcements from "../components/stock/Announcements";
 import NewsList from "../components/stock/NewsList";
 import FundamentalsPanel from "../components/stock/FundamentalsPanel";
+import ClassificationChips from "../components/stock/ClassificationChips";
 import QuarterlyTable from "../components/stock/QuarterlyTable";
 import ShareholdingMini from "../components/stock/ShareholdingMini";
 import WatchlistToggle from "../components/WatchlistToggle";
@@ -333,6 +334,7 @@ export default function Stock() {
         {info.bars_source && <Badge>data: {labels[info.bars_source] ?? info.bars_source}</Badge>}
         {info.trade_for_trade && <Badge variant="warning">Trade-for-trade</Badge>}
         <ResultsBadge next={info.next_results} />
+        <ClassificationChips value={info.classification} />
         <div className="ml-auto flex items-center gap-1">
           {position ? (
             <Button variant="outline" size="icon" className="h-10 w-10" aria-label="Close position" title="Close position" onClick={() => setDialog("exit")}>
@@ -407,6 +409,7 @@ export default function Stock() {
             </span>
           )}
           <ResultsBadge next={info.next_results} />
+          <ClassificationChips value={info.classification} />
           <a
             href={`https://www.screener.in/company/${encodeURIComponent(info.symbol.toUpperCase())}/consolidated/`}
             target="_blank"

@@ -11,7 +11,7 @@ Worked example: `backend/tests/contract/example_source.py` with `backend/tests/f
 
 ## 2. Pick a `name` and capabilities
 - `name` matches `^[a-z][a-z0-9_]{1,30}$` and is **permanent**. It is stored in every `source` column, so never rename it.
-- Capabilities, with their mode: `universe` (whole) · `bars` (by_date or by_symbol) · `actions` (by_symbol) · `index` (whole) · `fundamentals` (by_symbol) · `quarters` (by_symbol) · `announcements` (by_symbol) · `news` (whole) · `symbol_changes` (whole) · `events` (whole).
+- Capabilities, with their mode: `universe` (whole) · `bars` (by_date or by_symbol) · `actions` (by_symbol) · `index` (whole) · `fundamentals` (by_symbol) · `quarters` (by_symbol) · `announcements` (by_symbol) · `news` (whole) · `symbol_changes` (whole) · `events` (whole) · `research` (whole) · `classification` (by_symbol).
 - Implement only the methods for the capabilities you declare. Everything else keeps raising `NotImplementedError`.
 
 ## 3. Write the adapter: `backend/app/sources/adapters/<name>.py`
@@ -50,7 +50,7 @@ Save real samples (a few KB each) under `backend/tests/fixtures/sources/<name>/`
            {"capability": "bars", "args": {"d": "2026-11-07"}, "expect": {"raises": "NotFound"}}],
  "refusal": {"capability": "bars", "args": {"d": "2026-11-06"}}}   // the suite serves 403 for everything and expects SourceRefused
 ```
-- `args` by capability: bars by_date `{"d"}` · bars by_symbol `{"symbol","start","end"}` · actions/fundamentals `{"symbol"}` · quarters `{"symbol","known":[]}` · announcements `{"symbol","since"}` · index `{"start"}` · universe/news/symbol_changes/events `{}`. Dates are `YYYY-MM-DD`.
+- `args` by capability: bars by_date `{"d"}` · bars by_symbol `{"symbol","start","end"}` · actions/fundamentals/classification `{"symbol"}` · quarters `{"symbol","known":[]}` · announcements `{"symbol","since"}` · index `{"start"}` · universe/news/symbol_changes/events `{}`. Dates are `YYYY-MM-DD`.
 - `expect`: `min_rows` (default 1), `symbols` (must all be present) or `raises` (`NotFound`, `SourceError`, `SourceRefused`).
 - Every declared capability needs at least one passing case.
 - No network in tests, ever. If the adapter doesn't use `http.py`, add `fixtures/sources/<name>/fake.py` with `install(monkeypatch, fixtures_dir)` (and optionally `install_refusal(monkeypatch, fixtures_dir)` to make every call refuse).

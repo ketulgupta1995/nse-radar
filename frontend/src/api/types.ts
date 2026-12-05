@@ -182,6 +182,17 @@ export interface NextResults {
   days: number;
 }
 
+export interface Classification {
+  macro: string | null;
+  sector: string | null;
+  industry: string | null;
+  basic_industry: string | null;
+  pe: number | null;
+  sector_pe: number | null;
+  high52: number | null;
+  low52: number | null;
+}
+
 export interface SymbolInfo {
   symbol: string;
   name: string | null;
@@ -196,6 +207,7 @@ export interface SymbolInfo {
   in_watchlist?: boolean;
   open_position_id?: number | null;
   next_results?: NextResults | null;
+  classification?: Classification | null;
 }
 
 export interface WatchItem {

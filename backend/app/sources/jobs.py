@@ -33,6 +33,7 @@ CAP_LABEL = {
     "symbol_changes": "ticker changes",
     "events": "board meetings",
     "research": "broker research calls",
+    "classification": "NSE classification",
 }
 
 # capability -> (stage, follow-up jobs enqueued when the run stored >= 1 row)
@@ -44,6 +45,7 @@ STAGES: dict[str, tuple[int, tuple[str, ...]]] = {
     "actions": (2, ("event_factors", "price_checks")),
     "events": (3, ()),
     "research": (3, ()),
+    "classification": (3, ()),
     "announcements": (3, ("alerts_scan",)),
     "news": (3, ("alerts_scan",)),
     "fundamentals": (6, ("fundamentals_merge",)),
@@ -282,6 +284,8 @@ def _fetch(source: str, capability: str, key: str, variant: JobVariant):
             return src.events()
         if capability == "research":
             return src.research()
+        if capability == "classification":
+            return [src.classification(key)]
     except FetchError as e:
         raise from_fetch_error(e) from e
     raise ValueError(f"unknown capability: {capability}")

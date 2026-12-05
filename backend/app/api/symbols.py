@@ -47,6 +47,11 @@ def detail(sym: str) -> dict:
         pos = c.execute(
             "SELECT id FROM positions WHERE symbol=? AND status='open' ORDER BY id LIMIT 1", (sym,)
         ).fetchone()
+        cls = c.execute(
+            "SELECT macro, sector, industry, basic_industry, pe, sector_pe, high52, low52 "
+            "FROM classification WHERE symbol=?",
+            (sym,),
+        ).fetchone()
         upcoming = calendar.next_results(c, [sym]).get(sym)
     series = inst["series"] if inst else None
     info = dict(row) if row else {"symbol": sym, "name": None, "industry": None, "in_universe": 0}
@@ -70,4 +75,5 @@ def detail(sym: str) -> dict:
         "in_watchlist": in_watch is not None,
         "open_position_id": pos["id"] if pos else None,
         "next_results": upcoming,
+        "classification": dict(cls) if cls else None,
     }

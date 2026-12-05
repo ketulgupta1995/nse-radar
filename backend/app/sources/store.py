@@ -10,13 +10,14 @@ import sqlite3
 from functools import lru_cache
 from pathlib import Path
 
-from app import bardb, timeutil
+from app import bardb, db, timeutil
 from app.analytics.fundamentals import FIELDS as FUNDAMENTAL_FIELDS
 from app.sources import registry
 from app.sources.base import (
     Action,
     Announcement,
     Bar,
+    Classification,
     Event,
     FundSnapshot,
     IndexBar,
@@ -60,6 +61,7 @@ def save(capability: str, source: str, records, *, key: str, conn: sqlite3.Conne
         "symbol_changes": save_symbol_changes,
         "events": save_events,
         "research": save_research,
+        "classification": save_classification,
     }
     if capability not in writers:
         raise ValueError(f"unknown capability: {capability}")
@@ -186,6 +188,29 @@ def save_research(source: str, items: list[ResearchReport], conn: sqlite3.Connec
             for r in items
         ],
     )
+    return len(items)
+
+
+def save_classification(source: str, items: list[Classification], conn: sqlite3.Connection) -> int:
+    now = timeutil.now_iso()
+    conn.executemany(
+        "INSERT INTO classification(symbol, macro, sector, industry, basic_industry, pe, sector_pe, "
+        "high52, low52, source, fetched_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) "
+        "ON CONFLICT(symbol) DO UPDATE SET macro=excluded.macro, sector=excluded.sector, "
+        "industry=excluded.industry, basic_industry=excluded.basic_industry, pe=excluded.pe, "
+        "sector_pe=excluded.sector_pe, high52=excluded.high52, low52=excluded.low52, "
+        "source=excluded.source, fetched_at=excluded.fetched_at",
+        [
+            (c.symbol.upper(), c.macro, c.sector, c.industry, c.basic_industry, c.pe, c.sector_pe,
+             c.high52, c.low52, source, now)
+            for c in items
+        ],
+    )
+    try:  # only the classification cache is stale; price caches stay
+        importlib.import_module("app.analytics.frames").forget_classification()
+        db.after_commit(importlib.import_module("app.analytics.frames").forget_classification)
+    except ModuleNotFoundError:
+        pass
     return len(items)
 
 

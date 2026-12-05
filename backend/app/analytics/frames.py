@@ -30,6 +30,7 @@ _breadth: dict[tuple, pd.Series] = {}
 _results: dict[tuple, list[pd.Timestamp]] = {}
 _industry_returns: dict[tuple, pd.DataFrame] = {}
 _industries: dict[str, str | None] = {}
+_classes: dict[str, dict] = {}
 _memo: dict[str, Any] = {}
 _lock = threading.Lock()
 _extra_caches: list[dict] = []  # caches in other modules that are derived from prices
@@ -69,6 +70,7 @@ def _clear() -> None:
         _results.clear()
         _industry_returns.clear()
         _industries.clear()
+        _classes.clear()
         _memo.clear()
         _cleared_at = time.monotonic()
     indicators.clear_memo()
@@ -286,6 +288,31 @@ def industry_of(symbol: str) -> str | None:
             _industries.setdefault("", None)  # marks the map as loaded even if the table is empty
     with _lock:
         return _industries.get(symbol.upper())
+
+
+def forget_classification() -> None:
+    """Drop only the classification cache (after a classification write; prices are unchanged)."""
+    with _lock:
+        _classes.clear()
+
+
+def classification_map() -> dict[str, dict]:
+    """symbol -> NSE classification row (one query). Cached until `invalidate()` / the vercel TTL."""
+    _expire()
+    with _lock:
+        loaded = _classes.get("") is not None
+    if not loaded:
+        with adjust.use_conn(None) as c:
+            rows = c.execute(
+                "SELECT symbol, macro, sector, industry, basic_industry, pe, sector_pe, high52, low52 "
+                "FROM classification"
+            ).fetchall()
+        fresh = {r["symbol"]: dict(r) for r in rows}
+        with _lock:
+            _classes.update(fresh)
+            _classes[""] = {}  # marks the map as loaded even if the table is empty
+    with _lock:
+        return {k: dict(v) for k, v in _classes.items() if k}
 
 
 def load_industry_returns(n: int) -> pd.DataFrame:

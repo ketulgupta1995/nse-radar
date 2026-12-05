@@ -24,6 +24,10 @@
       "status": 200,
       "file": "xbrl_sample.xml"
     },
+    "https://www.nseindia.com/api/quote-equity?symbol=TCS": {
+      "status": 200,
+      "file": "../../nse_quote_equity.json"
+    },
     "https://www.nseindia.com/api/event-calendar": {
       "status": 200,
       "file": "event_calendar.json"
@@ -102,6 +106,16 @@
       }
     }
     ,
+    {
+      "capability": "classification",
+      "args": {"symbol": "TCS"},
+      "expect": {"symbols": ["TCS"]}
+    },
+    {
+      "capability": "classification",
+      "args": {"symbol": "MISSING"},
+      "expect": {"raises": "NotFound"}
+    },
     {
       "capability": "events",
       "args": {},

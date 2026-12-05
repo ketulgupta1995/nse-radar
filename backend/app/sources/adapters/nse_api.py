@@ -1,5 +1,6 @@
 """NSE website JSON API: corporate actions, quarterly results (old + integrated lists), announcements."""
 
+import math
 from datetime import date, datetime
 
 from app import config, timeutil
@@ -10,6 +11,7 @@ from app.sources.base import (
     Announcement,
     BaseSource,
     CapabilitySpec,
+    Classification,
     Event,
     FetchError,
     JobVariant,
@@ -57,6 +59,47 @@ def parse_announcements(items: list, symbol: str, since: date) -> list[Announcem
         url = (it.get("attchmntFile") or "").strip() or None
         out[(ts, headline)] = Announcement(symbol.upper(), ts, headline, text or None, url)
     return sorted(out.values(), key=lambda a: a.ts, reverse=True)
+
+
+def _num(v: object) -> float | None:
+    try:
+        if isinstance(v, bool):
+            return None
+        if isinstance(v, str):
+            v = v.replace(",", "").strip()
+        x = float(v)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def _text(v: object) -> str | None:
+    s = str(v).strip() if isinstance(v, str) else ""
+    return s if s and s != "-" else None
+
+
+def parse_quote_equity(data: object, symbol: str) -> Classification:
+    """NSE `api/quote-equity` JSON -> Classification. NotFound if it has no classification at all."""
+    if not isinstance(data, dict):
+        raise SourceError("quote-equity response was not an object")
+    ind = data.get("industryInfo") if isinstance(data.get("industryInfo"), dict) else {}
+    meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+    price = data.get("priceInfo") if isinstance(data.get("priceInfo"), dict) else {}
+    wk = price.get("weekHighLow") if isinstance(price.get("weekHighLow"), dict) else {}
+    out = Classification(
+        symbol=symbol.upper(),
+        macro=_text(ind.get("macro")),
+        sector=_text(ind.get("sector")),
+        industry=_text(ind.get("industry")),
+        basic_industry=_text(ind.get("basicIndustry")),
+        pe=_num(meta.get("pdSymbolPe")),
+        sector_pe=_num(meta.get("pdSectorPe")),
+        high52=_num(wk.get("max")),
+        low52=_num(wk.get("min")),
+    )
+    if not any((out.macro, out.sector, out.industry, out.basic_industry)):
+        raise NotFound(f"no classification for {out.symbol}")
+    return out
 
 
 class NseApi(BaseSource):
@@ -116,6 +159,17 @@ class NseApi(BaseSource):
             ),
         ),
         CapabilitySpec(
+            "classification",
+            "by_symbol",
+            (
+                JobVariant(
+                    schedule={"kind": "weekly", "weekday": 6, "at_time": "11:00"},
+                    max_items=WHOLE_UNIVERSE,
+                    min_age_hours=144,
+                ),
+            ),
+        ),
+        CapabilitySpec(
             "events",
             "whole",
             (
@@ -127,6 +181,13 @@ class NseApi(BaseSource):
             ),
         ),
     )
+
+    def classification(self, symbol: str) -> Classification:
+        try:
+            data = http.get_json(f"{API}/quote-equity", params={"symbol": symbol.upper()})
+        except FetchError as e:
+            raise from_fetch_error(e) from e
+        return parse_quote_equity(data, symbol)
 
     def events(self) -> list[Event]:
         try:
