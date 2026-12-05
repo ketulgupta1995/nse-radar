@@ -30,6 +30,10 @@ from app import config
 
 log = logging.getLogger(__name__)
 
+# Lazy transactions that went remote in this process (see `_go_remote`). Every statement after that runs
+# on the primary, where Turso bills each row read; the drain prints this so a regression is visible.
+remote_fallbacks = [0]
+
 MAX_PARAMS = 30000  # per multi-row INSERT statement
 SCRIPT_CHUNK = 1000  # statements per executescript batch outside a transaction
 MAX_BATCH_BYTES = 2_000_000  # a lazy transaction holding more SQL than this goes remote instead
@@ -285,6 +289,7 @@ class TursoConnection:
             return
         held, self._held = self._held or [], []
         self._remote = True
+        remote_fallbacks[0] += 1
         _call(self._raw.execute, "BEGIN IMMEDIATE")
         for text, cur in held:
             raw = _call(self._raw.execute, text)

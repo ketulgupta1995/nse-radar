@@ -13,6 +13,7 @@ Never compare `day` with a text date: SQLite orders every INTEGER before every T
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterable
 
@@ -45,6 +46,42 @@ COVERAGE_SQL = (
     "MAX(b.day) last_date, COUNT(*) rows FROM bars b JOIN bar_sources s ON s.id = b.source_id "
     "GROUP BY b.source_id"
 )
+# Internal setting {source: newest bar day (int)}. Every bars save raises it (`bump_last_day`, a write
+# with no read, so it stays in a replica's lazy transaction) and housekeeping recomputes it exactly. Vercel
+# reads this one row instead of a key seek per (source, symbol): ~9K rows read per call (Turso bills rows).
+LAST_DAY_KEY = "bars_last_day"
+
+
+def bump_last_day(source: str, day: int, conn: sqlite3.Connection) -> None:
+    """Raise `source`'s newest day in the LAST_DAY_KEY setting to at least `day` (never lowers it)."""
+    path = '$."' + source.replace('"', "") + '"'
+    conn.execute(
+        "INSERT INTO settings(key, value) VALUES (?, json_object(?, ?)) ON CONFLICT(key) DO UPDATE SET "
+        "value = json_set(value, ?, MAX(COALESCE(json_extract(value, ?), 0), ?))",
+        (LAST_DAY_KEY, source, day, path, path, day),
+    )
+
+
+def cached_last_days(conn: sqlite3.Connection) -> dict[str, int] | None:
+    """{source: newest day} from the LAST_DAY_KEY setting; None until a bars save or housekeeping wrote
+    it."""
+    row = conn.execute("SELECT value FROM settings WHERE key=?", (LAST_DAY_KEY,)).fetchone()
+    return {k: int(v) for k, v in json.loads(row[0]).items()} if row else None
+
+
+def cached_coverage(conn: sqlite3.Connection) -> dict[str, dict] | None:
+    """{source: {symbols, first_date, last_date (ints)}} from housekeeping, the last day kept current by
+    LAST_DAY_KEY. None until housekeeping has stored it."""
+    row = conn.execute("SELECT value FROM settings WHERE key=?", (COVERAGE_KEY,)).fetchone()
+    stored = json.loads(row[0]).get("sources") if row else None
+    if stored is None:
+        return None
+    last = cached_last_days(conn) or {}
+    return {
+        s: {**v, "last_date": max(v["last_date"] or 0, last.get(s, 0)) or None} for s, v in stored.items()
+    }
+
+
 # The same without the row count, from two key seeks per (source, symbol): light enough for a request.
 COVERAGE_LIGHT_SQL = (
     "SELECT name source, COUNT(lo) symbols, MIN(lo) first_date, MAX(hi) last_date FROM ("

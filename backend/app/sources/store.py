@@ -74,6 +74,10 @@ def _is_primary_universe(source: str, conn: sqlite3.Connection) -> bool:
 def save_universe(source: str, rows: list[SymbolRow], conn: sqlite3.Connection) -> int:
     now = timeutil.now_iso()
     primary = _is_primary_universe(source, conn)
+    # read before any write (replica, see save_news); the upsert below already sets in_universe=1
+    was_in: set[str] = set()
+    if primary:
+        was_in = {r[0] for r in conn.execute("SELECT symbol FROM symbols WHERE in_universe=1")}
     for r in rows:
         if primary:
             conn.execute(
@@ -89,11 +93,9 @@ def save_universe(source: str, rows: list[SymbolRow], conn: sqlite3.Connection) 
                 "VALUES (?,?,?,?,0,?)",
                 (r.symbol, r.name, r.industry, r.isin, now),
             )
-    if primary and rows:
-        conn.execute("UPDATE symbols SET in_universe=0")
-        conn.executemany(
-            "UPDATE symbols SET in_universe=1 WHERE symbol=?", [(r.symbol,) for r in rows]
-        )
+    if primary and rows:  # only the symbols that left: not an UPDATE of every row on the primary
+        dropped = sorted(was_in - {r.symbol for r in rows})
+        conn.executemany("UPDATE symbols SET in_universe=0 WHERE symbol=?", [(sym,) for sym in dropped])
     return len(rows)
 
 
@@ -111,6 +113,8 @@ def save_bars(source: str, bars: list[Bar], conn: sqlite3.Connection) -> int:
             for b in bars
         ],
     )
+    if bars:
+        bardb.bump_last_day(source, max(bardb.day(b.date) for b in bars), conn)
     inst = [(b.symbol, b.isin, b.series, b.date, source) for b in bars if b.isin or b.series]
     if inst:
         conn.executemany(
@@ -236,15 +240,20 @@ def save_announcements(source: str, items: list[Announcement], conn: sqlite3.Con
 
 
 def save_news(source: str, items: list[NewsItem], conn: sqlite3.Connection) -> int:
-    for n in items:
+    # Every read (symbol matching) comes before every write, and news ids are looked up inside the
+    # INSERT: on the Actions replica a read after a held write sends the rest of the transaction to
+    # Turso statement by statement, and each row it reads there is billed.
+    matched = [(n, match_symbols(f"{n.title} {n.summary or ''}", conn)) for n in items]
+    for n, syms in matched:
         conn.execute(
             "INSERT OR IGNORE INTO news_items(source, feed, ts, title, url, summary) VALUES (?,?,?,?,?,?)",
             (source, n.feed, n.ts, n.title, n.url, n.summary),
         )
-        news_id = conn.execute("SELECT id FROM news_items WHERE url=?", (n.url,)).fetchone()[0]
-        for sym in match_symbols(f"{n.title} {n.summary or ''}", conn):
+        for sym in syms:
             conn.execute(
-                "INSERT OR IGNORE INTO news_symbols(news_id, symbol) VALUES (?,?)", (news_id, sym)
+                "INSERT OR IGNORE INTO news_symbols(news_id, symbol) "
+                "SELECT id, ? FROM news_items WHERE url=?",
+                (sym, n.url),
             )
     return len(items)
 

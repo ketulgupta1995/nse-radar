@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDay } from "../lib/dates";
 import { useIsPhone } from "../lib/useIsPhone";
+import { whenVisible } from "@/lib/visible";
 
 const POLL_MS = 5_000;
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
@@ -381,6 +382,7 @@ export default function Dashboard() {
   useEffect(() => {
     if (!updating) return;
     const tick = async () => {
+      await whenVisible(); // no polls from a hidden tab
       try {
         const s = await api.get<JobsStatus>("/jobs/status");
         if (!s.updating) {

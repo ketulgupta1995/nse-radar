@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app import bardb, db, timeutil
+from app import bardb, config, db, timeutil
 from app.analytics import adjust, frames
 
 router = APIRouter()
@@ -60,35 +60,64 @@ _BARS_SQL = (
 )
 
 
+# Internal setting: the slow counts below (full scans of symbols, corp_actions, quarters, ...), stored by
+# the housekeeping job so Vercel reads one row instead of ~30K (Turso bills rows read, SPEC §17.5).
+COUNTS_KEY = "data_health_counts"
+
+
+def slow_counts(c) -> dict:
+    """The /data/health counts that scan whole tables. Jobs compute them; Vercel reads COUNTS_KEY."""
+    return {
+        "symbols": _count(c, "SELECT COUNT(*) FROM symbols"),
+        "universe": _count(c, "SELECT COUNT(*) FROM symbols WHERE in_universe=1"),
+        "unparsed_actions": _count(c, "SELECT COUNT(*) FROM corp_actions WHERE kind='unparsed'"),
+        "fundamentals": {
+            **{
+                r["source"]: r["n"]
+                for r in c.execute("SELECT source, COUNT(*) n FROM fund_snapshots GROUP BY source")
+            },
+            "merged": _count(c, "SELECT COUNT(*) FROM fundamentals"),
+        },
+        "quarters": {
+            r["source"]: r["n"] for r in c.execute("SELECT source, COUNT(*) n FROM quarters GROUP BY source")
+        },
+    }
+
+
+def _cached_counts(c) -> dict | None:
+    if config.RUNTIME != "vercel":
+        return None
+    try:
+        return db.get_setting(COUNTS_KEY, c)
+    except KeyError:
+        return None
+
+
+def _bars(c) -> dict:
+    cached = bardb.cached_coverage(c) if config.RUNTIME == "vercel" else None
+    if cached is not None:
+        return {
+            s: {"symbols": v["symbols"], "last_date": bardb.iso(v["last_date"])} for s, v in cached.items()
+        }
+    return {r["source"]: {"symbols": r["n"], "last_date": bardb.iso(r["last"])} for r in c.execute(_BARS_SQL)}
+
+
 def _health() -> dict:
     week = (timeutil.today() - timedelta(days=7)).isoformat()
     with db.read() as c:  # read-only: must not hold the write lock
+        counts = _cached_counts(c) or slow_counts(c)
         return {
             "last_trading_date": frames.last_trading_date(c),
-            "symbols": _count(c, "SELECT COUNT(*) FROM symbols"),
-            "universe": _count(c, "SELECT COUNT(*) FROM symbols WHERE in_universe=1"),
+            "symbols": counts["symbols"],
+            "universe": counts["universe"],
             "checks_open": _count(c, "SELECT COUNT(*) FROM price_checks WHERE status='open'"),
-            "unparsed_actions": _count(c, "SELECT COUNT(*) FROM corp_actions WHERE kind='unparsed'"),
-            "bars": {
-                r["source"]: {"symbols": r["n"], "last_date": bardb.iso(r["last"])}
-                for r in c.execute(_BARS_SQL)
-            },
-            "fundamentals": {
-                **{
-                    r["source"]: r["n"]
-                    for r in c.execute("SELECT source, COUNT(*) n FROM fund_snapshots GROUP BY source")
-                },
-                "merged": _count(c, "SELECT COUNT(*) FROM fundamentals"),
-            },
-            "quarters": {
-                r["source"]: r["n"]
-                for r in c.execute("SELECT source, COUNT(*) n FROM quarters GROUP BY source")
-            },
-            "news": {
-                "announcements_7d": _count(
-                    c, "SELECT COUNT(*) FROM announcements WHERE substr(ts,1,10) >= ?", week
-                ),
-                "news_7d": _count(c, "SELECT COUNT(*) FROM news_items WHERE substr(ts,1,10) >= ?", week),
+            "unparsed_actions": counts["unparsed_actions"],
+            "bars": _bars(c),
+            "fundamentals": counts["fundamentals"],
+            "quarters": counts["quarters"],
+            "news": {  # `ts >= week` (not substr) can use the ts indexes: only the last week is read
+                "announcements_7d": _count(c, "SELECT COUNT(*) FROM announcements WHERE ts >= ?", week),
+                "news_7d": _count(c, "SELECT COUNT(*) FROM news_items WHERE ts >= ?", week),
             },
         }
 

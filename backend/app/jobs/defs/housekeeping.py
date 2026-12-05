@@ -21,15 +21,32 @@ def run(ctx: JobContext) -> str | None:
         ).rowcount
     ctx.item("cleanup", "ok", f"{runs} runs, {fetch} failed fetches, {alerts} alerts")
     _save_bar_counts()
+    _save_data_counts()
     ctx.item("bar_counts", "ok")
     return f"deleted {runs} runs, {alerts} alerts, {fetch} failed fetch records"
 
 
 def _save_bar_counts() -> None:
-    """Bar rows per source for the Sources page on Vercel, which can't count them itself (SPEC §17.5)."""
+    """Per-source bar rows, symbols and first/last day for Vercel, which can't scan bars itself
+    (SPEC §17.5); also resets the newest-day setting to the exact value."""
     with db.read() as c:
-        counts = {r["source"]: r["rows"] for r in c.execute(bardb.COVERAGE_SQL)}
-    db.set_setting(bardb.COVERAGE_KEY, {"at": timeutil.now_iso(), "rows": counts})
+        rows = [dict(r) for r in c.execute(bardb.COVERAGE_SQL)]
+    counts = {r["source"]: r["rows"] for r in rows}
+    sources = {
+        r["source"]: {"symbols": r["symbols"], "first_date": r["first_date"], "last_date": r["last_date"]}
+        for r in rows
+    }
+    db.set_setting(bardb.COVERAGE_KEY, {"at": timeutil.now_iso(), "rows": counts, "sources": sources})
+    db.set_setting(bardb.LAST_DAY_KEY, {r["source"]: r["last_date"] for r in rows if r["last_date"]})
+
+
+def _save_data_counts() -> None:
+    """The slow /data/health counts, for Vercel to read as one row (SPEC §17.5)."""
+    from app.api import data  # lazy: the API module is only needed here
+
+    with db.read() as c:
+        counts = data.slow_counts(c)
+    db.set_setting(data.COUNTS_KEY, counts)
 
 
 register(

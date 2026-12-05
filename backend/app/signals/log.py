@@ -31,6 +31,31 @@ INSERT = (
 )
 
 
+def _key(row: tuple) -> tuple:
+    """The signals UNIQUE key (source, screen_id, symbol, as_of) of an INSERT row."""
+    return (row[0], row[1], row[3], row[4])
+
+
+def _logged_keys(c, as_ofs: set[str]) -> set[tuple]:
+    if not as_ofs:
+        return set()
+    marks = ",".join("?" * len(as_ofs))
+    rows = c.execute(
+        f"SELECT source, screen_id, symbol, as_of FROM signals WHERE as_of IN ({marks})", sorted(as_ofs)
+    )
+    return {tuple(r) for r in rows}
+
+
+def _count_new(batch: list[tuple], seen: set[tuple]) -> int:
+    """How many rows of `batch` INSERT OR IGNORE will add (`seen` gains them, so a repeat counts once)."""
+    n = 0
+    for row in batch:
+        if _key(row) not in seen:
+            seen.add(_key(row))
+            n += 1
+    return n
+
+
 def exit_config(conn=None) -> dict:
     """The frozen exit rules every logged signal is judged by."""
     return {
@@ -159,12 +184,13 @@ def log_signals(shortlist: list[dict] | None = None) -> dict:
         short_batch.append(_row("shortlist", 0, None, sym, newest[sym], top10.index(sym) + 1,
                                 ranked[sym], lv, cfg, common, None))  # fmt: skip
 
-    counts = {"screen": 0, "shortlist": 0}
     with db.tx() as c:
-        for row in screen_batch:
-            counts["screen"] += c.execute(INSERT, row).rowcount
-        for row in short_batch:
-            counts["shortlist"] += c.execute(INSERT, row).rowcount
+        # New rows are counted from a read made before any write, not from each INSERT's rowcount: needing
+        # a rowcount sends a replica's transaction to Turso statement by statement (dbdriver), billed per row.
+        seen = _logged_keys(c, {r[4] for r in screen_batch + short_batch})
+        counts = {"screen": _count_new(screen_batch, seen), "shortlist": _count_new(short_batch, seen)}
+        if screen_batch or short_batch:
+            c.executemany(INSERT, screen_batch + short_batch)
         db.set_setting(LAST_TOP10_KEY, top10, c)
         c.execute(
             "INSERT INTO signal_days(as_of, logged, run_at) VALUES (?,?,?) "

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { JobsStatus } from "../api/types";
 import { formatDay } from "../lib/dates";
+import { tabHidden } from "../lib/visible";
 
 export const STATUS_CHANGED = "status-changed";
 const FAST_MS = 5_000;
@@ -26,6 +27,7 @@ export default function StatusIndicator({ compact = false }: { compact?: boolean
 
   const load = useCallback(async () => {
     if (timer.current) clearTimeout(timer.current);
+    if (tabHidden()) return; // resumes on visibilitychange
     let next = SLOW_MS;
     try {
       const s = await api.get<JobsStatus>("/jobs/status");
@@ -39,10 +41,15 @@ export default function StatusIndicator({ compact = false }: { compact?: boolean
 
   useEffect(() => {
     void load();
+    const onShow = () => {
+      if (!tabHidden()) void load();
+    };
     window.addEventListener(STATUS_CHANGED, load);
+    document.addEventListener("visibilitychange", onShow);
     return () => {
       if (timer.current) clearTimeout(timer.current);
       window.removeEventListener(STATUS_CHANGED, load);
+      document.removeEventListener("visibilitychange", onShow);
     };
   }, [load]);
 

@@ -1,5 +1,6 @@
 import { api } from "../api/client";
 import type { RunItem, RunSummary, Runtime } from "../api/types";
+import { whenVisible } from "./visible";
 
 /** How often a page asks about a job it started (SPEC §17.5: heavy work runs as a job). */
 export const RUN_POLL_MS = 2000;
@@ -24,6 +25,8 @@ export async function waitForRun(
   everyMs: number = RUN_POLL_MS,
 ): Promise<RunSummary | null> {
   for (;;) {
+    if (isCancelled()) return null;
+    await whenVisible(); // a hidden tab waits instead of polling
     if (isCancelled()) return null;
     const r = await api.get<RunSummary>(`/jobs/runs/${runId}`);
     if (isCancelled()) return null;

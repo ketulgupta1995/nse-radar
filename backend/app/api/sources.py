@@ -115,8 +115,11 @@ def coverage(capability: str = "bars") -> list[dict]:
         f"SELECT source, COUNT(DISTINCT {sym}) symbols, MIN({day}) first_date, "
         f"MAX({day}) last_date, COUNT(*) rows FROM {table} GROUP BY source"
     )
-    with db.tx() as c:
-        return [dict(r) for r in c.execute(sql)]
+    def read() -> list[dict]:
+        with db.read() as c:
+            return [dict(r) for r in c.execute(sql)]
+
+    return frames.memo(f"sources.coverage.{capability}", read)  # a full scan: reuse it on Vercel
 
 
 def _bars_coverage() -> list[dict]:
@@ -128,7 +131,11 @@ def _bars_coverage() -> list[dict]:
         if config.RUNTIME != "vercel":
             out = [dict(r) for r in c.execute(bardb.COVERAGE_SQL)]
         else:
-            out = [dict(r) for r in c.execute(bardb.COVERAGE_LIGHT_SQL)]
+            cached = bardb.cached_coverage(c)  # housekeeping's numbers: no per-symbol seeks at all
+            if cached is not None:
+                out = [{"source": k, **v} for k, v in cached.items()]
+            else:
+                out = [dict(r) for r in c.execute(bardb.COVERAGE_LIGHT_SQL)]
             try:
                 counts = db.get_setting(bardb.COVERAGE_KEY, c).get("rows", {})
             except KeyError:

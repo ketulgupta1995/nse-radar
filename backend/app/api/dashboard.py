@@ -69,12 +69,15 @@ def _moves(c, open_positions: list[dict], visit_day: str) -> list[dict]:
 
 def _since(c, last_visit: str, open_positions: list[dict]) -> dict:
     day, stamp = last_visit[:10], last_visit[:19]
+    # `col > after` matches `substr(col,1,19) > stamp` for ISO strings, but can use an index: U+FFFF sorts
+    # after anything that follows the seconds (".", "+", "Z"), so the visit's own second stays excluded.
+    after = stamp + "\uffff" if len(stamp) == 19 else stamp
     alert_cats = [cat["category"] for cat in store._categories() if cat.get("alert")]
     new_alerts = [
         dict(r)
         for r in c.execute(
-            "SELECT * FROM alerts WHERE substr(created_at,1,19) > ? ORDER BY created_at DESC LIMIT ?",
-            (stamp, LIST_LIMIT),
+            "SELECT * FROM alerts WHERE created_at > ? ORDER BY created_at DESC LIMIT ?",
+            (after, LIST_LIMIT),
         )
     ]
     screens: dict[str, list[str]] = {}
@@ -96,9 +99,9 @@ def _since(c, last_visit: str, open_positions: list[dict]) -> dict:
             dict(r)
             for r in c.execute(
                 "SELECT id, symbol, ts, category, headline, url FROM announcements "
-                f"WHERE substr(ts,1,19) > ? AND symbol IN ({sm}) AND category IN ({cm}) "
+                f"WHERE ts > ? AND symbol IN ({sm}) AND category IN ({cm}) "
                 "ORDER BY ts DESC LIMIT ?",
-                (stamp, *symbols, *alert_cats, LIST_LIMIT),
+                (after, *symbols, *alert_cats, LIST_LIMIT),
             )
         ]
     return {

@@ -1,5 +1,7 @@
 import logging
+import threading
 import time
+from collections import Counter
 from typing import Literal
 
 from app import db, timeutil
@@ -19,27 +21,38 @@ class JobContext:
         self._logger = logging.getLogger(f"jobs.{job_name}")
         self._last_check: float | None = None
         self._stop = False
+        self._items: dict[str, str] | None = None  # key -> status, loaded once per run (see item())
+        self._items_lock = threading.Lock()
 
     def set_total(self, n: int) -> None:
         with db.tx() as c:
             c.execute("UPDATE job_runs SET total=? WHERE id=?", (n, self.run_id))
 
     def item(self, key: str, status: Literal["ok", "skipped", "failed"], detail: str | None = None) -> None:
-        with db.tx() as c:
-            c.execute(
-                "INSERT INTO job_items(run_id, key, status, detail, at) VALUES (?,?,?,?,?) "
-                "ON CONFLICT(run_id, key) DO UPDATE SET status=excluded.status, "
-                "detail=excluded.detail, at=excluded.at",
-                (self.run_id, key, status, detail, timeutil.now_iso()),
-            )
-            c.execute(
-                "UPDATE job_runs SET "
-                "ok=(SELECT COUNT(*) FROM job_items WHERE run_id=? AND status='ok'), "
-                "skipped=(SELECT COUNT(*) FROM job_items WHERE run_id=? AND status='skipped'), "
-                "failed=(SELECT COUNT(*) FROM job_items WHERE run_id=? AND status='failed'), "
-                "done=(SELECT COUNT(*) FROM job_items WHERE run_id=?) WHERE id=?",
-                (self.run_id,) * 5,
-            )
+        """Record one item and the run's counters.
+
+        The counters are kept here, not recounted from job_items: a recount per item reads every item so
+        far (4 x N^2 / 2 rows for a run of N items), and on Turso that UPDATE runs on the primary, so each
+        row is billed. Existing items are read once, so a re-run of the same run id still counts right.
+        """
+        with self._items_lock:
+            if self._items is None:
+                with db.read() as c:
+                    rows = c.execute("SELECT key, status FROM job_items WHERE run_id=?", (self.run_id,))
+                    self._items = {r["key"]: r["status"] for r in rows}
+            self._items[key] = status
+            n = Counter(self._items.values())
+            with db.tx() as c:
+                c.execute(
+                    "INSERT INTO job_items(run_id, key, status, detail, at) VALUES (?,?,?,?,?) "
+                    "ON CONFLICT(run_id, key) DO UPDATE SET status=excluded.status, "
+                    "detail=excluded.detail, at=excluded.at",
+                    (self.run_id, key, status, detail, timeutil.now_iso()),
+                )
+                c.execute(
+                    "UPDATE job_runs SET ok=?, skipped=?, failed=?, done=? WHERE id=?",
+                    (n["ok"], n["skipped"], n["failed"], len(self._items), self.run_id),
+                )
 
     def log(self, msg: str, level: Literal["info", "warn", "error"] = "info") -> None:
         msg = msg[:MAX_MSG]

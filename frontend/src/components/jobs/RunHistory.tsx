@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { StatusChip as Chip } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/data-table";
 import { Progress as Bar } from "@/components/ui/progress";
+import { tabHidden } from "@/lib/visible";
 
 /** Calls `fn` now and then every `ms` while `ms` is not null. */
 export function usePoll(fn: () => void | Promise<void>, ms: number | null): void {
@@ -13,7 +14,9 @@ export function usePoll(fn: () => void | Promise<void>, ms: number | null): void
   useEffect(() => {
     void ref.current();
     if (ms === null) return;
-    const t = setInterval(() => void ref.current(), ms);
+    const t = setInterval(() => {
+      if (!tabHidden()) void ref.current(); // no polls from a hidden tab
+    }, ms);
     return () => clearInterval(t);
   }, [ms]);
 }

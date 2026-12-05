@@ -167,6 +167,11 @@ def main(argv: list[str] | None = None) -> int:
     db.sync()
     _report_more(expired.is_set() and _queued(lanes) > 0)
     log.info(_summary(counts, (time.monotonic() - t0) / 60, expired.is_set()))
+    if config.TURSO_URL and config.REPLICA_PATH:
+        from app import dbdriver
+
+        n = dbdriver.remote_fallbacks[0]
+        log.info("replica transactions sent to Turso statement by statement: %d", n)
     return 0
 
 

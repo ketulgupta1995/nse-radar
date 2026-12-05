@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { api } from "../api/client";
+import { tabHidden } from "../lib/visible";
 
 export const ALERTS_CHANGED = "alerts-changed";
 const POLL_MS = 60_000;
@@ -14,6 +15,7 @@ export default function AlertBadge() {
   const [unseen, setUnseen] = useState<number | null>(null);
 
   const load = useCallback(() => {
+    if (tabHidden()) return; // a hidden tab skips polls; showing it again loads at once
     api
       .get<{ unseen: number }>("/alerts/count")
       .then((r) => setUnseen(r.unseen))
@@ -24,9 +26,11 @@ export default function AlertBadge() {
     load();
     const timer = setInterval(load, POLL_MS);
     window.addEventListener(ALERTS_CHANGED, load);
+    document.addEventListener("visibilitychange", load);
     return () => {
       clearInterval(timer);
       window.removeEventListener(ALERTS_CHANGED, load);
+      document.removeEventListener("visibilitychange", load);
     };
   }, [load]);
 

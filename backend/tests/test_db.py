@@ -27,7 +27,7 @@ def test_all_tables_exist():
 def test_fresh_db_is_current_version():
     db.init_db()
     conn = db.connect()
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 14
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 15
     conn.close()
 
 

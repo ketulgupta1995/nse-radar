@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS source_fetch (
   status TEXT NOT NULL CHECK (status IN ('ok','not_found','failed')),
   fetched_at TEXT NOT NULL, rows INTEGER, error TEXT,
   PRIMARY KEY (source, capability, key)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS source_fetch_recent ON source_fetch(source, fetched_at, status); -- 015
 
 -- universe & prices
 CREATE TABLE IF NOT EXISTS symbols (
@@ -62,9 +63,11 @@ CREATE TABLE IF NOT EXISTS fundamentals (          -- merged snapshot (§9.4)
 CREATE TABLE IF NOT EXISTS announcements (
   id INTEGER PRIMARY KEY, source TEXT NOT NULL, symbol TEXT NOT NULL, ts TEXT NOT NULL, category TEXT NOT NULL,
   headline TEXT NOT NULL, body TEXT, url TEXT, UNIQUE (symbol, ts, headline));
+CREATE INDEX IF NOT EXISTS announcements_ts ON announcements(ts);                 -- 015
 CREATE TABLE IF NOT EXISTS news_items (
   id INTEGER PRIMARY KEY, source TEXT NOT NULL, feed TEXT NOT NULL, ts TEXT NOT NULL,
   title TEXT NOT NULL, url TEXT NOT NULL UNIQUE, summary TEXT);
+CREATE INDEX IF NOT EXISTS news_items_ts ON news_items(ts);                       -- 015
 CREATE TABLE IF NOT EXISTS news_symbols (
   news_id INTEGER NOT NULL REFERENCES news_items(id) ON DELETE CASCADE, symbol TEXT NOT NULL,
   PRIMARY KEY (news_id, symbol));
@@ -122,6 +125,8 @@ CREATE TABLE IF NOT EXISTS job_runs (
   total INTEGER, done INTEGER NOT NULL DEFAULT 0, ok INTEGER NOT NULL DEFAULT 0, skipped INTEGER NOT NULL DEFAULT 0,
   failed INTEGER NOT NULL DEFAULT 0, message TEXT, stop_requested INTEGER NOT NULL DEFAULT 0, retry_of INTEGER);
 CREATE INDEX IF NOT EXISTS job_runs_job ON job_runs(job, id DESC);
+CREATE INDEX IF NOT EXISTS job_runs_status ON job_runs(status, id);                -- 015: polled status reads
+CREATE INDEX IF NOT EXISTS job_runs_job_status ON job_runs(job, status, id);
 CREATE TABLE IF NOT EXISTS job_items (
   run_id INTEGER NOT NULL REFERENCES job_runs(id) ON DELETE CASCADE, key TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('ok','skipped','failed')), detail TEXT, at TEXT NOT NULL,
@@ -136,6 +141,8 @@ CREATE TABLE IF NOT EXISTS alerts (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, symbol TEXT, message TEXT NOT NULL, link TEXT,
   severity TEXT NOT NULL DEFAULT 'info' CHECK (severity IN ('info','warn','critical')),
   dedupe_key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, seen_at TEXT);
+CREATE INDEX IF NOT EXISTS alerts_created ON alerts(created_at);                  -- 015
+CREATE INDEX IF NOT EXISTS alerts_unseen ON alerts(created_at) WHERE seen_at IS NULL;
 CREATE TABLE IF NOT EXISTS ai_requests (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, symbol TEXT, payload TEXT, prompt TEXT NOT NULL, response TEXT,
   result TEXT,                                  -- JSON from the task's postprocess (§11)

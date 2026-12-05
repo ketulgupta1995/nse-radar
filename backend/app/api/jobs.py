@@ -3,7 +3,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, HTTPException
 
-from app import bardb, db, timeutil
+from app import bardb, config, db, timeutil
 from app.analytics import frames
 from app.jobs import registry, runner, scheduler
 
@@ -180,7 +180,10 @@ def _disabled_sources(jobs: list) -> set[str]:
 
 def _last_trading_date() -> str | None:
     def read() -> str | None:
-        with db.read() as c:  # one key seek per (source, symbol)
+        with db.read() as c:
+            cached = bardb.cached_last_days(c) if config.RUNTIME == "vercel" else None
+            if cached:  # one settings row instead of a key seek per (source, symbol)
+                return bardb.iso(max(cached.values()))
             row = c.execute(bardb.LAST_DAY_SQL).fetchone()
         return bardb.iso(row[0]) if row else None
 
