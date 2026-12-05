@@ -349,11 +349,176 @@ def _traded_value_cr(f, b, n):
     return (f["close"] * f["volume"]).rolling(n).mean() / 1e7
 
 
+def _supertrend_both(f, n, mult):
+    h, lo, c = (f[k].astype(float).to_numpy() for k in ("high", "low", "close"))
+    atr = _atr(f, None, n).to_numpy()
+    hl2 = (h + lo) / 2
+    up, dn = hl2 - mult * atr, hl2 + mult * atr
+    fu, fd, d = up.copy(), dn.copy(), np.ones(len(c))
+    for i in range(1, len(c)):
+        fu[i] = max(up[i], fu[i - 1]) if c[i - 1] > fu[i - 1] else up[i]
+        fd[i] = min(dn[i], fd[i - 1]) if c[i - 1] < fd[i - 1] else dn[i]
+        d[i] = 1 if c[i] > fd[i - 1] else -1 if c[i] < fu[i - 1] else d[i - 1]
+    d[np.isnan(atr)] = np.nan  # no direction until ATR has warmed up
+    line = np.where(d > 0, fu, np.where(d < 0, fd, np.nan))
+    return pd.Series(d, index=f.index), pd.Series(line, index=f.index)
+
+
+def _supertrend_dir(f, b, n, mult):
+    return _supertrend_both(f, n, mult)[0]
+
+
+def _supertrend(f, b, n, mult):
+    return _supertrend_both(f, n, mult)[1]
+
+
+def _macd_hist(f, b, fast, slow, signal):
+    macd = f["close"].ewm(span=fast, adjust=False).mean() - f["close"].ewm(span=slow, adjust=False).mean()
+    return macd - macd.ewm(span=signal, adjust=False).mean()
+
+
+def _bands(f, n, k):
+    mid = f["close"].rolling(n).mean()
+    sd = f["close"].rolling(n).std(ddof=0)
+    return mid, mid + k * sd, mid - k * sd
+
+
+def _bb_pctb(f, b, n, k):
+    _, up, lo = _bands(f, n, k)
+    return ((f["close"] - lo) / (up - lo).where(up > lo)).astype(float)
+
+
+def _bb_width_pct(f, b, n, k):
+    mid, up, lo = _bands(f, n, k)
+    return ((up - lo) / mid * 100).astype(float)
+
+
+def _flag(cond: pd.Series, valid: pd.Series) -> pd.Series:
+    return cond.astype(float).where(valid)
+
+
+def _nr(f, b, n):
+    rng = f["high"] - f["low"]
+    return _flag(rng <= rng.rolling(n).min(), rng.rolling(n).min().notna())
+
+
+def _inside_bar(f, b):
+    ph, pl = f["high"].shift(1), f["low"].shift(1)
+    return _flag((f["high"] <= ph) & (f["low"] >= pl), ph.notna())
+
+
+def _down_streak(f, b):
+    down = (f["close"].diff() < 0).to_numpy()
+    out = np.zeros(len(down))
+    for i in range(len(down)):
+        out[i] = (out[i - 1] + 1) if down[i] and i else float(down[i])
+    return pd.Series(out, index=f.index)
+
+
+def _bull_engulf(f, b):
+    o, c = f["open"], f["close"]
+    po, pc = o.shift(1), c.shift(1)
+    return _flag((c > o) & (pc < po) & (c >= po) & (o <= pc), po.notna())
+
+
+def _hammer(f, b):
+    o, c = f["open"], f["close"]
+    body = (c - o).abs()
+    lower = pd.concat([o, c], axis=1).min(axis=1) - f["low"]
+    upper = f["high"] - pd.concat([o, c], axis=1).max(axis=1)
+    return (((lower >= 2 * body) & (upper <= body)) & (f["high"] > f["low"])).astype(float)
+
+
+def _pocket_pivot(f, b, n):
+    up = f["close"] > f["close"].shift(1)
+    down_vol = f["volume"].where(f["close"] < f["close"].shift(1), 0.0)
+    biggest = down_vol.shift(1).rolling(n).max()
+    return _flag(up & (f["volume"] > biggest), biggest.notna())
+
+
+def _gap_pct(f, b):
+    return (f["open"] / f["close"].shift(1) - 1) * 100
+
+
+def _tightness_atr(f, b, n):
+    span = f["high"].rolling(n).max() - f["low"].rolling(n).min()
+    return (span / _atr(f, b, 14).where(lambda a: a > 0)).astype(float)
+
+
+def _keltner(f, n, k, sign):
+    return _ema(f, b=None, n=n) + sign * k * _atr(f, None, n)
+
+
+def _keltner_upper(f, b, n, k):
+    return _keltner(f, n, k, 1)
+
+
+def _keltner_lower(f, b, n, k):
+    return _keltner(f, n, k, -1)
+
+
 def _p(name: str, default: int, lo: int, hi: int, label: str) -> Param:
     return Param(name, "int", default, lo, hi, label)
 
 
 _N = "Number of days"
+
+def _swing_defs() -> list[IndicatorDef]:
+    st = (_p("n", 10, 2, 50, "ATR days"), Param("mult", "float", 3.0, 0.5, 10.0, "ATR multiplier"))
+    bb = (_p("n", 20, 5, 200, _N), Param("k", "float", 2.0, 0.5, 5.0, "Band width (std devs)"))
+    kc = (_p("n", 20, 5, 200, _N), Param("k", "float", 2.0, 0.5, 5.0, "ATR multiplier"))
+    macd = (_p("fast", 12, 2, 100, "Fast days"), _p("slow", 26, 3, 200, "Slow days"),
+            _p("signal", 9, 2, 100, "Signal days"))
+    D = IndicatorDef
+    return [
+        D("supertrend_dir", "Supertrend direction",
+          "+1 while the close is above the Supertrend line (uptrend), -1 while below (downtrend).",
+          st, _supertrend_dir, "separate"),
+        D("supertrend", "Supertrend line",
+          "A trailing line that sits under price in an uptrend and above it in a downtrend.",
+          st, _supertrend, "price"),
+        D("macd_hist", "MACD histogram",
+          "Gap between the MACD and its signal line. Above 0 and growing means momentum is building.",
+          macd, _macd_hist, "separate"),
+        D("bb_pctb", "Bollinger %B",
+          "Where price sits in its Bollinger bands: 0 = lower band, 1 = upper band.",
+          bb, _bb_pctb, "separate"),
+        D("bb_width_pct", "Bollinger width %",
+          "Width of the Bollinger bands as % of the middle line. Small means a quiet squeeze.",
+          bb, _bb_width_pct, "separate"),
+        D("nr", "Narrowest range",
+          "1 when today's high-to-low range is the smallest of the last {n} days, else 0.",
+          (_p("n", 7, 2, 60, _N),), _nr, "none"),
+        D("inside_bar", "Inside bar",
+          "1 when today's range sits inside yesterday's range (a pause), else 0.",
+          (), _inside_bar, "none"),
+        D("down_streak", "Down-day streak",
+          "How many days in a row the stock has closed lower, ending today.",
+          (), _down_streak, "separate"),
+        D("bull_engulf", "Bullish engulfing",
+          "1 when a green candle fully covers yesterday's red candle body, else 0.",
+          (), _bull_engulf, "none"),
+        D("hammer", "Hammer candle",
+          "1 when the candle has a long lower wick and a small upper wick, a possible bounce sign.",
+          (), _hammer, "none"),
+        D("pocket_pivot", "Pocket pivot",
+          "1 on an up day whose volume beats the biggest down-day volume of the last {n} days.",
+          (_p("n", 10, 2, 60, _N),), _pocket_pivot, "none"),
+        D("gap_pct", "Opening gap %",
+          "How far today's open is above (+) or below (-) yesterday's close, in %.",
+          (), _gap_pct, "separate"),
+        D("tightness_atr", "Tightness (ATR)",
+          "Last {n} days' high-to-low range in units of typical daily move. Small means a tight base.",
+          (_p("n", 10, 2, 60, _N),), _tightness_atr, "separate"),
+        D("keltner_upper", "Keltner upper",
+          "Upper channel: the {n}-day average plus a multiple of the typical daily move.",
+          kc, _keltner_upper, "price"),
+        D("keltner_lower", "Keltner lower",
+          "Lower channel: the {n}-day average minus a multiple of the typical daily move.",
+          kc, _keltner_lower, "price"),
+    ]
+
+
 _BUILTINS = [
     *(
         IndicatorDef(
@@ -441,6 +606,7 @@ _BUILTINS = [
     IndicatorDef("days_since_results", "Days since results",
                  "Trading days since the latest quarterly results became public (0 = that day).",
                  (), _days_since_results, "none"),
+    *_swing_defs(),
 ]
 for _d in _BUILTINS:
     register(_d)

@@ -37,7 +37,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N020 | Go live | N001–N011, N021 | Opus + owner | todo |
 | N021 | Cloud gaps found by the route audit | N009, N005 | opus | done |
 | N022 | Smart-money layers on the daily chart | — | sonnet | done |
-| N023 | Swing-strategy indicators | — | sonnet | todo |
+| N023 | Swing-strategy indicators | — | sonnet | done |
 | N024 | Swing strategies as backtest presets | N023 | sonnet | todo |
 | N025 | Swing radar | N024 | sonnet | todo |
 | N026 | Strategy trades on the stock chart | N024 | sonnet | todo |
