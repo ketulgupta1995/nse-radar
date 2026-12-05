@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { PriceSeries } from "../api/types";
-import PriceChart, { rangeFrom } from "../components/chart/PriceChart";
+import PriceChart, { pickZones, rangeFrom } from "../components/chart/PriceChart";
 import { chartColors } from "../lib/chartTheme";
 // A stand-in for lightweight-charts: records calls so the toolbar and legend can be checked without a canvas.
 const h = vi.hoisted(() => ({
@@ -40,6 +40,7 @@ vi.mock("lightweight-charts", () => ({
 }));
 
 beforeEach(() => {
+  localStorage.removeItem("nr.chartDetail");
   h.series.length = 0;
   h.markers.length = 0;
   h.setVisibleRange.mockClear();
@@ -103,12 +104,30 @@ test("smart-money layers add zone lines and markers", () => {
     sweeps: [],
     trend: "up",
   } as const;
-  render(<PriceChart data={data} active={[]} catalogue={[]} smc={smc as never} />);
-  const withSmc = h.series.length;
+  render(<PriceChart data={data} active={[]} catalogue={[]} />);
+  const plain = h.series.length;
   cleanup();
   h.series.length = 0;
-  render(<PriceChart data={data} active={[]} catalogue={[]} />);
-  expect(withSmc - h.series.length).toBe(4); // two zones, a top and a bottom line each
+  render(<PriceChart data={data} active={[]} catalogue={[]} smc={smc as never} />);
+  // simple (default): both zones sit below the close of 6, so only the nearest support is drawn; no HH or BOS labels
+  expect(h.series.length - plain).toBe(2);
+  expect(h.markers.length).toBe(0);
+  expect(screen.getByTestId("smc-trend").textContent).toContain("rising");
+  expect(screen.getByLabelText("Chart key").textContent).toContain("Support");
+  h.series.length = 0;
+  h.markers.length = 0;
+  fireEvent.click(screen.getByRole("button", { name: "Detailed" }));
+  expect(h.series.length - plain).toBe(4); // two zones, a top and a bottom line each
+  expect(h.markers[h.markers.length - 1].map((x) => (x as { text?: string }).text)).toEqual(["HH", "BOS"]);
+  expect(localStorage.getItem("nr.chartDetail")).toBe("detailed");
+});
+
+test("pickZones keeps the nearest support and resistance in simple mode", () => {
+  const z = (bottom: number, top: number) => ({ t_start: "2026-10-01", bottom, top, dir: "bull" as const });
+  const zones = [z(1, 2), z(4, 5), z(7, 8), z(10, 11)];
+  expect(pickZones(zones, 6, "simple").map((p) => [p.zone.bottom, p.role])).toEqual([[4, "support"], [7, "resistance"]]);
+  expect(pickZones(zones, 6, "detailed")).toHaveLength(4);
+  expect(pickZones([], 6, "simple")).toEqual([]);
 });
 
 test("strategy trades add entry and exit markers, merged in time order with the smart-money ones", () => {
@@ -124,7 +143,28 @@ test("strategy trades add entry and exit markers, merged in time order with the 
   h.series.length = 0;
   render(<PriceChart data={data} active={[]} catalogue={[]} smc={smc as never} trades={trades} />);
   expect(h.series.length - plain).toBe(2); // a stop line and a target line
-  const m = h.markers[h.markers.length - 1];
+  // simple mode: the BOS is hidden, the exit reads "Sell +4.2%"
+  let m = h.markers[h.markers.length - 1];
+  expect(m.map((x) => (x as { text?: string }).text)).toEqual(["Buy", "Sell +4.2%"]);
+  fireEvent.click(screen.getByRole("button", { name: "Detailed" }));
+  m = h.markers[h.markers.length - 1];
   expect(m.map((x) => x.time)).toEqual(["2026-10-01", "2026-10-01", "2026-11-06"]);
   expect(m.map((x) => (x as { text?: string }).text)).toContain("+4.2%");
+});
+
+test("simple mode draws stop and target lines for the latest trade only", () => {
+  const more = { ...data, bars: [...bars, { t: "2026-11-07", o: 6, h: 7, l: 6, c: 7, v: 10 }] } as PriceSeries;
+  const trades = [
+    { entry_date: "2025-01-02", entry: 1, exit_date: "2026-10-01", exit: 4, reason: "target", stop: 1, target: 4, pnl_pct: 3, days: 1 },
+    { entry_date: "2026-11-06", entry: 5, exit_date: "2026-11-07", exit: 7, reason: "target", stop: 4, target: 7, pnl_pct: 2, days: 1 },
+  ];
+  render(<PriceChart data={more} active={[]} catalogue={[]} />);
+  const plain = h.series.length;
+  cleanup();
+  h.series.length = 0;
+  render(<PriceChart data={more} active={[]} catalogue={[]} trades={trades} />);
+  expect(h.series.length - plain).toBe(2);
+  h.series.length = 0;
+  fireEvent.click(screen.getByRole("button", { name: "Detailed" }));
+  expect(h.series.length - plain).toBe(4);
 });

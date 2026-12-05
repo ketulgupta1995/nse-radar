@@ -7,7 +7,7 @@ import {
 } from "lightweight-charts";
 import type { IChartApi, SeriesMarker, Time } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
-import type { IndicatorDef, PriceSeries, SmcRead, StrategyTrade } from "../../api/types";
+import type { IndicatorDef, PriceSeries, SmcRead, SmcZone, StrategyTrade } from "../../api/types";
 import { Button } from "@/components/ui/button";
 import { chartColors, useThemeVersion, withAlpha } from "@/lib/chartTheme";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -54,6 +54,42 @@ function markerFor(subject: string): { text: string } {
   return { text: /bonus/i.test(subject) ? "B" : "S" };
 }
 
+export type Detail = "simple" | "detailed";
+const DETAIL_KEY = "nr.chartDetail";
+
+function loadDetail(): Detail {
+  try {
+    return localStorage.getItem(DETAIL_KEY) === "detailed" ? "detailed" : "simple";
+  } catch {
+    return "simple";
+  }
+}
+
+/** One line of the plain-language key under the chart. */
+interface KeyItem {
+  mark: string;
+  color: string;
+  text: string;
+}
+
+const TREND_WORDS: Record<SmcRead["trend"], string> = { up: "rising", down: "falling", range: "sideways" };
+
+/**
+ * Which zones to draw. Simple: only the nearest one below the price (support) and the nearest one above it (resistance).
+ * Detailed: every open zone, coloured by its own direction.
+ */
+export function pickZones(zones: SmcZone[], close: number, detail: Detail): { zone: SmcZone; role: "support" | "resistance" }[] {
+  const role = (z: SmcZone) => ((z.top + z.bottom) / 2 <= close ? "support" : "resistance") as "support" | "resistance";
+  if (detail === "detailed") return zones.map((zone) => ({ zone, role: role(zone) }));
+  const mid = (z: SmcZone) => (z.top + z.bottom) / 2;
+  const below = zones.filter((z) => role(z) === "support").sort((a, b) => mid(b) - mid(a))[0];
+  const above = zones.filter((z) => role(z) === "resistance").sort((a, b) => mid(a) - mid(b))[0];
+  return [
+    ...(below ? [{ zone: below, role: "support" as const }] : []),
+    ...(above ? [{ zone: above, role: "resistance" as const }] : []),
+  ];
+}
+
 export default function PriceChart({ data, active, catalogue, smc, trades }: Props) {
   const mainRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
@@ -61,6 +97,8 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
   const [range, setRange] = useState("1Y");
   const rangeRef = useRef(range);
   const [legend, setLegend] = useState<Legend | null>(null);
+  const [detail, setDetail] = useState<Detail>(loadDetail);
+  const [keyItems, setKeyItems] = useState<KeyItem[]>([]);
   const theme = useThemeVersion();
   const phone = useIsPhone();
 
@@ -160,56 +198,30 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
         color: c.accent,
         text: markerFor(a.subject).text,
       }));
-    if (smc) {
-      const barDates = new Set(data.bars.map((b) => b.t));
-      const at = (t: string) => barDates.has(t);
-      for (const s of smc.swings)
-        if (s.label && at(s.t))
-          markers.push({
-            time: s.t as Time, position: s.kind === "high" ? "aboveBar" : "belowBar", shape: "circle", size: 0.5,
-            color: c.muted, text: s.label,
-          });
-      for (const e of smc.events)
-        if (at(e.t))
-          markers.push({
-            time: e.t as Time, position: e.dir === "up" ? "belowBar" : "aboveBar",
-            shape: e.dir === "up" ? "arrowUp" : "arrowDown", color: e.dir === "up" ? c.success : c.danger, text: e.kind,
-          });
-      for (const w of smc.sweeps)
-        if (at(w.t))
-          markers.push({
-            time: w.t as Time, position: w.side === "high" ? "aboveBar" : "belowBar", shape: "circle", size: 0.5,
-            color: c.accent, text: "sweep",
-          });
-      // zones: a top and a bottom line from where the zone began to the last bar
-      const lastT = data.bars[data.bars.length - 1].t;
-      for (const z of [...smc.order_blocks, ...smc.fvgs]) {
-        const color = withAlpha(z.dir === "bull" ? c.success : c.danger, 0.55);
-        const span = data.bars.filter((b) => b.t >= z.t_start).map((b) => b.t);
-        if (span.length === 0 || span[span.length - 1] !== lastT) continue;
-        for (const v of [z.top, z.bottom]) {
-          const line = chart.addSeries(LineSeries, {
-            color, lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
-          });
-          line.setData(span.map((t) => ({ time: t as Time, value: v })));
-        }
-      }
-    }
+    const key: KeyItem[] = [];
+    const simple = detail === "simple";
+    const barDates = new Set(data.bars.map((b) => b.t));
+    const at = (t: string) => barDates.has(t);
+    const lastBar = data.bars[data.bars.length - 1];
     if (trades?.length) {
-      // entry arrow up, exit arrow down (green for a profit, red for a loss); stop and target lines span each trade
-      const barDates = new Set(data.bars.map((b) => b.t));
-      for (const tr of trades) {
-        if (!barDates.has(tr.entry_date) || !barDates.has(tr.exit_date)) continue;
+      // entry arrow up, exit arrow down (green for a profit, red for a loss)
+      const shown = trades.filter((tr) => at(tr.entry_date) && at(tr.exit_date));
+      for (const tr of shown) {
         markers.push({
           time: tr.entry_date as Time, position: "belowBar", shape: "arrowUp", color: c.accent, text: "Buy",
         });
         markers.push({
           time: tr.exit_date as Time, position: "aboveBar", shape: "arrowDown", color: tr.pnl_pct >= 0 ? c.up : c.down,
-          text: `${tr.pnl_pct >= 0 ? "+" : ""}${tr.pnl_pct.toFixed(1)}%`,
+          text: `${simple ? "Sell " : ""}${tr.pnl_pct >= 0 ? "+" : ""}${tr.pnl_pct.toFixed(1)}%`,
         });
+      }
+      // stop and target lines span a trade; simple mode draws them for the latest trade only
+      let withLines = false;
+      for (const tr of simple ? shown.slice(-1) : shown) {
         const span = data.bars.filter((b) => b.t >= tr.entry_date && b.t <= tr.exit_date).map((b) => b.t);
         for (const [level, color] of [[tr.stop, c.down], [tr.target, c.up]] as const) {
           if (level === null || span.length < 2) continue;
+          withLines = true;
           const line = chart.addSeries(LineSeries, {
             color: withAlpha(color, 0.7), lineWidth: 1, lineStyle: 2 /* dashed */, lastValueVisible: false,
             priceLineVisible: false, crosshairMarkerVisible: false,
@@ -217,7 +229,82 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
           line.setData(span.map((t) => ({ time: t as Time, value: level })));
         }
       }
+      if (shown.length) {
+        key.push({ mark: "▲ Buy", color: c.accent, text: "the strategy would have bought here" });
+        key.push({ mark: "▼ Sell", color: c.up, text: "it would have sold here; the % is the result (green = profit, red = loss)" });
+      }
+      if (withLines)
+        key.push({
+          mark: "- - -", color: c.down,
+          text: simple
+            ? "dashed lines on the latest trade: red = stop-loss (sell to cap the loss), green = profit target"
+            : "dashed lines on each trade: red = stop-loss, green = profit target",
+        });
     }
+    if (smc) {
+      if (!simple) {
+        for (const s of smc.swings)
+          if (s.label && at(s.t))
+            markers.push({
+              time: s.t as Time, position: s.kind === "high" ? "aboveBar" : "belowBar", shape: "circle", size: 0.5,
+              color: c.muted, text: s.label,
+            });
+        for (const w of smc.sweeps)
+          if (at(w.t))
+            markers.push({
+              time: w.t as Time, position: w.side === "high" ? "aboveBar" : "belowBar", shape: "circle", size: 0.5,
+              color: c.accent, text: "sweep",
+            });
+      }
+      // simple mode keeps only the trend changes (CHoCH), in words
+      const events = smc.events.filter((e) => at(e.t) && (!simple || e.kind === "CHoCH"));
+      for (const e of events)
+        markers.push({
+          time: e.t as Time, position: e.dir === "up" ? "belowBar" : "aboveBar",
+          shape: e.dir === "up" ? "arrowUp" : "arrowDown", color: e.dir === "up" ? c.success : c.danger,
+          text: simple ? (e.dir === "up" ? "Trend turning up" : "Trend turning down") : e.kind,
+        });
+      if (events.length)
+        key.push(
+          simple
+            ? { mark: "▲▼ Trend turning", color: c.success, text: "price broke out against the old trend, an early sign the trend may be changing" }
+            : { mark: "BOS / CHoCH", color: c.success, text: "trend continues (BOS) or may be turning (CHoCH); green = up, red = down" },
+        );
+      if (!simple && smc.swings.some((s) => s.label && at(s.t)))
+        key.push({ mark: "HH HL LH LL", color: c.muted, text: "each swing is a Higher or Lower High or Low than the one before" });
+      if (!simple && smc.sweeps.some((w) => at(w.t)))
+        key.push({ mark: "● sweep", color: c.accent, text: "price poked past a recent high or low, then snapped back" });
+
+      // zones: a top and a bottom line from where the zone began to the last bar
+      const open = [...smc.order_blocks, ...smc.fvgs].filter((z) => {
+        const first = data.bars.find((b) => b.t >= z.t_start);
+        return first !== undefined;
+      });
+      const roles = new Set<string>();
+      for (const { zone: z, role } of pickZones(open, lastBar.c, detail)) {
+        const base = simple ? (role === "support" ? c.success : c.danger) : z.dir === "bull" ? c.success : c.danger;
+        const color = withAlpha(base, simple ? 0.8 : 0.55);
+        const span = data.bars.filter((b) => b.t >= z.t_start).map((b) => b.t);
+        roles.add(role);
+        [z.top, z.bottom].forEach((v, i) => {
+          const line = chart.addSeries(LineSeries, {
+            color, lineWidth: simple ? 2 : 1, priceLineVisible: false, crosshairMarkerVisible: false,
+            // simple mode names the zone on the price axis
+            lastValueVisible: simple && i === 0,
+            title: simple && i === 0 ? (role === "support" ? "Support" : "Resistance") : "",
+          });
+          line.setData(span.map((t) => ({ time: t as Time, value: v })));
+        });
+      }
+      if (simple) {
+        if (roles.has("support"))
+          key.push({ mark: "═ Support", color: c.success, text: "nearest price band below today where buyers stepped in before; price often bounces here" });
+        if (roles.has("resistance"))
+          key.push({ mark: "═ Resistance", color: c.danger, text: "nearest price band above today where sellers stepped in before; price often stalls here" });
+      } else if (roles.size)
+        key.push({ mark: "═ Zones", color: c.success, text: "open order blocks and fair-value gaps: green = buyers' zone, red = sellers' zone" });
+    }
+    setKeyItems(key);
     // lightweight-charts takes one markers set per series, in time order
     markers.sort((a, b) => String(a.time).localeCompare(String(b.time)));
     if (markers.length) createSeriesMarkers(candles, markers);
@@ -249,7 +336,7 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
       subChart.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, active, catalogue, theme, phone, smc, trades]);
+  }, [data, active, catalogue, theme, phone, smc, trades, detail]);
 
   const pickRange = (key: string) => {
     setRange(key);
@@ -257,6 +344,16 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
     if (chartRef.current) applyRange(chartRef.current, key);
   };
 
+  const pickDetail = (d: Detail) => {
+    setDetail(d);
+    try {
+      localStorage.setItem(DETAIL_KEY, d);
+    } catch {
+      /* private mode: the choice just isn't remembered */
+    }
+  };
+
+  const layered = Boolean(smc) || Boolean(trades?.length);
   const actions = data.actions.filter((a, i, all) => all.findIndex((x) => x.ex_date === a.ex_date) === i);
   return (
     <div className="price-chart">
@@ -268,6 +365,20 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
             </Button>
           ))}
         </div>
+        {layered && (
+          <div className="flex gap-1" role="group" aria-label="Chart detail">
+            {(["simple", "detailed"] as const).map((d) => (
+              <Button key={d} variant={d === detail ? "default" : "outline"} size="sm" aria-pressed={d === detail} onClick={() => pickDetail(d)}>
+                {d === "simple" ? "Simple" : "Detailed"}
+              </Button>
+            ))}
+          </div>
+        )}
+        {smc && (
+          <span className="text-sm" data-testid="smc-trend">
+            Smart-money trend: <span className={smc.trend === "up" ? "pos font-semibold" : smc.trend === "down" ? "neg font-semibold" : "font-semibold"}>{TREND_WORDS[smc.trend]}</span>
+          </span>
+        )}
         {legend && (
           <div className="font-mono text-xs" aria-label="Chart legend" data-testid="legend">
             <span className="text-muted-foreground">{legend.t}</span>{" "}
@@ -280,6 +391,16 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
       </div>
       <div ref={mainRef} data-testid="chart-main" style={phone ? { height: "max(220px, 60vw)" } : undefined} />
       <div ref={subRef} style={{ display: "none" }} />
+      {keyItems.length > 0 && (
+        <ul className="mt-2 grid gap-1 text-sm" aria-label="Chart key">
+          {keyItems.map((k) => (
+            <li key={k.mark} className="flex gap-2">
+              <span className="shrink-0 font-mono font-semibold" style={{ color: k.color }}>{k.mark}</span>
+              <span className="text-muted-foreground">{k.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {actions.length > 0 && (
         <p className="muted">
           Markers: {actions.map((a) => `${markerFor(a.subject).text} = ${a.subject} (${a.ex_date})`).join(" · ")}

@@ -63,7 +63,8 @@ function loadStrategy(): string {
 const DISCLAIMER = "Educational, rules-based output from public data. Not investment advice.";
 const STRATEGY_HELP =
   "Pick a ready-made swing strategy to see every trade it would have taken on this stock in the past: a Buy arrow when it would have bought, " +
-  "a coloured arrow with the result when it would have sold, and dashed lines for its stop-loss (red) and profit target (green).";
+  "a Sell arrow with the result when it would have sold, and dashed lines for its stop-loss (red) and profit target (green). " +
+  "Simple view shows those lines for the latest trade only; switch to Detailed to see them on every trade.";
 
 function startFor(days: number): string {
   const d = new Date();
