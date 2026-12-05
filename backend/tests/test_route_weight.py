@@ -54,6 +54,7 @@ LIGHT = [
     "/api/prices/{sym}/strategy-trades?preset=breakout20",
     "/api/fundamentals/fields",
     "/api/fundamentals/{sym}",
+    "/api/research-note/{sym}",
     "/api/indicators",
     "/api/rules/ops",
     "/api/screens",
@@ -135,6 +136,25 @@ def _seed() -> dict:
                 for k, s in enumerate(SYMS) for i, d in enumerate(DAYS)]  # fmt: skip
         save_bars("px", bars, c)
         save_index("px", [IndexBar(frames.INDEX_NAME, d, 1000.0 + i) for i, d in enumerate(DAYS)], c)
+        for name, base in (("INDIA VIX", 14.0), ("BRENT", 80.0), ("USDINR", 83.0)):
+            save_index("px", [IndexBar(name, d, base + i * 0.01) for i, d in enumerate(DAYS)], c)
+        c.executemany(
+            "INSERT INTO classification(symbol, macro, sector, industry, basic_industry, pe, sector_pe, "
+            "source, fetched_at) VALUES (?,?,?,?,?,?,?,'t','x')",
+            [(s, "Energy", "Oil Gas & Consumable Fuels", "Oil Gas & Consumable Fuels",
+              "Refineries & Marketing", 10 + i, 12.0) for i, s in enumerate(SYMS[:20])],
+        )
+        c.executemany(
+            "INSERT INTO fundamentals(symbol, updated_at, data, sources) VALUES (?,'x',?,'{}')",
+            [(s, json.dumps({"market_cap_cr": 1000 + i, "pe": 10 + i, "roe_pct": 12, "debt_to_equity": 0.5}))
+             for i, s in enumerate(SYMS[:20])],
+        )
+        ends = ["2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"]
+        c.executemany(
+            "INSERT INTO quarters(source, symbol, period_end, consolidated, revenue, net_profit) "
+            "VALUES ('t','S01',?,1,?,?)",
+            [(e, 100.0 + i * 10, 10.0 + i) for i, e in enumerate(ends)],
+        )
         sid = c.execute("SELECT id FROM screens ORDER BY id LIMIT 1").fetchone()["id"]
         ids["screen_id"] = sid
         c.executemany(
@@ -209,8 +229,8 @@ def _seed() -> dict:
         ).lastrowid
     frames.invalidate()
     assert score.save_prices() == N_SYMBOLS  # what the screens_run job leaves for the shortlist
-    sec = {"name": "Oil Gas & Consumable Fuels", "n": 3, "ret": {}, "vs_market": {"d1": 1.0, "m1": 2.0},
-           "rank": {}, "breadth": 50.0, "rank_history": []}  # fmt: skip
+    sec = {"name": "Oil Gas & Consumable Fuels", "n": 3, "ret": {}, "rank": {"m3": 1},
+           "vs_market": {"d1": 1.0, "m1": 2.0, "m3": 4.0}, "breadth": 50.0, "rank_history": []}  # fmt: skip
     snap = {"at": "x", "as_of": DAYS[-1], "market": {"n": 60, "ret": {}}, "sectors": [sec],
             "themes": [], "members": {sec["name"]: []}}  # fmt: skip
     db.set_setting("sector_snapshot", snap)

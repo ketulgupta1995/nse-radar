@@ -31,7 +31,7 @@ class Rss(BaseSource):
     name = "rss"
     label = "News feeds (RSS)"
     description = "Market headlines from the RSS feeds listed in Settings, linked to the stocks they mention."
-    homepage = "https://en.wikipedia.org/wiki/RSS"
+    homepage = "https://www.rssboard.org/rss-specification"
     capabilities = (
         CapabilitySpec(
             "news",

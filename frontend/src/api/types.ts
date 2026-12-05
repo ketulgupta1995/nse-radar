@@ -941,3 +941,98 @@ export interface SectorDetail {
   sector: SectorRow;
   members: SectorMember[];
 }
+
+// ---- research note (N032) ----
+export type NoteScoreKey = "growth" | "profitability" | "balance_sheet" | "valuation" | "sector" | "economy" | "technical";
+
+export interface NoteResultRow {
+  period: string;
+  revenue: number | null;
+  profit: number | null;
+  revenue_yoy: number | null;
+  profit_yoy: number | null;
+}
+
+export interface NotePeer {
+  symbol: string;
+  name: string;
+  mcap_cr: number | null;
+  pe: number | null;
+  roe_pct: number | null;
+  debt_to_equity: number | null;
+  profit_growth_yoy_pct: number | null;
+}
+
+export interface NoteFactor {
+  factor: string;
+  name: string;
+  effect: number;
+  why: string | null;
+  direction: string;
+  series: string | null;
+  value: number | null;
+  change_pct: number | null;
+  push: number | null;
+  verdict: string | null;
+}
+
+export interface ResearchNote {
+  symbol: string;
+  business: {
+    name: string;
+    macro: string | null;
+    sector: string | null;
+    industry: string | null;
+    basic_industry: string | null;
+    what: string;
+    explainer_found: boolean;
+    mcap_cr: number | null;
+    size: string | null;
+  };
+  results: {
+    rows: NoteResultRow[];
+    ttm_revenue: number | null;
+    ttm_profit: number | null;
+    margin_pct: number | null;
+    revenue_growth_pct: number | null;
+    profit_growth_pct: number | null;
+    profit_quarters: number;
+    quarters: number;
+    text: string | null;
+  };
+  finances: {
+    roe_pct: number | null;
+    roce_pct: number | null;
+    debt_to_equity: number | null;
+    promoter_pct: number | null;
+    dividend_yield_pct: number | null;
+    financial_company: boolean;
+    lines: string[];
+  };
+  valuation: { pe: number | null; sector_pe: number | null; peer_median_pe: number | null; peer_count: number; text: string | null };
+  peers: NotePeer[];
+  sector: {
+    name: string | null;
+    rank: number | null;
+    of: number;
+    vs_market: Partial<Record<SectorRange, number | null>>;
+    breadth: number | null;
+    text: string | null;
+  };
+  economy: NoteFactor[];
+  technical: {
+    close: number | null;
+    sma50: number | null;
+    sma200: number | null;
+    above_50: boolean | null;
+    above_200: boolean | null;
+    rs63: number | null;
+    text: string | null;
+  };
+  scores: Record<NoteScoreKey, number | null>;
+  weights: Record<NoteScoreKey, number>;
+  total: number | null;
+  grade: string | null;
+  swot: { Strengths: string[]; Weaknesses: string[] };
+  missing: string[];
+}

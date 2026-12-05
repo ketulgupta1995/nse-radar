@@ -45,6 +45,7 @@ never appear in `GET /api/settings`.
 | `/api/prices/{sym}/strategy-trades?preset=` | one stock's frame (plus the index for relative-strength presets) → one-stock trade walk (N026) | few | light (one frame) | as local |
 | `/api/fundamentals/fields`, `/api/indicators`, `/api/rules/ops` | code only | 0 | light | as local. `/indicators` lists no custom indicators on Vercel |
 | `/api/fundamentals/{sym}` | one stock's fundamentals, quarters, snapshots | 7 | light | as local |
+| `/api/research-note/{sym}` | symbol, merged fundamentals, last quarters, classification, peers (one query), `sector_snapshot` setting, one stock frame, the benchmark and three stored index series (INDIA VIX, BRENT, USDINR) → rule-based note (N032) | 44 | light (one frame) | as local. Computed on request, nothing saved |
 | `/api/screens` | screens, result counts, last-run setting | 6 | light | as local |
 | `/api/screens/{id}/results` | the screen's results + the shortlist score | 15 | light (was 168: one frame per candidate) | score from the snapshot (below) |
 | `/api/shortlist` | screen results, backtest excess, candidates' fundamentals and names, next results | 14 | light (was 108) | price columns come from the snapshot `score_prices`, which `screens_run` saves after every run. Weights, screens, fundamentals and backtest excess are read live. Empty until the first `screens_run` in the cloud. Fundamentals and names are now read for candidates only (both modes) |

@@ -1,0 +1,1417 @@
+{
+ "_factors": {
+  "oil": "Crude oil price",
+  "inr": "Rupee vs dollar",
+  "rates": "Interest rates",
+  "rural": "Monsoon & rural demand",
+  "capex": "Government & project spending",
+  "credit": "Loan growth",
+  "metals": "Global metal prices",
+  "consumer": "Urban spending",
+  "us": "US economy & tech budgets",
+  "reg": "Regulation & approvals",
+  "china": "Cheap Chinese imports"
+ },
+ "_defaults": {
+  "Financial Services": {
+   "what": "Financial company: earns from loans, fees or investments.",
+   "factors": {
+    "credit": 1,
+    "rates": 1
+   },
+   "why": {
+    "credit": "financial activity",
+    "rates": "cheaper money"
+   }
+  },
+  "Information Technology": {
+   "what": "Technology services company.",
+   "factors": {
+    "us": 1,
+    "inr": 1
+   },
+   "why": {
+    "us": "global tech budgets",
+    "inr": "dollar income"
+   }
+  },
+  "Healthcare": {
+   "what": "Healthcare company.",
+   "factors": {
+    "consumer": 1
+   },
+   "why": {
+    "consumer": "health spending"
+   }
+  },
+  "Energy": {
+   "what": "Energy company.",
+   "factors": {
+    "oil": 0
+   },
+   "why": {
+    "oil": "energy prices"
+   }
+  },
+  "Commodities": {
+   "what": "Makes basic materials.",
+   "factors": {
+    "metals": 1
+   },
+   "why": {
+    "metals": "commodity prices"
+   }
+  },
+  "Industrials": {
+   "what": "Makes industrial goods or builds projects.",
+   "factors": {
+    "capex": 1
+   },
+   "why": {
+    "capex": "project spending"
+   }
+  },
+  "Consumer Discretionary": {
+   "what": "Sells products people buy when they have spare money.",
+   "factors": {
+    "consumer": 1
+   },
+   "why": {
+    "consumer": "spending"
+   }
+  },
+  "Fast Moving Consumer Goods": {
+   "what": "Sells daily-use products.",
+   "factors": {
+    "rural": 1
+   },
+   "why": {
+    "rural": "village demand"
+   }
+  },
+  "Utilities": {
+   "what": "Supplies power, gas or water.",
+   "factors": {
+    "reg": 0
+   },
+   "why": {
+    "reg": "regulated tariffs"
+   }
+  },
+  "Telecommunication": {
+   "what": "Telecom company.",
+   "factors": {
+    "consumer": 1
+   },
+   "why": {
+    "consumer": "data usage"
+   }
+  },
+  "Services": {
+   "what": "Services company.",
+   "factors": {
+    "consumer": 1
+   },
+   "why": {
+    "consumer": "business activity"
+   }
+  }
+ },
+ "_margin_norm": {
+  "Financial Services": 15,
+  "Information Technology": 15,
+  "Fast Moving Consumer Goods": 10,
+  "Energy": 5,
+  "Commodities": 8,
+  "Industrials": 8,
+  "Consumer Discretionary": 7,
+  "Healthcare": 12,
+  "Utilities": 12,
+  "Telecommunication": 8,
+  "Services": 8
+ },
+ "Pharmaceuticals": {
+  "what": "Makes medicines (tablets, injections, raw drug ingredients) and sells them in India and abroad, mostly in the US and Europe.",
+  "factors": {
+   "inr": 1,
+   "reg": -1,
+   "us": 0
+  },
+  "why": {
+   "inr": "exports are paid in dollars",
+   "reg": "US FDA inspections can stop a plant",
+   "us": "US generic drug prices"
+  }
+ },
+ "Auto Components & Equipments": {
+  "what": "Makes parts that go into cars, bikes and trucks (engines parts, brakes, wiring, seats) and sells them to vehicle makers.",
+  "factors": {
+   "consumer": 1,
+   "metals": -1,
+   "rates": 1
+  },
+  "why": {
+   "consumer": "more vehicle sales, more parts",
+   "metals": "steel & aluminium are its raw material",
+   "rates": "cheaper car loans lift sales"
+  }
+ },
+ "Heavy Electrical Equipment": {
+  "what": "Builds big electrical machines (transformers, turbines, switchgear) for power plants, grids and factories.",
+  "factors": {
+   "capex": 1,
+   "metals": -1
+  },
+  "why": {
+   "capex": "power & grid projects are its orders",
+   "metals": "copper and steel costs"
+  }
+ },
+ "Non Banking Financial Company (NBFC)": {
+  "what": "Lends money (vehicle, gold, personal, business loans) like a bank, but without taking normal deposits.",
+  "factors": {
+   "credit": 1,
+   "rates": 1,
+   "reg": -1
+  },
+  "why": {
+   "credit": "more loans, more interest income",
+   "rates": "its own borrowing gets cheaper",
+   "reg": "RBI rules on lending"
+  }
+ },
+ "Computers - Software & Consulting": {
+  "what": "Writes and runs software for big companies, mostly in the US and Europe, and charges for the people and time.",
+  "factors": {
+   "us": 1,
+   "inr": 1
+  },
+  "why": {
+   "us": "clients' tech budgets",
+   "inr": "paid in dollars, costs in rupees"
+  }
+ },
+ "Power Generation": {
+  "what": "Produces electricity in power plants (coal, gas, hydro, solar, wind) and sells it to state electricity boards and companies.",
+  "factors": {
+   "capex": 1,
+   "reg": 0,
+   "rates": 1
+  },
+  "why": {
+   "capex": "new capacity grows earnings",
+   "reg": "tariffs are set by regulators",
+   "rates": "plants are built with loans"
+  }
+ },
+ "Private Sector Bank": {
+  "what": "Takes deposits from people and lends them out (home, car, business, credit-card loans); earns the gap between the two rates.",
+  "factors": {
+   "credit": 1,
+   "rates": 0,
+   "reg": -1
+  },
+  "why": {
+   "credit": "loan growth drives profit",
+   "rates": "rate cuts squeeze margins short-term but lift loans",
+   "reg": "RBI rules"
+  }
+ },
+ "Civil Construction": {
+  "what": "Builds roads, bridges, metros, buildings and other projects, mostly for the government, paid per project.",
+  "factors": {
+   "capex": 1,
+   "metals": -1,
+   "rates": 1
+  },
+  "why": {
+   "capex": "government project orders",
+   "metals": "steel and cement costs",
+   "rates": "projects run on borrowed money"
+  }
+ },
+ "Specialty Chemicals": {
+  "what": "Makes special chemicals used in medicines, farming, paints, plastics and electronics, sold to other companies in India and abroad.",
+  "factors": {
+   "china": -1,
+   "oil": -1,
+   "inr": 1
+  },
+  "why": {
+   "china": "cheap Chinese chemicals cut prices",
+   "oil": "many raw materials come from crude",
+   "inr": "exports"
+  }
+ },
+ "Cement & Cement Products": {
+  "what": "Makes cement for homes, roads and buildings; earns more when construction is busy.",
+  "factors": {
+   "capex": 1,
+   "oil": -1,
+   "rural": 1
+  },
+  "why": {
+   "capex": "roads & housing demand",
+   "oil": "fuel and freight costs",
+   "rural": "rural housing"
+  }
+ },
+ "Residential Commercial Projects": {
+  "what": "Builds and sells flats, offices and shops (real estate developer).",
+  "factors": {
+   "rates": 1,
+   "consumer": 1
+  },
+  "why": {
+   "rates": "cheaper home loans bring buyers",
+   "consumer": "city incomes"
+  }
+ },
+ "Public Sector Bank": {
+  "what": "Government-owned bank: takes deposits, gives loans across India; earns the interest gap.",
+  "factors": {
+   "credit": 1,
+   "rates": 0,
+   "reg": -1
+  },
+  "why": {
+   "credit": "loan growth",
+   "rates": "rate moves change margins",
+   "reg": "government & RBI decisions"
+  }
+ },
+ "Housing Finance Company": {
+  "what": "Gives home loans and loans against property.",
+  "factors": {
+   "rates": 1,
+   "credit": 1
+  },
+  "why": {
+   "rates": "cheaper loans, more buyers",
+   "credit": "loan growth"
+  }
+ },
+ "IT Enabled Services": {
+  "what": "Runs back-office and customer-support work for companies, often abroad (calls, data, processing).",
+  "factors": {
+   "us": 1,
+   "inr": 1
+  },
+  "why": {
+   "us": "foreign clients' budgets",
+   "inr": "paid in dollars"
+  }
+ },
+ "Hospital": {
+  "what": "Runs hospitals and charges patients and insurers for treatment, rooms and tests.",
+  "factors": {
+   "consumer": 1,
+   "reg": -1
+  },
+  "why": {
+   "consumer": "more people paying for private care",
+   "reg": "price caps on treatments"
+  }
+ },
+ "Iron & Steel": {
+  "what": "Makes steel from iron ore and coal; sells to construction, cars and machinery.",
+  "factors": {
+   "metals": 1,
+   "capex": 1,
+   "china": -1
+  },
+  "why": {
+   "metals": "steel prices",
+   "capex": "infra demand",
+   "china": "cheap Chinese steel"
+  }
+ },
+ "Iron & Steel Products": {
+  "what": "Turns steel into pipes, wires, sheets and other products.",
+  "factors": {
+   "capex": 1,
+   "metals": 0
+  },
+  "why": {
+   "capex": "infra & housing demand",
+   "metals": "steel cost vs selling price"
+  }
+ },
+ "E-Retail/ E-Commerce": {
+  "what": "Sells things or food online through an app or website and earns a cut or margin on each order.",
+  "factors": {
+   "consumer": 1,
+   "rates": 1
+  },
+  "why": {
+   "consumer": "city spending",
+   "rates": "loss-making growth is valued on future profit"
+  }
+ },
+ "Personal Care": {
+  "what": "Makes soaps, shampoos, creams and similar daily-use products sold in shops across India.",
+  "factors": {
+   "rural": 1,
+   "oil": -1
+  },
+  "why": {
+   "rural": "village demand",
+   "oil": "packaging & oil-based inputs"
+  }
+ },
+ "Industrial Products": {
+  "what": "Makes machines and parts used by factories.",
+  "factors": {
+   "capex": 1,
+   "metals": -1
+  },
+  "why": {
+   "capex": "factory expansion",
+   "metals": "raw material costs"
+  }
+ },
+ "Household Appliances": {
+  "what": "Makes ACs, fans, fridges, washing machines and kitchen appliances.",
+  "factors": {
+   "consumer": 1,
+   "metals": -1
+  },
+  "why": {
+   "consumer": "home spending",
+   "metals": "copper & steel costs"
+  }
+ },
+ "2/3 Wheelers": {
+  "what": "Makes motorcycles, scooters and three-wheelers.",
+  "factors": {
+   "rural": 1,
+   "rates": 1
+  },
+  "why": {
+   "rural": "villages buy most bikes",
+   "rates": "loan-financed buying"
+  }
+ },
+ "Aerospace & Defense": {
+  "what": "Builds aircraft, missiles, radars, ships and electronics for the armed forces, mostly paid by the government.",
+  "factors": {
+   "capex": 1,
+   "reg": 0
+  },
+  "why": {
+   "capex": "defence budget & orders",
+   "reg": "government ordering"
+  }
+ },
+ "Refineries & Marketing": {
+  "what": "Buys crude oil, refines it into petrol, diesel, jet fuel and LPG, and sells it; earns the gap between crude cost and fuel prices.",
+  "factors": {
+   "oil": 0,
+   "reg": -1
+  },
+  "why": {
+   "oil": "big crude swings hurt margins and stock values",
+   "reg": "fuel prices are partly controlled"
+  }
+ },
+ "Life Insurance": {
+  "what": "Sells life insurance and savings policies; invests the money it collects.",
+  "factors": {
+   "consumer": 1,
+   "reg": -1
+  },
+  "why": {
+   "consumer": "household savings",
+   "reg": "IRDAI rules"
+  }
+ },
+ "Passenger Cars & Utility Vehicles": {
+  "what": "Makes cars and SUVs.",
+  "factors": {
+   "consumer": 1,
+   "rates": 1,
+   "metals": -1
+  },
+  "why": {
+   "consumer": "city incomes",
+   "rates": "car loans",
+   "metals": "steel costs"
+  }
+ },
+ "Financial Institution": {
+  "what": "Government-backed lender for big projects (power, infra, exports).",
+  "factors": {
+   "capex": 1,
+   "rates": 1
+  },
+  "why": {
+   "capex": "project lending",
+   "rates": "cheaper borrowing"
+  }
+ },
+ "Stockbroking & Allied": {
+  "what": "Lets people trade shares and F&O and earns a fee on each trade.",
+  "factors": {
+   "consumer": 1,
+   "reg": -1
+  },
+  "why": {
+   "consumer": "retail trading activity",
+   "reg": "SEBI rules on F&O"
+  }
+ },
+ "Investment Company": {
+  "what": "Holds shares in other companies and earns dividends or gains.",
+  "factors": {
+   "credit": 0
+  },
+  "why": {
+   "credit": "follows the market"
+  }
+ },
+ "Asset Management Company": {
+  "what": "Runs mutual funds and earns a small yearly fee on the money it manages.",
+  "factors": {
+   "consumer": 1,
+   "reg": -1
+  },
+  "why": {
+   "consumer": "SIP inflows",
+   "reg": "fee caps"
+  }
+ },
+ "Other Electrical Equipment": {
+  "what": "Makes electrical products like meters, motors and solar parts.",
+  "factors": {
+   "capex": 1
+  },
+  "why": {
+   "capex": "power & factory spending"
+  }
+ },
+ "Tyres & Rubber Products": {
+  "what": "Makes tyres for cars, trucks and bikes.",
+  "factors": {
+   "oil": -1,
+   "consumer": 1
+  },
+  "why": {
+   "oil": "rubber & crude-based inputs",
+   "consumer": "vehicle sales"
+  }
+ },
+ "Telecom - Cellular & Fixed line services": {
+  "what": "Runs mobile and broadband networks and charges monthly plans.",
+  "factors": {
+   "reg": -1,
+   "consumer": 1
+  },
+  "why": {
+   "reg": "spectrum fees and rules",
+   "consumer": "data usage"
+  }
+ },
+ "Compressors Pumps & Diesel Engines": {
+  "what": "Makes pumps, compressors and engines for farms and factories.",
+  "factors": {
+   "rural": 1,
+   "capex": 1
+  },
+  "why": {
+   "rural": "farm pumps",
+   "capex": "industry spending"
+  }
+ },
+ "LPG/CNG/PNG/LNG Supplier": {
+  "what": "Supplies gas to homes, cars and factories through pipes and stations.",
+  "factors": {
+   "oil": -1,
+   "reg": 0
+  },
+  "why": {
+   "oil": "gas buying cost",
+   "reg": "gas price rules"
+  }
+ },
+ "Breweries & Distilleries": {
+  "what": "Makes beer and liquor.",
+  "factors": {
+   "consumer": 1,
+   "reg": -1
+  },
+  "why": {
+   "consumer": "spending",
+   "reg": "state taxes & rules"
+  }
+ },
+ "Holding Company": {
+  "what": "Owns stakes in group companies; its value follows them.",
+  "factors": {
+   "credit": 0
+  },
+  "why": {
+   "credit": "follows the group"
+  }
+ },
+ "Fertilizers": {
+  "what": "Makes fertilizers for farmers; the government pays part of the price as subsidy.",
+  "factors": {
+   "rural": 1,
+   "reg": -1,
+   "oil": -1
+  },
+  "why": {
+   "rural": "monsoon & crop area",
+   "reg": "subsidy rules",
+   "oil": "gas is the raw material"
+  }
+ },
+ "Hotels & Resorts": {
+  "what": "Runs hotels; earns from rooms, food and events.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "travel & weddings"
+  }
+ },
+ "Cables - Electricals": {
+  "what": "Makes wires and cables for homes, factories and power lines.",
+  "factors": {
+   "capex": 1,
+   "metals": -1
+  },
+  "why": {
+   "capex": "construction & power",
+   "metals": "copper cost"
+  }
+ },
+ "General Insurance": {
+  "what": "Sells health, motor and property insurance.",
+  "factors": {
+   "consumer": 1,
+   "reg": -1
+  },
+  "why": {
+   "consumer": "more cars & health cover",
+   "reg": "IRDAI rules"
+  }
+ },
+ "Industrial Minerals": {
+  "what": "Mines and sells minerals used by industry.",
+  "factors": {
+   "metals": 1,
+   "capex": 1
+  },
+  "why": {
+   "metals": "commodity prices",
+   "capex": "industrial demand"
+  }
+ },
+ "Other Textile Products": {
+  "what": "Makes yarn, fabric or home textiles, often for export.",
+  "factors": {
+   "us": 1,
+   "inr": 1
+  },
+  "why": {
+   "us": "export orders",
+   "inr": "exports"
+  }
+ },
+ "Edible Oil": {
+  "what": "Refines and sells cooking oil.",
+  "factors": {
+   "rural": 1,
+   "reg": 0
+  },
+  "why": {
+   "rural": "crop output",
+   "reg": "import duties"
+  }
+ },
+ "Tour Travel Related Services": {
+  "what": "Sells travel bookings, rail or tourism services.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "travel demand"
+  }
+ },
+ "Exchange and Data Platform": {
+  "what": "Runs a stock/commodity exchange and earns a fee on every trade.",
+  "factors": {
+   "consumer": 1,
+   "reg": -1
+  },
+  "why": {
+   "consumer": "trading volumes",
+   "reg": "SEBI rules"
+  }
+ },
+ "Packaged Foods": {
+  "what": "Makes packaged foods (biscuits, snacks, dairy) sold in shops.",
+  "factors": {
+   "rural": 1,
+   "consumer": 1
+  },
+  "why": {
+   "rural": "village demand",
+   "consumer": "city demand"
+  }
+ },
+ "Integrated Power Utilities": {
+  "what": "Generates and distributes electricity to homes and businesses.",
+  "factors": {
+   "reg": 0,
+   "capex": 1
+  },
+  "why": {
+   "reg": "regulated tariffs",
+   "capex": "new capacity"
+  }
+ },
+ "Depositories Clearing Houses and Other Intermediaries": {
+  "what": "Holds shares in electronic form or settles trades; earns a fee per account and transaction.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "new investors & trading"
+  }
+ },
+ "Consumer Electronics": {
+  "what": "Makes or assembles phones, TVs and electronics.",
+  "factors": {
+   "consumer": 1,
+   "inr": -1
+  },
+  "why": {
+   "consumer": "spending",
+   "inr": "imported parts"
+  }
+ },
+ "Electrodes & Refractories": {
+  "what": "Makes graphite electrodes and heat-proof bricks used by steel plants.",
+  "factors": {
+   "metals": 1,
+   "china": -1
+  },
+  "why": {
+   "metals": "steel production",
+   "china": "imports"
+  }
+ },
+ "Aluminium": {
+  "what": "Makes aluminium metal and products.",
+  "factors": {
+   "metals": 1,
+   "oil": -1
+  },
+  "why": {
+   "metals": "aluminium price",
+   "oil": "power & fuel cost"
+  }
+ },
+ "Gems Jewellery And Watches": {
+  "what": "Sells gold jewellery, diamonds and watches.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "weddings & festivals"
+  }
+ },
+ "Oil Exploration & Production": {
+  "what": "Finds and pumps crude oil and gas, and sells it.",
+  "factors": {
+   "oil": 1,
+   "reg": -1
+  },
+  "why": {
+   "oil": "higher crude, higher earnings",
+   "reg": "windfall taxes"
+  }
+ },
+ "Financial Technology (Fintech)": {
+  "what": "Runs payment and finance apps and earns fees or lending income.",
+  "factors": {
+   "consumer": 1,
+   "reg": -1
+  },
+  "why": {
+   "consumer": "digital spending",
+   "reg": "RBI rules"
+  }
+ },
+ "Pesticides & Agrochemicals": {
+  "what": "Makes crop-protection chemicals for farmers.",
+  "factors": {
+   "rural": 1,
+   "china": -1
+  },
+  "why": {
+   "rural": "monsoon",
+   "china": "cheap imports"
+  }
+ },
+ "Castings & Forgings": {
+  "what": "Shapes metal into heavy parts for vehicles and machines.",
+  "factors": {
+   "capex": 1,
+   "metals": -1
+  },
+  "why": {
+   "capex": "industrial demand",
+   "metals": "metal costs"
+  }
+ },
+ "Construction Vehicles": {
+  "what": "Makes earth-movers, cranes and construction machines.",
+  "factors": {
+   "capex": 1
+  },
+  "why": {
+   "capex": "infra projects"
+  }
+ },
+ "Port & Port services": {
+  "what": "Runs ports and earns from ships and cargo handled.",
+  "factors": {
+   "capex": 1,
+   "us": 1
+  },
+  "why": {
+   "capex": "trade & infra",
+   "us": "global trade"
+  }
+ },
+ "Commercial Vehicles": {
+  "what": "Makes trucks and buses.",
+  "factors": {
+   "capex": 1,
+   "rates": 1
+  },
+  "why": {
+   "capex": "freight & infra",
+   "rates": "fleet loans"
+  }
+ },
+ "Paints": {
+  "what": "Makes paints for homes and industry.",
+  "factors": {
+   "oil": -1,
+   "consumer": 1
+  },
+  "why": {
+   "oil": "crude-based raw materials",
+   "consumer": "home repainting"
+  }
+ },
+ "Plastic Products - Industrial": {
+  "what": "Makes plastic pipes and products.",
+  "factors": {
+   "oil": -1,
+   "capex": 1
+  },
+  "why": {
+   "oil": "plastic raw material from crude",
+   "capex": "housing & water projects"
+  }
+ },
+ "Diversified Retail": {
+  "what": "Runs supermarkets and stores.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "spending"
+  }
+ },
+ "Coal": {
+  "what": "Mines and sells coal, mostly to power plants.",
+  "factors": {
+   "capex": 1,
+   "reg": 0
+  },
+  "why": {
+   "capex": "power demand",
+   "reg": "government pricing"
+  }
+ },
+ "Tea & Coffee": {
+  "what": "Grows, packs and sells tea and coffee.",
+  "factors": {
+   "rural": 0
+  },
+  "why": {
+   "rural": "weather"
+  }
+ },
+ "Abrasives & Bearings": {
+  "what": "Makes bearings and grinding products for machines and vehicles.",
+  "factors": {
+   "capex": 1
+  },
+  "why": {
+   "capex": "industrial demand"
+  }
+ },
+ "Ship Building & Allied Services": {
+  "what": "Builds and repairs ships, largely for the Navy.",
+  "factors": {
+   "capex": 1
+  },
+  "why": {
+   "capex": "defence orders"
+  }
+ },
+ "Logistics Solution Provider": {
+  "what": "Moves and stores goods for companies (trucks, rail, warehouses).",
+  "factors": {
+   "consumer": 1,
+   "oil": -1
+  },
+  "why": {
+   "consumer": "goods movement",
+   "oil": "fuel cost"
+  }
+ },
+ "Commodity Chemicals": {
+  "what": "Makes basic chemicals in bulk.",
+  "factors": {
+   "china": -1,
+   "oil": -1
+  },
+  "why": {
+   "china": "cheap imports",
+   "oil": "raw materials"
+  }
+ },
+ "Restaurants": {
+  "what": "Runs restaurant and fast-food chains.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "eating out"
+  }
+ },
+ "Healthcare Service Provider": {
+  "what": "Runs diagnostic labs or healthcare services.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "health spending"
+  }
+ },
+ "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)": {
+  "what": "Does back-office and research work for foreign clients.",
+  "factors": {
+   "us": 1,
+   "inr": 1
+  },
+  "why": {
+   "us": "client budgets",
+   "inr": "paid in dollars"
+  }
+ },
+ "Shipping": {
+  "what": "Owns ships and earns freight for carrying oil and cargo.",
+  "factors": {
+   "us": 1,
+   "oil": 0
+  },
+  "why": {
+   "us": "global trade",
+   "oil": "fuel and tanker rates"
+  }
+ },
+ "Other Industrial Products": {
+  "what": "Makes industrial goods for other companies.",
+  "factors": {
+   "capex": 1
+  },
+  "why": {
+   "capex": "industry spending"
+  }
+ },
+ "Carbon Black": {
+  "what": "Makes carbon black used in tyres.",
+  "factors": {
+   "oil": -1
+  },
+  "why": {
+   "oil": "crude-based feedstock"
+  }
+ },
+ "Diversified FMCG": {
+  "what": "Makes many daily-use products (food, soaps, cigarettes, etc.).",
+  "factors": {
+   "rural": 1,
+   "consumer": 1
+  },
+  "why": {
+   "rural": "village demand",
+   "consumer": "city demand"
+  }
+ },
+ "Telecom - Equipment & Accessories": {
+  "what": "Makes telecom gear (fibre, network equipment).",
+  "factors": {
+   "capex": 1
+  },
+  "why": {
+   "capex": "5G & fibre roll-out"
+  }
+ },
+ "Internet & Catalogue Retail": {
+  "what": "Sells goods online.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "digital spending"
+  }
+ },
+ "Diversified Metals": {
+  "what": "Mines and makes several metals (zinc, aluminium, copper, iron ore).",
+  "factors": {
+   "metals": 1
+  },
+  "why": {
+   "metals": "metal prices"
+  }
+ },
+ "Railway Wagons": {
+  "what": "Makes railway wagons and coaches.",
+  "factors": {
+   "capex": 1
+  },
+  "why": {
+   "capex": "railway budget"
+  }
+ },
+ "Speciality Retail": {
+  "what": "Runs stores for fashion, electronics or other categories.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "spending"
+  }
+ },
+ "Trading & Distributors": {
+  "what": "Buys goods and resells them to other businesses.",
+  "factors": {
+   "consumer": 0
+  },
+  "why": {
+   "consumer": "general demand"
+  }
+ },
+ "TV Broadcasting & Software Production": {
+  "what": "Runs TV channels / makes shows; earns from ads and subscriptions.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "ad spending"
+  }
+ },
+ "Other Bank": {
+  "what": "Small finance or payments bank.",
+  "factors": {
+   "credit": 1
+  },
+  "why": {
+   "credit": "loan growth"
+  }
+ },
+ "Power Distribution": {
+  "what": "Delivers electricity to homes and businesses.",
+  "factors": {
+   "reg": 0
+  },
+  "why": {
+   "reg": "regulated tariffs"
+  }
+ },
+ "Trading - Minerals": {
+  "what": "Trades minerals and commodities.",
+  "factors": {
+   "metals": 1
+  },
+  "why": {
+   "metals": "commodity prices"
+  }
+ },
+ "Trading - Gas": {
+  "what": "Buys and sells natural gas.",
+  "factors": {
+   "oil": 0,
+   "reg": 0
+  },
+  "why": {
+   "oil": "gas prices",
+   "reg": "gas rules"
+  }
+ },
+ "Oil Storage & Transportation": {
+  "what": "Stores and moves oil and gas through pipelines and terminals.",
+  "factors": {
+   "reg": 0
+  },
+  "why": {
+   "reg": "regulated tariffs"
+  }
+ },
+ "Financial Products Distributor": {
+  "what": "Sells mutual funds, insurance and loans for a commission.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "investor inflows"
+  }
+ },
+ "Biotechnology": {
+  "what": "Develops and makes biological medicines and research services.",
+  "factors": {
+   "us": 1,
+   "reg": -1
+  },
+  "why": {
+   "us": "global pharma spending",
+   "reg": "approvals"
+  }
+ },
+ "Animal Feed": {
+  "what": "Makes feed for poultry, cattle and fish.",
+  "factors": {
+   "rural": 1
+  },
+  "why": {
+   "rural": "crop prices"
+  }
+ },
+ "Sugar": {
+  "what": "Makes sugar and ethanol from sugarcane.",
+  "factors": {
+   "rural": 1,
+   "reg": 0
+  },
+  "why": {
+   "rural": "monsoon & cane",
+   "reg": "export & ethanol policy"
+  }
+ },
+ "Footwear": {
+  "what": "Makes and sells shoes.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "spending"
+  }
+ },
+ "Other Financial Services": {
+  "what": "Provides other financial services.",
+  "factors": {
+   "credit": 1
+  },
+  "why": {
+   "credit": "financial activity"
+  }
+ },
+ "Lubricants": {
+  "what": "Makes engine oils and lubricants.",
+  "factors": {
+   "oil": -1
+  },
+  "why": {
+   "oil": "base oil cost"
+  }
+ },
+ "Consulting Services": {
+  "what": "Sells consulting and engineering services.",
+  "factors": {
+   "capex": 1
+  },
+  "why": {
+   "capex": "project spending"
+  }
+ },
+ "Microfinance Institutions": {
+  "what": "Gives small loans to women and small businesses, mostly in villages.",
+  "factors": {
+   "rural": 1,
+   "reg": -1
+  },
+  "why": {
+   "rural": "rural incomes",
+   "reg": "RBI rules"
+  }
+ },
+ "Stationary": {
+  "what": "Makes pens and stationery.",
+  "factors": {
+   "consumer": 0
+  },
+  "why": {
+   "consumer": "steady demand"
+  }
+ },
+ "Other Food Products": {
+  "what": "Makes food products.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "demand"
+  }
+ },
+ "Tractors": {
+  "what": "Makes tractors and farm machines.",
+  "factors": {
+   "rural": 1
+  },
+  "why": {
+   "rural": "monsoon & crop income"
+  }
+ },
+ "Gas Transmission/Marketing": {
+  "what": "Moves and sells natural gas through pipelines.",
+  "factors": {
+   "reg": 0,
+   "oil": 0
+  },
+  "why": {
+   "reg": "tariffs",
+   "oil": "gas prices"
+  }
+ },
+ "Airport & Airport services": {
+  "what": "Runs airports and earns from flights, shops and parking.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "air travel"
+  }
+ },
+ "Cigarettes & Tobacco Products": {
+  "what": "Makes cigarettes and tobacco products.",
+  "factors": {
+   "reg": -1
+  },
+  "why": {
+   "reg": "tax hikes"
+  }
+ },
+ "Diversified": {
+  "what": "Has many unrelated businesses.",
+  "factors": {
+   "capex": 0
+  },
+  "why": {
+   "capex": "mix of businesses"
+  }
+ },
+ "Copper": {
+  "what": "Mines or refines copper.",
+  "factors": {
+   "metals": 1
+  },
+  "why": {
+   "metals": "copper price"
+  }
+ },
+ "Zinc": {
+  "what": "Mines and makes zinc and silver.",
+  "factors": {
+   "metals": 1
+  },
+  "why": {
+   "metals": "zinc & silver prices"
+  }
+ },
+ "Telecom - Infrastructure": {
+  "what": "Owns mobile towers and rents them to telecom operators.",
+  "factors": {
+   "reg": 0
+  },
+  "why": {
+   "reg": "operators' health"
+  }
+ },
+ "Airline": {
+  "what": "Flies passengers and earns from tickets.",
+  "factors": {
+   "oil": -1,
+   "consumer": 1,
+   "inr": -1
+  },
+  "why": {
+   "oil": "jet fuel is the biggest cost",
+   "consumer": "travel demand",
+   "inr": "dollar costs"
+  }
+ },
+ "Diversified Commercial Services": {
+  "what": "Provides staffing, facility or business services.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "business activity"
+  }
+ },
+ "Ceramics": {
+  "what": "Makes tiles and sanitaryware.",
+  "factors": {
+   "capex": 1,
+   "oil": -1
+  },
+  "why": {
+   "capex": "housing",
+   "oil": "gas cost"
+  }
+ },
+ "Other Agricultural Products": {
+  "what": "Processes and sells farm products.",
+  "factors": {
+   "rural": 1
+  },
+  "why": {
+   "rural": "crop output"
+  }
+ },
+ "Industrial Gases": {
+  "what": "Makes oxygen, nitrogen and other industrial gases.",
+  "factors": {
+   "capex": 1
+  },
+  "why": {
+   "capex": "industry demand"
+  }
+ },
+ "Software Products": {
+  "what": "Sells its own software products and licences.",
+  "factors": {
+   "us": 1
+  },
+  "why": {
+   "us": "global tech budgets"
+  }
+ },
+ "Film Production Distribution & Exhibition": {
+  "what": "Runs cinemas or makes and distributes films.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "movie-going"
+  }
+ },
+ "Garments & Apparels": {
+  "what": "Makes and sells clothes.",
+  "factors": {
+   "consumer": 1,
+   "us": 1
+  },
+  "why": {
+   "consumer": "spending",
+   "us": "export orders"
+  }
+ },
+ "E-Learning": {
+  "what": "Sells online education.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "spending"
+  }
+ },
+ "Medical Equipment & Supplies": {
+  "what": "Makes medical devices and consumables.",
+  "factors": {
+   "consumer": 1,
+   "reg": -1
+  },
+  "why": {
+   "consumer": "health spending",
+   "reg": "price caps"
+  }
+ },
+ "Power - Transmission": {
+  "what": "Builds and runs power lines that carry electricity across the country.",
+  "factors": {
+   "capex": 1,
+   "reg": 0
+  },
+  "why": {
+   "capex": "grid spending",
+   "reg": "regulated returns"
+  }
+ },
+ "Media & Entertainment": {
+  "what": "Earns from ads, content and events.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "ad spending"
+  }
+ },
+ "Other Telecom Services": {
+  "what": "Provides other telecom services.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "data usage"
+  }
+ },
+ "Explosives": {
+  "what": "Makes industrial explosives (mining) and defence products.",
+  "factors": {
+   "capex": 1
+  },
+  "why": {
+   "capex": "mining & defence"
+  }
+ },
+ "Petrochemicals": {
+  "what": "Makes plastics and chemicals from oil and gas.",
+  "factors": {
+   "oil": -1,
+   "china": -1
+  },
+  "why": {
+   "oil": "feedstock cost",
+   "china": "imports"
+  }
+ },
+ "Healthcare Research Analytics & Technology": {
+  "what": "Provides research, data and technology services to drug makers.",
+  "factors": {
+   "us": 1
+  },
+  "why": {
+   "us": "global pharma budgets"
+  }
+ },
+ "Other Beverages": {
+  "what": "Makes drinks.",
+  "factors": {
+   "consumer": 1
+  },
+  "why": {
+   "consumer": "spending"
+  }
+ }
+}

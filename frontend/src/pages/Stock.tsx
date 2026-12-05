@@ -14,6 +14,7 @@ import Announcements from "../components/stock/Announcements";
 import NewsList from "../components/stock/NewsList";
 import FundamentalsPanel from "../components/stock/FundamentalsPanel";
 import ClassificationChips from "../components/stock/ClassificationChips";
+import ResearchNote from "../components/stock/ResearchNote";
 import QuarterlyTable from "../components/stock/QuarterlyTable";
 import ShareholdingMini from "../components/stock/ShareholdingMini";
 import WatchlistToggle from "../components/WatchlistToggle";
@@ -369,6 +370,7 @@ export default function Stock() {
         <TabsList className="overflow-x-auto">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="quarterly">Quarterly</TabsTrigger>
+          <TabsTrigger value="note">Note</TabsTrigger>
           <TabsTrigger value="news">News</TabsTrigger>
           <TabsTrigger value="ai">AI</TabsTrigger>
         </TabsList>
@@ -378,6 +380,9 @@ export default function Stock() {
         </TabsContent>
         <TabsContent value="quarterly">
           <QuarterlyTable fundamentals={fund} labels={labels} />
+        </TabsContent>
+        <TabsContent value="note">
+          <ResearchNote symbol={info.symbol} />
         </TabsContent>
         <TabsContent value="news">{newsPanel}</TabsContent>
         <TabsContent value="ai">{askPanel}</TabsContent>
@@ -468,6 +473,7 @@ export default function Stock() {
             <TabsList>
               <TabsTrigger value="fundamentals">Fundamentals</TabsTrigger>
               <TabsTrigger value="shareholding">Shareholding</TabsTrigger>
+              <TabsTrigger value="note">Note</TabsTrigger>
               <TabsTrigger value="news">News</TabsTrigger>
               <TabsTrigger value="ask">Ask Claude</TabsTrigger>
             </TabsList>
@@ -476,6 +482,9 @@ export default function Stock() {
             </TabsContent>
             <TabsContent value="shareholding">
               <ShareholdingMini fundamentals={fund} labels={labels} />
+            </TabsContent>
+            <TabsContent value="note">
+              <ResearchNote symbol={info.symbol} />
             </TabsContent>
             <TabsContent value="news">
               {newsPanel}
