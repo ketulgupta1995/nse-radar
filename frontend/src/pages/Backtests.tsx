@@ -2,13 +2,12 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useMatch, useNavigate, useParams } from "react-router-dom";
 import { ApiError, api } from "../api/client";
-import type { Backtest, BacktestListItem, RunSummary } from "../api/types";
+import type { Backtest, BacktestListItem, BatchDetail, RunSummary } from "../api/types";
 import BacktestForm from "../components/backtests/BacktestForm";
 import EquityChart from "../components/backtests/EquityChart";
 import MetricCards from "../components/backtests/MetricCards";
 import ProfileTab from "../components/backtests/ProfileTab";
 import TradesTable from "../components/backtests/TradesTable";
-import WalkForwardPanel from "../components/backtests/WalkForwardPanel";
 import WarningsBox from "../components/backtests/WarningsBox";
 import Num from "../components/Num";
 import { Badge, StatusChip } from "@/components/ui/badge";
@@ -32,7 +31,7 @@ const shown = (b: BacktestListItem) => (b.kind === "explore" ? b.metrics?.is : b
 const suffix = (b: BacktestListItem) =>
   b.kind === "explore" ? <span className="text-muted-foreground"> (training)</span> : null;
 
-function List({ onNew }: { onNew: () => void }) {
+function List({ onNew, onBatches }: { onNew: () => void; onBatches: () => void }) {
   const [items, setItems] = useState<BacktestListItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -79,7 +78,8 @@ function List({ onNew }: { onNew: () => void }) {
   return (
     <>
       <p>
-        <Button onClick={onNew}>New backtest</Button>
+        <Button onClick={onNew}>New backtest</Button>{" "}
+        <Button variant="outline" onClick={onBatches}>Batches</Button>
       </p>
       {error && <p className="neg" role="alert">{error}</p>}
       <DataTable
@@ -157,6 +157,14 @@ function Result({ id }: { id: number }) {
     api.get<Backtest>(`/backtests/${parentId}`).then(() => setParentOk(true)).catch(() => setParentOk(false));
   }, [parentId]);
 
+  const [batch, setBatch] = useState<{ run_id: number; name: string } | null>(null);
+  const runId = bt?.kind === "explore" ? bt.run_id : null;
+  useEffect(() => {
+    setBatch(null);
+    if (runId == null) return;
+    api.get<BatchDetail>(`/backtests/batch/${runId}`).then((d) => (typeof d?.run_id === "number" ? setBatch({ run_id: d.run_id, name: d.name }) : setBatch(null))).catch(() => setBatch(null));
+  }, [runId]);
+
   const runFinal = async () => {
     try {
       const made = await api.post<{ id: number }>(`/backtests/${id}/final`);
@@ -183,6 +191,7 @@ function Result({ id }: { id: number }) {
     <>
       <p><Link to="/backtests">← All backtests</Link></p>
       <h2>{bt.name || `Backtest ${bt.id}`}</h2>
+      {batch && <p>Part of batch: <Link to={`/backtests/batch/${batch.run_id}`}>{batch.name}</Link></p>}
       {bt.kind === "final" && (
         <p>
           <Badge variant="info">Final test · attempt {bt.attempt ?? 1}</Badge>
@@ -245,7 +254,6 @@ function Result({ id }: { id: number }) {
           )}
         </>
       )}
-      {bt.kind === "explore" && bt.status === "done" && bt.run_id != null && <WalkForwardPanel runId={bt.run_id} />}
       {bt.trades && (
         <>
           <h3>Trades ({bt.trades.length})</h3>
@@ -276,12 +284,12 @@ export default function Backtests() {
       {isNew ? (
         <BacktestForm
           onStarted={(n) => navigate(`/backtests/${n}`)}
-          onBatchStarted={() => navigate("/backtests")}
+          onBatchStarted={(_ids, runId) => navigate(`/backtests/batch/${runId}`)}
           onCancel={() => navigate("/backtests")} />
       ) : id ? (
         <Result key={id} id={Number(id)} />
       ) : (
-        <List onNew={() => navigate("/backtests/new")} />
+        <List onNew={() => navigate("/backtests/new")} onBatches={() => navigate("/backtests/batches")} />
       )}
     </div>
   );

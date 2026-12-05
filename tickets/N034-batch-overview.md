@@ -27,3 +27,5 @@ SPEC §12 (batches, §12.6 training vs test period), §17.5, §18. nse-radar: `b
 - All checks pass.
 
 ## Notes for the planner
+- Done. `backtests_weekly` rows never get a `run_id` (only `POST /backtests/batch` sets it), so weekly checks are not batches. Both routes require `job_runs.job='backtest_batch'`, so a single backtest's run id gives 404 on the detail route.
+- `running` in the list counts only `status='running'` rows; queued rows count only in `total`.

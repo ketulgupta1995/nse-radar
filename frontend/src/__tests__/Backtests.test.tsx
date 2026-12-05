@@ -151,7 +151,7 @@ test("batch: try several values sends one config per value, with names", async (
   expect((screen.getByText(/Run 0 backtests/) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(input, { target: { value: "5, 8" } });
   fireEvent.click(screen.getByText("Run 2 backtests on training period"));
-  await waitFor(() => expect(batch).toHaveBeenCalledWith([1, 2]));
+  await waitFor(() => expect(batch).toHaveBeenCalledWith([1, 2], 3));
   const [path, body] = post.mock.calls[0] as [string, { configs: BacktestConfig[]; names: string[]; name: null }];
   expect(path).toBe("/backtests/batch");
   expect(body.configs.map((c) => c.max_positions)).toEqual([5, 8]);

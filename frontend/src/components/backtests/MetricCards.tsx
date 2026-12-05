@@ -11,10 +11,21 @@ interface Row {
   render: (m: MetricSet) => React.ReactNode;
 }
 
+/** Plain-language help for each metric; the batch table reuses these. */
+export const METRIC_EXPLAIN = {
+  cagr: "How much the strategy grew per year on average (CAGR), next to the Nifty 500 index and the average stock (every stock in the tested universe, equally weighted) over the same days.",
+  excess: "Strategy yearly return minus the index's. Positive means the strategy did better than just holding the index.",
+  drawdown: "The biggest drop from a high point in your account value (max drawdown). Ask yourself if you could sit through it.",
+  winRate: "Share of trades that made money. A low number can still be fine if the wins are much bigger than the losses.",
+  trades: "More trades make the numbers more trustworthy. Under 30 is too few to learn much.",
+  days: "How long a typical trade lasted, in trading days.",
+  profitFactor: "Money won on winning trades divided by money lost on losing trades. Above 1 means profitable; blank means no losing trades.",
+};
+
 const ROWS: Row[] = [
   {
     label: "Yearly return",
-    explain: "How much the strategy grew per year on average (CAGR), next to the Nifty 500 index and the average stock (every stock in the tested universe, equally weighted) over the same days.",
+    explain: METRIC_EXPLAIN.cagr,
     render: (m) => (
       <>
         <Num value={m.cagr} kind="pct" colored /> <span className="muted">vs index </span>
@@ -30,32 +41,32 @@ const ROWS: Row[] = [
   },
   {
     label: "Beat the index by",
-    explain: "Strategy yearly return minus the index's. Positive means the strategy did better than just holding the index.",
+    explain: METRIC_EXPLAIN.excess,
     render: (m) => <Num value={m.excess} kind="pct" colored />,
   },
   {
     label: "Worst fall",
-    explain: "The biggest drop from a high point in your account value (max drawdown). Ask yourself if you could sit through it.",
+    explain: METRIC_EXPLAIN.drawdown,
     render: (m) => <Num value={m.max_drawdown} kind="pct" colored />,
   },
   {
     label: "Winning trades",
-    explain: "Share of trades that made money. A low number can still be fine if the wins are much bigger than the losses.",
+    explain: METRIC_EXPLAIN.winRate,
     render: (m) => <Num value={m.win_rate} kind="pct" digits={0} />,
   },
   {
     label: "Number of trades",
-    explain: "More trades make the numbers more trustworthy. Under 30 is too few to learn much.",
+    explain: METRIC_EXPLAIN.trades,
     render: (m) => <Num value={m.trades} />,
   },
   {
     label: "Average days held",
-    explain: "How long a typical trade lasted, in trading days.",
+    explain: METRIC_EXPLAIN.days,
     render: (m) => <Num value={m.avg_days} digits={1} />,
   },
   {
     label: "Profit factor",
-    explain: "Money won on winning trades divided by money lost on losing trades. Above 1 means profitable; blank means no losing trades.",
+    explain: METRIC_EXPLAIN.profitFactor,
     render: (m) => <Num value={m.profit_factor} digits={2} />,
   },
 ];

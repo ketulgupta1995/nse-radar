@@ -19,6 +19,8 @@ import {
 import type { JSX } from "react";
 import Alerts from "./pages/Alerts";
 import Backtests from "./pages/Backtests";
+import BatchList from "./pages/BatchList";
+import BatchOverview from "./pages/BatchOverview";
 import Dashboard from "./pages/Dashboard";
 import Ideas from "./pages/Ideas";
 import Journal from "./pages/Journal";
@@ -64,6 +66,9 @@ export const routes: AppRoute[] = [
   { path: "/journal", label: "Journal", nav: true, group: "Money", icon: BookOpen, element: <Journal /> },
   { path: "/backtests", label: "Backtests", nav: true, group: "Validate", icon: FlaskConical, element: <Backtests /> },
   { path: "/backtests/new", label: "New backtest", nav: false, element: <Backtests /> },
+  // static paths outrank "/backtests/:id" in the router, and "batch/:runId" has an extra segment
+  { path: "/backtests/batches", label: "Batches", nav: false, element: <BatchList /> },
+  { path: "/backtests/batch/:runId", label: "Batch", nav: false, element: <BatchOverview /> },
   { path: "/backtests/:id", label: "Backtest", nav: false, element: <Backtests /> },
   { path: "/track-record", label: "Track record", nav: true, group: "Validate", icon: LineChart, element: <TrackRecord /> },
   { path: "/ideas", label: "Logged ideas", nav: true, group: "Validate", icon: Lightbulb, element: <Ideas /> },

@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 interface Props {
   onStarted: (id: number) => void;
-  onBatchStarted?: (ids: number[]) => void;
+  onBatchStarted?: (ids: number[], runId: number) => void;
   onCancel: () => void;
 }
 
@@ -103,7 +103,7 @@ export default function BacktestForm({ onStarted, onBatchStarted, onCancel }: Pr
       toast.success(
         `Started ${made.ids.length} backtests — they share one setup, so they finish faster than one by one`,
       );
-      onBatchStarted?.(made.ids);
+      onBatchStarted?.(made.ids, made.run_id);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));
       setBusy(false);

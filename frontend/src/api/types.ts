@@ -597,6 +597,41 @@ export interface BatchOut {
   run_id: number;
 }
 
+export interface BatchSummary {
+  run_id: number;
+  name: string;
+  created_at: string;
+  total: number;
+  done: number;
+  failed: number;
+  running: number;
+  best: { id: number; name: string; cagr: number | null; excess: number | null } | null;
+}
+
+export interface BatchRow {
+  id: number;
+  name: string;
+  status: BacktestListItem["status"];
+  cagr: number | null;
+  excess: number | null;
+  ew_cagr: number | null;
+  max_drawdown: number | null;
+  volatility: number | null;
+  trades: number | null;
+  win_rate: number | null;
+  profit_factor: number | null;
+  avg_hold_days: number | null;
+  final_id: number | null;
+}
+
+export interface BatchDetail {
+  run_id: number;
+  name: string;
+  created_at: string;
+  status_counts: Partial<Record<BacktestListItem["status"], number>>;
+  rows: BatchRow[];
+}
+
 export interface BacktestConfig {
   entry_rule: import("../lib/rules").Rule;
   exits: ExitSpec[];

@@ -66,6 +66,8 @@ never appear in `GET /api/settings`.
 | `/api/data/checks`, `/data/unparsed-actions`, `/data/event-factors`, `/data/symbol-changes` | small tables | 4–5 | light | as local |
 | `/api/backtests`, `/backtests/exits`, `/backtests/{id}` | `backtests` rows (equity/trades only for one) | 0–5 | light | as local |
 | `/api/backtests/swing-presets` | none: reads `presets/swing_strategies.json` (N024) | 0 | light | as local |
+| `/api/backtests/batches` | one query: explore rows of `backtest_batch` runs joined to `job_runs` (metrics JSON only, no equity or trades), grouped in Python (N034) | 4 | light | as local |
+| `/api/backtests/batch/{run_id}` | two queries: the batch's explore rows (metrics JSON only) and their `final` children (N034) | 5 | light | as local |
 | `/api/backtests/batch/{run_id}/walk-forward` | one query: the batch's `backtests` rows (trades JSON, up to 25) | 2 | light | as local; pure arithmetic over stored trades, no frames (N028) |
 | `/api/swing/radar` | one `settings` row (`swing_radar`, written by the job; N025) | 1 | light | as local |
 | `/api/sectors`, `/api/sectors/{name}` | one `settings` row (`sector_snapshot`, written by the job; N030) | 1 | light | as local; the name may hold spaces and `&` (URL-encoded) |

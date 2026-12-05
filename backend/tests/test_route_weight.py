@@ -84,6 +84,8 @@ LIGHT = [
     "/api/data/symbol-changes?symbol=S01",
     "/api/backtests",
     "/api/backtests/exits",
+    "/api/backtests/batches",
+    "/api/backtests/batch/{run_id}",
     "/api/backtests/swing-presets",
     "/api/backtests/batch/{run_id}/walk-forward?look=3&top=2",
     "/api/backtests/{backtest_id}",
@@ -225,6 +227,20 @@ def _seed() -> dict:
                 "VALUES (?,?,'done','explore',?,?,'x')",
                 (f"batch{i}", json.dumps({"start": "2015-01-01"}), run, json.dumps(trades)),
             )
+        # N034: the batch routes only list rows whose run is a backtest_batch job
+        c.execute("UPDATE job_runs SET job='backtest_batch' WHERE id=?", (run,))
+        for i in range(4):
+            m = {"is": {"cagr": 5.0 + i, "excess": i - 1.0, "trades": 40, "win_rate": 50.0}}
+            bid = c.execute(
+                "INSERT INTO backtests(name, config, status, kind, run_id, metrics, created_at) "
+                "VALUES (?,?,'done','explore',?,?,'x')",
+                (f"Swing #{i + 1}", json.dumps({"start": "2015-01-01"}), run, json.dumps(m)),
+            ).lastrowid
+        c.execute(
+            "INSERT INTO backtests(name, config, status, kind, parent_id, created_at) "
+            "VALUES ('f', '{}', 'done', 'final', ?, 'x')",
+            (bid,),
+        )
         ids["request_id"] = c.execute(
             "INSERT INTO ai_requests(kind, prompt, status, created_at) VALUES ('stock_brief','p','done','x')"
         ).lastrowid
