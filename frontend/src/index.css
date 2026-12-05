@@ -154,7 +154,7 @@ tr.clickable:hover { background: var(--panel); }
 .chip { display: inline-flex; gap: .3rem; align-items: center; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 999px; padding: .1rem .6rem; font: inherit; }
 .chip button { border: 0; background: none; color: var(--muted-foreground); cursor: pointer; padding: 0; font: inherit; }
 .chip.add { cursor: pointer; color: var(--accent); }
-.price-chart { max-width: 1100px; }
+.price-chart { max-width: none; }
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-start; justify-content: center; padding: 3vh 1rem; z-index: 50; overflow: auto; }
 .modal { width: min(560px, 100%); max-width: 100%; margin: 0; }
 .modal-head { display: flex; justify-content: space-between; align-items: center; }
