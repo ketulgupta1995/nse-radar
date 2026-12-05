@@ -534,6 +534,9 @@ export interface NewsItem {
   url: string;
   summary: string | null;
   symbols: string[];
+  tag: "results" | "policy" | "news";
+  /** Only on a one-symbol request: % move from the close before the headline to the latest close. */
+  move_pct?: number | null;
 }
 
 export interface Alert {

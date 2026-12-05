@@ -75,6 +75,7 @@ LIGHT = [
     "/api/news/categories",
     "/api/news/announcements",
     "/api/news/items",
+    "/api/news/items?symbol=S01",
     "/api/research/reports",
     "/api/data/health",
     "/api/data/checks",
@@ -355,3 +356,10 @@ def test_refresh_enqueues_in_few_statements(heavy_world, client, monkeypatch):
     assert r.status_code == 200 and len(r.json()["run_ids"]) >= 5
     assert Counting.count <= REFRESH_BUDGET, f"{Counting.count} statements"
     assert len(kicks) == 1  # one dispatch, not one per job
+
+
+def test_stock_news_has_moves_and_is_light(heavy_world, client):
+    status, n = _measure(client, "/api/news/items?symbol=S01")
+    assert status == 200 and n <= BUDGET
+    item = client.get("/api/news/items?symbol=S01").json()[0]
+    assert isinstance(item["move_pct"], float) and item["tag"] == "news"

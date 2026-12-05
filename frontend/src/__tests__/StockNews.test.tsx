@@ -91,7 +91,7 @@ test("empty announcements message", async () => {
 test("news list: external links with feed name and time", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([
     { id: 1, source: "rss", feed: "ET Markets", ts: "2026-11-09T18:41:00+05:30", title: "TCS wins a deal",
-      url: "https://e.test/1", summary: null, symbols: ["TCS"] },
+      url: "https://e.test/1", summary: null, symbols: ["TCS"], tag: "news", move_pct: 4.2 },
   ]), { status: 200 })));
   render(<NewsList symbol="TCS" />);
   const link = (await screen.findByText("TCS wins a deal")) as HTMLAnchorElement;
@@ -105,4 +105,30 @@ test("news list empty state", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { status: 200 })));
   render(<NewsList symbol="TCS" />);
   expect(await screen.findByText("No news mentions this stock yet.")).toBeTruthy();
+});
+
+test("news list: tag chips, move since the headline and the tag filter", async () => {
+  const row = (id: number, title: string, tag: string, move: number | null) => ({
+    id, source: "rss", feed: "ET", ts: "2026-11-09T18:41:00+05:30", title, url: `https://e.test/${id}`,
+    summary: null, symbols: ["TCS"], tag, move_pct: move,
+  });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([
+    row(1, "TCS Q2 profit up", "results", 4.2),
+    row(2, "RBI cuts rates", "policy", null),
+    row(3, "TCS wins a deal", "news", -1.5),
+  ]), { status: 200 })));
+  const { container } = render(<NewsList symbol="TCS" />);
+  await screen.findByText("TCS Q2 profit up");
+  expect(container.querySelector('[data-tag="results"]')?.textContent).toBe("Results");
+  expect(container.querySelector('[data-tag="policy"]')?.textContent).toBe("Policy");
+  expect(screen.getByText("+4.2%")).toBeTruthy();
+  expect(screen.getByText("-1.5%")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Policy" }));
+  expect(screen.queryByText("TCS Q2 profit up")).toBeNull();
+  expect(screen.getByText("RBI cuts rates")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Results" }));
+  expect(screen.getByText("TCS Q2 profit up")).toBeTruthy();
+  expect(screen.queryByText("RBI cuts rates")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "All" }));
+  expect(screen.getByText("TCS wins a deal")).toBeTruthy();
 });

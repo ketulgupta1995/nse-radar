@@ -47,7 +47,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N030 | Sector map | N029 | sonnet | done |
 | N031 | Macro series: Nifty 50, India VIX, crude, USD/INR | — | sonnet | done |
 | N032 | Research note (no Wikipedia) | N029, N030, N031 | sonnet | done |
-| N033 | News tags and move since the headline | — | sonnet | todo |
+| N033 | News tags and move since the headline | — | sonnet | done |
 
 N012–N017 don't depend on the cloud tickets and can run while N001 waits on the owner.
 

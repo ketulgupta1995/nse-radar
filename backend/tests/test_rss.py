@@ -89,3 +89,14 @@ def test_store_links_symbols_and_api_filters(client):
 def test_default_feeds_have_no_dead_entry():
     names = [f["name"] for f in db.DEFAULT_SETTINGS["rss_feeds"]]
     assert names == ["ET Markets", "Business Standard"]
+
+
+def test_news_items_have_tags(client):
+    with db.tx() as c:
+        c.execute(
+            "INSERT INTO symbols(symbol, name, in_universe) VALUES ('TCS','Tata',1)"
+        )
+        save_news("rss", parse_feed(SAMPLE, "Sample"), c)
+    items = client.get("/api/news/items").json()
+    assert all(n["tag"] in ("results", "policy", "news") for n in items)
+    assert all("move_pct" not in n for n in items)  # only a one-symbol request has a move

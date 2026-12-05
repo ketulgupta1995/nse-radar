@@ -60,7 +60,7 @@ never appear in `GET /api/settings`.
 | `/api/journal/stats` | closed positions + their checklists | 4 | light | checklists read in one query (was three per position) |
 | `/api/alerts`, `/alerts/count`, `/alerts/kinds` | `alerts` | 0–4 | light | as local |
 | `/api/news/categories`, `/news/announcements` | categories file, `announcements` | 0–4 | light | as local |
-| `/api/news/items` | `news_items` + their symbols | 5 | light (was 1 + one per item) | symbols for all items in one query |
+| `/api/news/items` | `news_items` + their symbols; with `?symbol=` also one stock's frame (`move_pct`) | 5 / 26 | light (one frame) | symbols for all items in one query; tags computed at read time; the move uses one `load_frame` per request, not per item |
 | `/api/research/reports` | `research_reports` + `symbols` | 2 | light | one indexed read, at most 2,000 rows |
 | `/api/data/health` | counts of small tables; per source: symbols with bars, newest day | 14 | light (was a scan of every bar) | the bars part is one key seek per (source, symbol) instead of a scan (same answer, both modes); the whole answer is reused for 5 min on Vercel |
 | `/api/data/checks`, `/data/unparsed-actions`, `/data/event-factors`, `/data/symbol-changes` | small tables | 4–5 | light | as local |
