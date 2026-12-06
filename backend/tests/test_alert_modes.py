@@ -76,6 +76,7 @@ def test_discover_one_alert_per_symbol_and_never_watchlisted(world):  # noqa: F8
         s2 = add_strategy(c, "Breakout")
         for sid in (s1, s2):
             result(c, sid, "AAA")
+            result(c, sid, "EEE", first_seen="2026-11-02")  # both ran before: their new matches are news
         result(c, s1, "BBB")
         result(c, s1, "CCC")
         c.execute("INSERT INTO watchlist(symbol, added_at) VALUES ('CCC','2026-10-01T09:00:00+05:30')")
@@ -107,6 +108,53 @@ def test_discover_only_new_today_and_dedupe_across_scans(world):  # noqa: F811
     with db.tx() as c:
         rows = c.execute("SELECT dedupe_key FROM alerts WHERE kind='discover'").fetchall()
     assert [r[0] for r in rows] == ["discover:AAA:2026-11-06"]
+
+
+def test_discover_skips_a_strategys_first_run(world):  # noqa: F811
+    with db.tx() as c:
+        sid = add_strategy(c, "Brand new")  # first run: every match is "new", none is news
+        result(c, sid, "AAA")
+        c.execute("UPDATE strategies SET pinned=1")
+    set_mode("walkforward")
+    assert read(discover.scan) == []
+    with db.tx() as c:  # once it has a live signal before the bar day, its new matches alert
+        c.execute(
+            "INSERT INTO signals(source, strategy_id, symbol, as_of, reasons, planned_entry, atr14, "
+            "planned_stop, planned_target, exit_config, score_weights, app_version, bars_as_of, created_at) "
+            "VALUES ('strategy',?,'ZZZ','2026-11-05','[]',100,2,96,108,'{}','{}','x','2026-11-05','t')",
+            (sid,),
+        )
+    assert [d.symbol for d in read(discover.scan)] == ["AAA"]
+
+
+def test_discover_catch_up_run_after_the_bar_day_alerts_once(world):  # noqa: F811
+    with db.tx() as c:
+        sid = add_strategy(c, "Mine")
+        result(c, sid, "BBB", first_seen="2026-11-02")
+        result(c, sid, "AAA", first_seen="2026-11-07")  # found by a Saturday run on Friday's bar
+        c.execute("UPDATE strategies SET pinned=1")
+    set_mode("walkforward")
+    job_ctx = type("Ctx", (), {"set_total": lambda s, n: None, "check_stop": lambda s: None,
+                               "log": lambda s, *a: None, "item": lambda s, *a: None})()  # fmt: skip
+    alerts_scan.run(job_ctx)
+    with db.tx() as c:  # the next run, on a newer bar, still flags it: no second alert
+        c.execute("UPDATE strategy_results SET as_of='2026-11-09'")
+    alerts_scan.run(job_ctx)
+    with db.tx() as c:
+        rows = c.execute("SELECT dedupe_key FROM alerts WHERE kind='discover'").fetchall()
+    assert [r[0] for r in rows] == ["discover:AAA:2026-11-06"]
+
+
+def test_top5_cap_counts_alerts_already_sent_that_day(world):  # noqa: F811
+    with db.tx() as c:
+        sid = add_strategy(c, "Mine")
+        result(c, sid, "OLD", first_seen="2026-11-02")
+        for i in range(4):
+            db.insert_alert("discover", "x", dedupe_key=f"discover:P{i}:2026-11-06", symbol=f"P{i}", conn=c)
+        for sym in ("AAA", "BBB", "CCC"):
+            result(c, sid, sym)
+    set_mode("top5")
+    assert [d.symbol for d in read(discover.scan)] == ["AAA"]  # 4 sent earlier + 1 = 5
 
 
 def test_watchlist_events_fire_in_watchlist_mode(world):  # noqa: F811

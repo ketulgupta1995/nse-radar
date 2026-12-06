@@ -59,7 +59,7 @@ export default function AlertModesCard() {
 
       <h3 className="mt-4 font-display text-base">
         What each mode would have sent in the last {compare?.days ?? 14} days
-        <Explain text="Replays the recent flagged stocks under each mode so you can see how many alerts you would get and how those stocks did afterwards. Updated every time alerts are checked." />
+        <Explain text="Replays the recent flagged stocks under each mode so you can see how many alerts you would get and how those stocks did afterwards. It judges past days with today's strategy track records and sector ranks, so treat it as a rough guide. Updated every time alerts are checked." />
       </h3>
       {!compare ? (
         <p className="muted">Not worked out yet. It appears after the next alert check.</p>

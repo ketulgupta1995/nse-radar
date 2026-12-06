@@ -12,6 +12,7 @@ from dataclasses import dataclass
 MODES = ("backtest", "agreement", "top5", "walkforward", "watchlist", "combined")
 DEFAULT_MODE = "combined"
 TOP_N = 5
+CAPPED = ("top5", "combined")  # modes that send at most TOP_N discovery alerts a day
 
 
 @dataclass(frozen=True)
