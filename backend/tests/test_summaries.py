@@ -157,6 +157,14 @@ def test_regime_from_stored_series(uni):
     assert summaries.regime()["label"] == "choppy"
 
 
+def test_regime_falls_back_to_nifty_500_when_nifty_50_is_short(uni):
+    _index(frames.INDEX_NAME, 1000 * 1.004 ** np.arange(N))
+    with db.tx() as c:
+        save_index("px", [IndexBar("NIFTY 50", d, 900.0) for d in DAYS[-50:]], c)  # 50 bars only
+    frames.invalidate()
+    assert summaries.regime()["label"] == "trending up"  # from the Nifty 500, not None
+
+
 def test_regime_fit_follows_firing_styles(uni):
     brk, dip = _strategy("breakout"), _strategy("dip")
     _fire(brk["id"], "A1")

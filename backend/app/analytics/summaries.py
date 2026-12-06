@@ -69,8 +69,8 @@ def efficiency_ratio(close: pd.Series, n: int = ER_DAYS) -> float | None:
 
 def regime() -> dict:
     nifty = frames.load_index("NIFTY 50", 400)
-    if nifty.empty:
-        nifty = frames.load_benchmark()  # no NIFTY 50 stored yet: the Nifty 500 says nearly the same
+    if len(nifty) < SMA_DAYS:  # NIFTY 50 missing or too short for a 200-day average: the Nifty 500
+        nifty = frames.load_benchmark()  # says nearly the same
     vs200 = trend = None
     if len(nifty) >= SMA_DAYS:
         vs200 = (float(nifty.iloc[-1]) / float(nifty.iloc[-SMA_DAYS:].mean()) - 1) * 100
