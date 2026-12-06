@@ -130,7 +130,7 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
     const subH = phone ? 100 : 140;
     const chart: IChartApi = createChart(main, { ...opts, height: mainH(), width: main.clientWidth });
     const candles = chart.addSeries(CandlestickSeries, {
-      upColor: pos, downColor: neg, borderVisible: false, wickUpColor: pos, wickDownColor: neg,
+      upColor: c.candleUp, downColor: c.candleDown, borderVisible: false, wickUpColor: pos, wickDownColor: neg,
     });
     candles.setData(data.bars.map((b) => ({ time: b.t as Time, open: b.o, high: b.h, low: b.l, close: b.c })));
     const vol = chart.addSeries(HistogramSeries, { priceScaleId: "vol", priceFormat: { type: "volume" } });

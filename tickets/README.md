@@ -49,7 +49,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N032 | Research note (no Wikipedia) | N029, N030, N031 | sonnet | done |
 | N033 | News tags and move since the headline | — | sonnet | done |
 | N034 | Batch overview page | N024, N027, N028 | sonnet | done |
-| N035 | Foundation: data layer, dark look, base components | — | sonnet → opus review | todo |
+| N035 | Foundation: data layer, dark look, base components | — | sonnet → opus review | done |
 | N036 | One strategy system: table, migration and API | N035 | sonnet → opus review | todo |
 | N037 | Track record per strategy and swing signal replay | N036 | sonnet → opus review | todo |
 | N038 | Fill the data gaps: NSE from the laptop, macro series | — | Opus + owner | todo |

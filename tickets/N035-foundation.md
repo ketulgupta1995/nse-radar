@@ -32,3 +32,9 @@ SPEC §19 (intro, §19.8), §14, §17.9. nse-radar: `frontend/src/main.tsx`, `fr
 - All checks pass.
 
 ## Notes for the planner
+- Pinned `@tanstack/react-query` 5.108.2 (5.108.5 is only a day old, 5.108.3 exactly 14 days); `@fontsource/barlow-condensed` 5.3.0, `d3-hierarchy` 3.1.3, `@types/d3-hierarchy` 3.1.7.
+- `theme.ts` already defaulted to dark; the CSS did not (light was `:root`). Now `:root` is dark and light applies via `data-theme="light"`, so there is no light flash before JS runs.
+- Edited outside the listed files: `components/chart/PriceChart.tsx` (candle bodies use new `candleUp/candleDown` from `chartTheme`, which read `--heat-pos-5/--heat-neg-5`; `up/down` stay bright for wicks and markers), `pages/Ideas.tsx` (StopTargetBar -> `PlanBar compact`), `api/types.ts` (`TrackLive`, `TrackBacktest`), `tests/Watchlist.test.tsx` (QueryClientProvider wrapper). `StopTargetBar.tsx` deleted. Percent fields in TrackRecord are percent points, matching the existing backtest types.
+- An older `components/positions/PlanBar` (entry/stop/target tooltip bar) still exists with its own test; the new one is `components/ui/plan-bar.tsx`. N044 may want to merge them.
+- Watchlist removal updates the cache with `setQueryData` instead of refetching. `WatchlistToggle` and `Stock.tsx` still fetch the watchlist on their own, so they don't share the cache yet.
+- `frontend/tsconfig.tsbuildinfo` is untracked build output; not staged.

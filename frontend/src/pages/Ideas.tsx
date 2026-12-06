@@ -8,7 +8,7 @@ import Explain from "../components/Explain";
 import Num from "../components/Num";
 import { BEST_WORST, R, StatusPill, ideaStatus, seenLabel } from "../components/track/IdeaPanel";
 import { Badge } from "@/components/ui/badge";
-import StopTargetBar from "../components/track/StopTargetBar";
+import { PlanBar } from "@/components/ui/plan-bar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
@@ -80,7 +80,7 @@ function Plan({ idea }: { idea: Idea }) {
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 md:flex-nowrap md:whitespace-nowrap">
         <span className="neg" title="Stop">{price(idea.planned_stop)}</span>
         {entered ? (
-          <StopTargetBar className="w-20 shrink-0" stop={idea.planned_stop} target={idea.planned_target} entry={idea.planned_entry} current={cur} />
+          <PlanBar compact className="w-20 shrink-0" stop={idea.planned_stop} target={idea.planned_target} entry={idea.planned_entry} current={cur} />
         ) : (
           <span className="h-px w-20 shrink-0 border-t border-dashed border-border" aria-hidden />
         )}

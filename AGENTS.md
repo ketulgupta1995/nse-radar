@@ -42,3 +42,5 @@ After two failed attempts at the same problem, stop. Write what you tried under 
 - **Numbers:** always through `<Num>`; every metric still needs an `<Explain>`.
 - Prefer Tailwind classes in new code. `index.css` has a small `legacy` layer with older shared rules (`.card`, `.chip`, `table`, `.log`, ...). It sits below utilities, so a utility class always wins. Don't add to it.
 - Tests that need cmdk, Radix tooltips or tables stub `ResizeObserver` (jsdom lacks it). Charts are tested with `lightweight-charts` mocked.
+- **Data (N035):** new pages fetch with `useApi<T>(path)` from `lib/query.ts` (TanStack Query, shared cache keyed by path) and refresh with `invalidate(prefix)` after a write. No `useEffect` + `api.get` in new code. Tests wrap in `<QueryClientProvider client={makeQueryClient()}>`.
+- **Look (N035):** dark is the default. Build screens from `Tile`, `HeatCell`, `Treemap`, `Chip`, `SidePanel`, `PlanBar` and `TrackRecord` in `components/ui/`. Use `font-display` (Barlow Condensed) for headings and big numbers; heat colours are the `--heat-*` tokens and, like `pos` / `neg`, mean price or P&L direction only.

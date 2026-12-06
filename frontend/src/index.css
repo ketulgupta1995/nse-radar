@@ -5,33 +5,9 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Design tokens. Light is the base; the dark block below overrides it. */
-:root {
-  --background: #f6f7f9;
-  --foreground: #1a1d24;
-  --card: #ffffff;
-  --card-foreground: #1a1d24;
-  --popover: #ffffff;
-  --popover-foreground: #1a1d24;
-  --muted: #eceef2;
-  --muted-foreground: #626b7c;
-  --border: #dfe2e8;
-  --input: #dfe2e8;
-  --accent: #4f5fe0;
-  --accent-foreground: #ffffff;
-  --ring: #4f5fe0;
-  --success: #12805c;
-  --danger: #c0392b;
-  --warning: #b7791f;
-  --info: #3b6fd4;
-  /* Gains and losses only: P&L and price direction. Never use for anything else. */
-  --pos: #12805c;
-  --neg: #c0392b;
-  --radius-card: 8px;
-  --radius-control: 6px;
-  color-scheme: light;
-}
-:root.dark {
+/* Design tokens. Dark is the default (before any script runs too); theme.ts sets data-theme="light" for the light theme.
+   Gains and losses (--pos, --neg, --heat-*) only mean price or P&L direction, never status. */
+:root, :root.dark {
   --background: #0f1115;
   --foreground: #e6e9ef;
   --card: #171a21;
@@ -51,7 +27,53 @@
   --info: #6c93f0;
   --pos: #3fbf93;
   --neg: #ef6b5c;
+  --tile: #14171d;
+  --tile-border: #262b36;
+  --chip: #1e222b;
+  --chip-active: #2b3170;
+  --heat-zero: #2a2f3a;
   color-scheme: dark;
+  /* Heat steps: every step keeps white text (--heat-text) readable, 4.5:1 or better, in both themes. */
+  --heat-text: #ffffff;
+  --heat-pos-1: #1c3a30;
+  --heat-pos-2: #1f5242;
+  --heat-pos-3: #1f6b52;
+  --heat-pos-4: #1a7655;
+  --heat-pos-5: #137552;
+  --heat-neg-1: #3d2220;
+  --heat-neg-2: #5c2a26;
+  --heat-neg-3: #7a2f29;
+  --heat-neg-4: #9a3229;
+  --heat-neg-5: #b02f26;
+  --radius-card: 8px;
+  --radius-control: 6px;
+}
+:root[data-theme="light"]:not(.dark) {
+  --background: #f6f7f9;
+  --foreground: #1a1d24;
+  --card: #ffffff;
+  --card-foreground: #1a1d24;
+  --popover: #ffffff;
+  --popover-foreground: #1a1d24;
+  --muted: #eceef2;
+  --muted-foreground: #626b7c;
+  --border: #dfe2e8;
+  --input: #dfe2e8;
+  --accent: #4f5fe0;
+  --accent-foreground: #ffffff;
+  --ring: #4f5fe0;
+  --success: #12805c;
+  --danger: #c0392b;
+  --warning: #b7791f;
+  --info: #3b6fd4;
+  --pos: #12805c;
+  --neg: #c0392b;
+  --tile: #ffffff;
+  --tile-border: #d5d9e1;
+  --chip: #eceef2;
+  --chip-active: #dfe3fa;
+  --heat-zero: #5f6778;
+  color-scheme: light;
 }
 
 @theme inline {
@@ -74,9 +96,26 @@
   --color-info: var(--info);
   --color-pos: var(--pos);
   --color-neg: var(--neg);
+  --color-tile: var(--tile);
+  --color-tile-border: var(--tile-border);
+  --color-chip: var(--chip);
+  --color-chip-active: var(--chip-active);
+  --color-heat-zero: var(--heat-zero);
+  --color-heat-pos-1: var(--heat-pos-1);
+  --color-heat-pos-2: var(--heat-pos-2);
+  --color-heat-pos-3: var(--heat-pos-3);
+  --color-heat-pos-4: var(--heat-pos-4);
+  --color-heat-pos-5: var(--heat-pos-5);
+  --color-heat-neg-1: var(--heat-neg-1);
+  --color-heat-neg-2: var(--heat-neg-2);
+  --color-heat-neg-3: var(--heat-neg-3);
+  --color-heat-neg-4: var(--heat-neg-4);
+  --color-heat-neg-5: var(--heat-neg-5);
+  --color-heat-text: var(--heat-text);
   --radius-card: var(--radius-card);
   --radius-control: var(--radius-control);
   --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Barlow Condensed", "Inter Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 

@@ -1076,3 +1076,18 @@ export interface ResearchNote {
   swot: { Strengths: string[]; Weaknesses: string[] };
   missing: string[];
 }
+
+/** Strategy track record (SPEC §19.2). Percent fields are percent points (12.5 = 12.5%). */
+export interface TrackLive {
+  n: number;
+  wins: number;
+  win_rate: number | null;
+  avg_r: number | null;
+  replayed_n: number;
+}
+export interface TrackBacktest {
+  cagr: number | null;
+  excess: number | null;
+  win_rate: number | null;
+  trades: number;
+}

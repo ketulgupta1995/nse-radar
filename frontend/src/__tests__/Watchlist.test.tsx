@@ -4,6 +4,8 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "../api/client";
 import Watchlist from "../pages/Watchlist";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { makeQueryClient } from "../lib/query";
 
 beforeEach(() => {
   localStorage.clear();
@@ -15,7 +17,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const wrap = () => render(<MemoryRouter><Watchlist /></MemoryRouter>);
+const wrap = () => render(<QueryClientProvider client={makeQueryClient()}><MemoryRouter><Watchlist /></MemoryRouter></QueryClientProvider>);
 
 test("shows the empty state", async () => {
   vi.spyOn(api, "get").mockResolvedValue([] as never);

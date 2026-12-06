@@ -1,8 +1,10 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useIsPhone } from "../lib/useIsPhone";
+import { useQueryClient } from "@tanstack/react-query";
+import { useApi } from "../lib/query";
 import { ApiError, api } from "../api/client";
 import type { WatchItem } from "../api/types";
 import Num from "../components/Num";
@@ -14,28 +16,21 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toaster";
 
 export default function Watchlist() {
-  const [items, setItems] = useState<WatchItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const phone = useIsPhone();
-
-  const load = useCallback(() => {
-    api
-      .get<WatchItem[]>("/watchlist")
-      .then(setItems)
-      .catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
-  }, []);
-  useEffect(load, [load]);
+  const qc = useQueryClient();
+  const { data: items, error: loadError } = useApi<WatchItem[]>("/watchlist");
+  const error = loadError ? (loadError instanceof ApiError ? loadError.message : String(loadError)) : null;
 
   const remove = useCallback(async (symbol: string) => {
     try {
       await api.del(`/watchlist/${symbol}`);
-      setItems((cur) => (cur ? cur.filter((i) => i.symbol !== symbol) : cur));
+      qc.setQueryData<WatchItem[]>(["/watchlist"], (cur) => cur?.filter((i) => i.symbol !== symbol));
       toast.success(`${symbol} removed from watchlist`);
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : String(e));
     }
-  }, []);
+  }, [qc]);
 
   const columns = useMemo<ColumnDef<WatchItem>[]>(
     () => [

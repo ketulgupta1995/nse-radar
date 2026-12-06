@@ -7,6 +7,9 @@ export interface ChartColors {
   grid: string;
   up: string;
   down: string;
+  /** Candle body colours (heat step 5): deeper than up/down, which stay bright for wicks and markers. */
+  candleUp: string;
+  candleDown: string;
   accent: string;
   success: string;
   danger: string;
@@ -15,8 +18,8 @@ export interface ChartColors {
 
 /** Used only when a CSS token is missing (e.g. in tests). Mirrors the dark and light tokens in index.css. */
 const FALLBACK: Record<"light" | "dark", ChartColors> = {
-  light: { background: "#ffffff", text: "#1a1d24", muted: "#626b7c", grid: "#dfe2e8", up: "#12805c", down: "#c0392b", accent: "#4f5fe0", success: "#12805c", danger: "#c0392b", crosshair: "#626b7c" },
-  dark: { background: "#171a21", text: "#e6e9ef", muted: "#98a1b3", grid: "#2a2f3a", up: "#3fbf93", down: "#ef6b5c", accent: "#5b6cf0", success: "#3fbf93", danger: "#ef6b5c", crosshair: "#98a1b3" },
+  light: { background: "#ffffff", text: "#1a1d24", muted: "#626b7c", grid: "#dfe2e8", up: "#12805c", down: "#c0392b", candleUp: "#137552", candleDown: "#b02f26", accent: "#4f5fe0", success: "#12805c", danger: "#c0392b", crosshair: "#626b7c" },
+  dark: { background: "#171a21", text: "#e6e9ef", muted: "#98a1b3", grid: "#2a2f3a", up: "#3fbf93", down: "#ef6b5c", candleUp: "#137552", candleDown: "#b02f26", accent: "#5b6cf0", success: "#3fbf93", danger: "#ef6b5c", crosshair: "#98a1b3" },
 };
 
 /** Reads the chart colours from the design tokens on <html>, so the chart follows the theme. */
@@ -31,6 +34,8 @@ export function chartColors(root: HTMLElement = document.documentElement): Chart
     grid: t("--border", fb.grid),
     up: t("--pos", fb.up),
     down: t("--neg", fb.down),
+    candleUp: t("--heat-pos-5", fb.candleUp),
+    candleDown: t("--heat-neg-5", fb.candleDown),
     accent: t("--accent", fb.accent),
     success: t("--success", fb.success),
     danger: t("--danger", fb.danger),
