@@ -1,0 +1,34 @@
+# N035: Foundation: data layer, dark look, base components
+Feature · Depends on: — · Model: sonnet (review: opus)
+
+## Goal
+Lay the ground every §19 page builds on: TanStack Query as the shared data layer, the dark-first market-lab visual language as tokens, and the base components. No page changes their content yet.
+
+## Read first
+SPEC §19 (intro, §19.8), §14, §17.9. nse-radar: `frontend/src/main.tsx`, `frontend/src/App.tsx`, `frontend/src/api/client.ts`, `frontend/src/index.css`, `frontend/src/lib/theme.ts`, `frontend/src/lib/chartTheme.ts`, `frontend/src/components/ui/*`, `frontend/src/components/Num.tsx`. market-lab (reference only, for colours, spacing, tile and chip styling): `web/smart.html`, `web/sector.html` (their `<style>` blocks).
+
+## Facts
+- No query library today: 70 `useEffect`s and 51 `api.get` calls, each page fetching on its own. Data is thrown away on navigation.
+- Theme: `lib/theme.ts` toggles light/dark; light is the default. Fonts: Inter + JetBrains Mono via `@fontsource-variable`.
+
+## Files and requirements
+1. **Dependencies (allowed by this ticket):** `@tanstack/react-query` (pin an exact version at least 2 weeks old), `@fontsource/barlow-condensed` (weights 500/600/700), `d3-hierarchy` (+ `@types/d3-hierarchy`; layout maths only, for the N045 treemap). Nothing else.
+2. **Query client:** `frontend/src/lib/query.ts` exports `queryClient` (staleTime 60 s, gcTime 10 min, `refetchOnWindowFocus: true`, retry 1, never retry a 401) and `useApi<T>(path: string | null, opts?)`, a thin `useQuery` wrapper keyed by path that calls `api.get`. Also `invalidate(prefix: string)`. Wrap the app in `QueryClientProvider` in `main.tsx`. A 401 still goes to the login flow as today.
+3. **Tokens** in `index.css`: dark is the default (light stays selectable; `theme.ts` default flips to dark, a saved choice still wins). Add `--heat-pos-1..5`, `--heat-neg-1..5`, `--heat-zero`, `--tile`, `--tile-border`, `--chip`, `--chip-active`, and `font-display` (Barlow Condensed). Readable in both themes (check contrast for text on every heat step). `chartTheme.ts` reads the new tokens for up/down candles.
+4. **Components** in `frontend/src/components/ui/` (each with a small test):
+   - `Tile` (label, big value through `<Num>`, optional delta and sub-line, optional `onClick`)
+   - `HeatCell` (value → heat step by a symmetric scale prop; shows the value; `title` with the label)
+   - `Treemap` (items `{id, label, size, value}` → `d3-hierarchy` squarified layout, rendered as absolutely positioned `HeatCell`s in a responsive box; labels hide when a cell is too small; `onSelect(id)`)
+   - `Chip` (toggleable, count badge)
+   - `SidePanel` (Radix Dialog from the right at ≥768 px, bottom sheet below; title, close, body, footer slot; Esc and backdrop close)
+   - `PlanBar` (stop · entry · target as one bar with today's price marker; colours from tokens; `<Explain>` text prop). Replace `StopTargetBar` usages with it.
+   - `TrackRecord` (props from §19.2 `live`/`bt12`/`bt4y`; greys `n < 20` with "early days"; replayed count labelled)
+5. Convert **one** existing page to `useApi` as the worked example: `Watchlist.tsx`. Keep its behaviour and tests.
+6. Update AGENTS.md "UI conventions": new pages use `useApi`, the new components, `font-display` for headings/big numbers.
+
+## Tests
+- `useApi` caches across two components with the same path (one request); `invalidate` refetches.
+- Each new component renders in both themes; `SidePanel` is a bottom sheet with `setPhone()`.
+- All checks pass.
+
+## Notes for the planner

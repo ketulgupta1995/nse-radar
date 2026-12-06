@@ -1788,3 +1788,106 @@ Rules for every §18 ticket:
 - Precomputed settings added by §18 (internal, not shown on the Settings page): `swing_radar` (N025), `sector_snapshot` (N030). Each is `{"at": iso time, ...}`.
 - Plain language and `<Explain>` on every number (AGENTS.md UI conventions). Every page works on a phone (§17.9).
 - Disclaimer line on every §18 page or panel that shows signals, scores or backtests: "Educational, rules-based output from public data. Not investment advice."
+
+
+## §19 Redesign: one connected app (N035–N048)
+
+Owner decisions, 2026-12-06 (design session). Problem: the features exist but sit on 17 separate pages, so deciding on one stock means visiting 5–6 of them; the owner has never got past the watchlist (0 positions). The redesign connects everything around one loop, **find → decide → plan → act → review**, used twice a day: **evening** (after the 6 pm refresh: plan tomorrow) and **morning** (check the plan against overnight news).
+
+Rules for every §19 ticket (on top of AGENTS.md and §17):
+- **Build first, deploy once.** No compatibility shims and no redirects: old pages, routes and settings that §19 replaces are deleted, and stored links (`alerts.link` etc.) are rewritten to the new paths by a migration (N047) that reaches Turso at deploy. Every ticket still leaves all tests green.
+- **One idea system.** There are no "screens" anywhere in the UI after N043: only **strategies** (§19.1). The word "screen" survives only in migration code and old ids.
+- **Data layer.** Frontend data goes through TanStack Query (`@tanstack/react-query`, allowed by N035). New pages never use `useEffect` + `api.get`. Old pages are converted when a ticket touches them.
+- **Light routes (§17.5).** Anything over the universe is a job that writes a precomputed table or setting; Vercel routes read one row or a few.
+- **Look.** Dark by default (light theme kept), market-lab's visual language rebuilt as components (§19.8). Every number still goes through `<Num>` with an `<Explain>`.
+- Disclaimer from §18 on every page or panel that shows signals, plans, scores or backtests.
+
+### §19.1 Strategies (N036)
+A **strategy** = buy rule + sell plan + style. It replaces both `screens` (11 rows) and the swing presets file (23 entries).
+
+```sql
+CREATE TABLE strategies (
+  id INTEGER PRIMARY KEY,            -- old screen ids are kept as-is; swing presets get new ids
+  key TEXT NOT NULL UNIQUE,          -- slug; swing presets keep their preset key
+  name TEXT NOT NULL UNIQUE,
+  description TEXT,
+  style TEXT NOT NULL CHECK (style IN ('quality','trend','breakout','pullback','dip','pattern','custom')),
+  entry_rule TEXT NOT NULL,          -- rule JSON (§8.2)
+  exits TEXT NOT NULL,               -- exit list JSON (§12.2), never empty
+  origin TEXT NOT NULL CHECK (origin IN ('screen','swing','user','ai')),
+  enabled INTEGER NOT NULL DEFAULT 1, -- owner's on/off switch; off = never alerts, not in Ideas, not in the model portfolio
+  pinned INTEGER NOT NULL DEFAULT 0,  -- owner forces it to count in every alert mode's gate
+  is_preset INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+```
+- `screen_results` becomes `strategy_results(strategy_id, symbol, as_of, values_json, first_seen)`; `signals.screen_id`/`screen_name` become `strategy_id`/`strategy_name`; `signals.source` gains `'strategy'` and `'replay'`; `positions.source_screen_id` becomes `source_strategy_id`. Old rows keep their ids, so history stays linked.
+- **Exits for migrated screens (Q9a):** the exits of the newest non-weekly backtest whose `entry_rule` equals the screen's rule; if none, by style: quality → Position set, trend → Trend set, breakout → Swing set, dip → Short-dip set (the four `EXIT_SETS` in `frontend/src/lib/backtests.ts`, moved to `backend/app/presets/exit_sets.json` as the single source).
+- **Plans.** A strategy's planned entry/stop/target for a signal come from its own exits (ATR stop/target where present; otherwise the global `atr_stop_multiple` / `signal_target_atr_multiple` settings, as today). `signal_outcomes` are simulated with the strategy's exits through the backtest exit engine (N037).
+- A rule without exits can still be run once as a quick filter (`POST /api/strategies/preview`), but can't be saved.
+
+### §19.2 Track record (N037)
+Every strategy shows, live first:
+```
+live:   {n, wins, win_rate, avg_r, replayed_n}   from signals + signal_outcomes (replayed rows counted separately, labelled "replayed")
+bt12:   {cagr, excess, win_rate, trades}          from the latest weekly 12-month backtest (§6.3 backtests_weekly)
+bt4y:   {cagr, excess, win_rate, trades}          from the latest weekly 4-year backtest
+wf:     {passes: bool, months, as_of}             walk-forward gate (N028 logic): it counted in the latest month using only earlier months
+```
+Sample sizes are always shown; `n < 20` is greyed with "early days".
+Swing strategies' signals are **replayed** from 2026-11-09 (the day screen logging began) with `source='replay'`, so all strategies start equal (Q23).
+
+### §19.3 Alerts (N041)
+- **Discovery alerts are per stock, per day:** one alert "TRENT: 3 strategies (A, B, C) · sector leading · 2% from entry", never one per strategy. Dedupe key `discover:{symbol}:{as_of}`.
+- **Alert mode** (setting `alert_mode`, chosen on the Settings page) decides which stocks get a discovery alert:
+  | mode | rule |
+  |---|---|
+  | `backtest` (A) | flagged by ≥1 enabled strategy whose `bt12.excess > 0` (or pinned) |
+  | `agreement` (B) | flagged by ≥2 enabled strategies, or by 1 while its sector ranks in the top third |
+  | `top5` (C) | all flagged stocks ranked by `agree_count × 2 + sector_rank_score + live win rate`; top 5 only |
+  | `walkforward` (D) | flagged by ≥1 enabled strategy with `wf.passes` (or pinned) |
+  | `watchlist` (E) | no discovery alerts at all |
+  | `combined` (default) | D's gate, then C's top-5 cap |
+- **Watchlist events always alert, in every mode (Q9f):** reached the buy level, near stop (within 2%), stop or target hit, results within 3 days, a material announcement, and an open position's time stop.
+- **Mode comparison (Q9g):** the nightly alerts job also replays the last 14 days of signals under every mode and stores setting `alert_mode_compare` = `{at, days, modes: {mode: {alerts, stocks, avg_return_pct, hit_target_pct}}}` from `signal_outcomes`. Settings shows it as a table.
+
+### §19.4 Precomputed summaries (N039)
+- Table `symbol_summary(symbol TEXT PRIMARY KEY, as_of TEXT NOT NULL, data TEXT NOT NULL)`, rebuilt nightly by job `summaries_build` (after `screens_run`, `signals_track`, `sector_snapshot`) for every symbol in the universe plus watchlist and positions. `data`:
+  `{last_close, change_pct, strategies:[{id,name,style,plan:{entry,stop,target,rr},live:{n,win_rate}}], agree_count, sector:{name, rs_1m, rank, of}, broker:{n, avg_target, upside_pct, latest_date}, next_results, leaders_rank, regime_fit: bool}`.
+- `GET /api/symbols/{sym}/summary` = that row plus the live parts (unseen alert count, watch stage, open position): one row read plus three tiny ones.
+- Setting `home_snapshot` = `{at, regime, plan:[symbol...], leaders:[...], laggards:[...], sectors:[...], changed_overnight:[...]}` written by the same job; `GET /api/home` = it plus the live parts.
+
+### §19.5 Market regime (N042)
+Computed in `summaries_build` from `index_bars` (NIFTY 50, INDIA VIX) and breadth (`frames.load_breadth`):
+`{nifty_vs_200dma_pct, trendiness (efficiency ratio over 20 days, market-lab regime.py), vix, breadth_pct, label, suits: [style...]}`.
+Labels: `trending up` (Nifty > 200-day and trendiness ≥ 0.3) → suits breakout, trend; `choppy` (trendiness < 0.3) → pullback, dip, quality; `falling` (Nifty < 200-day) → quality only; `high fear` (VIX ≥ 20) is added as a flag on any label.
+
+### §19.6 My trades pipeline (N044)
+- `watchlist` gains `strategy_id INTEGER`, `plan_entry REAL`, `plan_stop REAL`, `plan_target REAL`, `starred INTEGER NOT NULL DEFAULT 0` (starred = "act on it tomorrow", Q7e). Adding from a stock or idea copies the plan.
+- **Stage** (computed, not stored): `bought` if there is an open position; `sold` if a position closed in the last 30 days; `ready` if the last close is within 1% of `plan_entry` or past it in the strategy's direction (breakout: at/above; pullback/dip: at/below) and still above `plan_stop`; else `watching`.
+- **"I bought" (Q7f):** `POST /api/positions/quick {symbol, qty?, entry_price?, entry_date?}`; anything missing is filled from the watchlist plan and `suggest()`. The entry checklist becomes optional (link "Add notes"), never required.
+
+### §19.7 Model portfolio (N046)
+A paper portfolio that follows the **enabled** strategies: ₹10,00,000, at most 10 equal-size positions, signals taken in order of `agree_count` then live win rate, each position exited by its strategy's exits, costs from §12.1. Tables `model_trades(id, strategy_id, symbol, entry_date, entry_price, qty, exit_date, exit_price, exit_reason, status)` and `model_equity(day TEXT PRIMARY KEY, equity REAL, nifty REAL)`. Job `model_portfolio` runs nightly; its first run replays the last 12 months (marked `replayed` in the UI until the deploy date), then it advances day by day.
+
+### §19.8 Pages (N040–N047)
+Six menu entries (phone bottom tabs: Home · Ideas · My trades · Markets; More: Strategies · Settings):
+
+| Page | Contents | Replaces |
+|---|---|---|
+| **Home** `/` | regime strip; evening "Plan for tomorrow" / morning "Check" (same plan, plus overnight changes and big gaps); by-stock alert cards; leaders board | Dashboard, Alerts (history moves behind the bell icon at `/alerts`) |
+| **Ideas** `/ideas` | stocks flagged today by enabled strategies, one row per stock, filter by style and agreement, plan and track record inline | Screener results, Swing radar, Logged ideas |
+| **My trades** `/trades` | Watching → Ready → Bought → Sold board, P&L, journal notes | Watchlist, Portfolio, Journal |
+| **Markets** `/markets` | sector heat map, leaders/laggards (1w/1m/3m vs Nifty), broker reports feed, macro (Nifty 50, VIX, crude, USD/INR) | Sectors, Broker reports |
+| **Strategies** `/strategies` | every strategy with track record and on/off/pin; New strategy; backtests and batches; model portfolio | Backtests, Batches, Track record, the rule builder |
+| **Settings** `/settings` | alert mode + comparison; jobs; sources; cloud | Settings, Jobs, Sources |
+| *Stock* `/stock/:symbol` | decision page: summary strip, chart with stop/target boxes, fundamentals, research note, news, one Ask Claude button | Stock |
+
+Clicking a stock anywhere opens a **side panel** (bottom sheet on a phone) with the summary strip and a mini chart; "Open full page" goes to `/stock/:symbol`. The panel's symbol is in the URL (`?peek=SYM`) so it survives a refresh.
+
+Visual language (N035): dark default; tokens for heat colours (5 steps each side), tile and chip surfaces; **Barlow Condensed** for headings and big numbers (Inter body, JetBrains Mono for figures stay). Components: `Tile`, `HeatCell`, `Treemap` (`d3-hierarchy` layout, sector map sized by weight), `Chip`, `SidePanel`, `PlanBar` (stop–entry–target), `TrackRecord`. Allowed new dependencies for §19: `@tanstack/react-query`, `@fontsource/barlow-condensed`, `d3-hierarchy`.
+
+### §19.9 Pre-deploy check (N048)
+NSE refuses the cloud worker (HTTP 403 since 2026-12-03): N038 first tries to fix it on GitHub (proxy rotation, archive host, headers) and always adds a laptop relay as the fallback.
+
+Before deploy, the full app runs against **`turso dev` serving a copy of the restored local DB** (`data/stock.db`, the Dec 2 backup plus the Dec 2–4 catch-up), so migrations 018+ and every route go through the libsql driver, not plain SQLite. No rollback plan: the owner keeps the full local copy and fixes phone issues after deploy.

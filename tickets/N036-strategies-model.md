@@ -1,0 +1,37 @@
+# N036: One strategy system: table, migration and API
+Feature · Depends on: N035 · Model: sonnet (review: opus)
+
+## Goal
+Merge screens and swing presets into one `strategies` table (§19.1), migrate every reference, and serve it through `/api/strategies`. After this ticket the backend has no separate screen or swing-preset concept; the existing pages keep working through the new API until N043/N046 replace them.
+
+## Read first
+SPEC §19.1, §10, §12.2, §16, §4 (migrations). nse-radar: `backend/app/schema.sql`, `backend/app/db.py` (`_migrate`, `SCHEMA_VERSION`, migrations folder), `backend/app/presets/screens.json`, `backend/app/presets/swing_strategies.json`, `backend/app/backtest/swing_presets.py`, `backend/app/api/screens.py`, `backend/app/api/swing_presets.py`, `backend/app/api/backtests.py` (`/screens/{id}/backtest`), `backend/app/jobs/defs/screens_run.py`, `backend/app/jobs/defs/swing_radar.py`, `backend/app/jobs/defs/backtests_weekly.py` (`_setup_for`), `backend/app/signals/*`, `backend/app/alerts/scanners/screens.py`, `screen_left.py`, `frontend/src/lib/backtests.ts` (`EXIT_SETS`).
+
+## Facts
+- `screens(id, name UNIQUE, description, rule, is_preset, created_by, created_at, updated_at)`: 11 rows on the live DB, ids 2,3,5,7,8,9,10,11,13,14,15. `screen_results` PK `(screen_id, symbol)`.
+- `signals` is **append-only** (triggers `signals_no_update`, `signals_no_delete`); `source IN ('screen','shortlist')`, `screen_id` has no FK. 1,559 rows live. Changing the CHECK needs a table rebuild: create the new table, copy, drop the old one, recreate the triggers (DROP TABLE isn't blocked by the delete trigger). Check that Turso accepts the rebuild in one migration (§17.11: DDL caveats).
+- Swing presets: 23 entries in `presets/swing_strategies.json` with fields `key, name, description, entry_rule, exits`.
+- Live schema is v17; this is migration **018**.
+
+## Files and requirements
+1. **Migration 018** (`backend/app/migrations/018_strategies.sql` or the repo's pattern): create `strategies` (§19.1 DDL); copy screens keeping ids (`origin='screen'`, `key` = slug of name, `style` from a mapping in the migration's Python step: see 3); rebuild `screen_results` → `strategy_results`, `signals` (columns `strategy_id`, `strategy_name`, source CHECK gains `'strategy','replay'`, triggers recreated), `positions.source_screen_id` → `source_strategy_id`; drop `screens`. Settings keys mentioning screens (`screen_last_runs`) are renamed (`strategy_last_runs`).
+2. **Seeding** (`db.init_db`): swing presets from the JSON become rows with `origin='swing'`, `is_preset=1`, insert-or-ignore by `key`. `presets/screens.json` becomes `presets/strategies.json` holding the 11 screen presets **with** `style` and `exits`; `swing_strategies.json` gains `style`. Remove the screen-preset seeding.
+3. **Exits for the migrated screens:** newest non-weekly backtest with an equal `entry_rule` (reuse `_setup_for`'s comparison) → its `exits`; else the style's set from new `backend/app/presets/exit_sets.json` (`swing`, `trend`, `position`, `short_dip`, copied from `EXIT_SETS`). Style mapping for the 11 presets: Quality in uptrend, Quality trend riders, Steady quality leaders, Promoters buying in uptrend → quality; Breadth trend riders, Leaders in leading industries, Results winners → trend; Breakout on volume, 52-week high breakout, Tight base near highs → breakout; Short dip in uptrend → dip. A user-made screen gets `custom` + the swing set.
+4. **API** (new `backend/app/api/strategies.py`; delete `api/screens.py` routes for screens and `api/swing_presets.py`, keep `/indicators`, `/rules/ops`, `/rules/describe`, `/shortlist`, `/score/components` by moving them to a module that fits):
+   - `GET /api/strategies` → `[{id, key, name, description, style, origin, enabled, pinned, is_preset, entry_rule, exits}]` (track record fields come in N037)
+   - `POST /api/strategies` `{name, description?, style, entry_rule, exits}` (exits required, non-empty, validated like backtests) · `PUT /api/strategies/{id}` · `DELETE /api/strategies/{id}` (presets can't be deleted, only disabled)
+   - `PATCH /api/strategies/{id}` `{enabled?, pinned?}`
+   - `POST /api/strategies/preview` `{entry_rule}` → `{run_id}` (the old screen preview job, renamed)
+   - `POST /api/strategies/{id}/run` · `GET /api/strategies/{id}/results` · `POST /api/strategies/{id}/backtest` (as the screen routes did)
+   Add every route to `LIGHT` / `docs/CLOUD_ROUTES.md`.
+5. **Jobs and scanners:** `screens_run` → `strategies_run` (runs enabled strategies); `swing_radar` reads strategies with `origin='swing'`; `backtests_weekly` covers every enabled strategy (both windows); `signals` logging writes `source='strategy'` with `strategy_id`, plans from the strategy's exits (§19.1 "Plans"). Alert scanners `screens`/`screen_left` follow the rename (their output is replaced in N041).
+6. **Frontend:** only what's needed to keep current pages working: switch API calls to `/strategies...`, rename types (`Screen` → `Strategy`). No new UI.
+
+## Tests
+- Migration on a fixture DB at v17 with screens, results, signals, positions and a backtest: ids kept, signals intact and still append-only (update/delete raise), exits chosen from the backtest when one matches and from the style otherwise, `screens` gone.
+- Seeding is idempotent; 34 strategies on a fresh DB.
+- API: create without exits → 400; preset delete → 400; patch enabled.
+- `strategies_run` skips disabled strategies; weekly backtests cover enabled ones.
+- All checks pass.
+
+## Notes for the planner

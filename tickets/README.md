@@ -49,7 +49,26 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N032 | Research note (no Wikipedia) | N029, N030, N031 | sonnet | done |
 | N033 | News tags and move since the headline | — | sonnet | done |
 | N034 | Batch overview page | N024, N027, N028 | sonnet | done |
+| N035 | Foundation: data layer, dark look, base components | — | sonnet → opus review | todo |
+| N036 | One strategy system: table, migration and API | N035 | sonnet → opus review | todo |
+| N037 | Track record per strategy and swing signal replay | N036 | sonnet → opus review | todo |
+| N038 | Fill the data gaps: NSE from the laptop, macro series | — | Opus + owner | todo |
+| N039 | Precomputed stock summaries, regime and home snapshot | N037, N038 | sonnet → opus review | todo |
+| N040 | Stock decision page and side panel | N039 | sonnet → opus review | todo |
+| N041 | Alert modes, per-stock alerts and mode comparison | N039 | sonnet → opus review | todo |
+| N042 | Home: regime strip, plan and check, alert cards, leaders | N040, N041 | sonnet → opus review | todo |
+| N043 | Ideas page and New strategy | N040 | sonnet → opus review | todo |
+| N044 | My trades pipeline and "I bought" | N040 | sonnet → opus review | todo |
+| N045 | Markets page | N039 | sonnet → opus review | todo |
+| N046 | Strategies page and model portfolio | N037, N043 | sonnet → opus review | todo |
+| N047 | Six-page navigation and cleanup | N042–N046 | sonnet → opus review | todo |
+| N048 | Pre-deploy check on a local Turso, then deploy | N047 | Opus + owner | todo |
 
 N012–N017 don't depend on the cloud tickets and can run while N001 waits on the owner.
 
 N022–N033 port market-lab's daily-data features (SPEC §18). Implemented by Sonnet one at a time; an Opus session reviews each diff and commits it.
+
+
+## The redesign (N035–N048, SPEC §19)
+
+Decided in the 2026-12-06 design session. Built in full, deployed once (N048). For each "sonnet → opus review" ticket: a Sonnet session implements it (AGENTS.md, one commit), then an Opus session reviews that commit against the ticket and SPEC §19 and fixes or sends back what's wrong. The next ticket starts only after the review passes and all checks are green.
