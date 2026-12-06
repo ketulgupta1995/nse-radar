@@ -159,7 +159,7 @@ export default function TrackRecord() {
             </p>
           </Card>
 
-          <Link to="/ideas" className="inline-flex items-center gap-1 text-sm">
+          <Link to="/ideas?view=history" className="inline-flex items-center gap-1 text-sm">
             See every logged idea <ArrowRight size={14} aria-hidden />
           </Link>
         </>

@@ -54,10 +54,10 @@ beforeEach(() => {
   });
 });
 
-const view = () =>
+const view = (url = "/ideas") =>
   render(
     <QueryClientProvider client={makeQueryClient()}>
-      <MemoryRouter><Ideas /><Where /></MemoryRouter>
+      <MemoryRouter initialEntries={[url]}><Ideas /><Where /></MemoryRouter>
     </QueryClientProvider>,
   );
 const ideaCalls = () => spy.mock.calls.map((c) => String(c[0])).filter((p) => p.startsWith("/ideas"));
@@ -97,7 +97,7 @@ test("clicking a row opens the side panel through ?peek", async () => {
   view();
   await waitFor(() => expect(symbols().length).toBe(3));
   fireEvent.click(screen.getByText("ITC Ltd"));
-  expect(screen.getByTestId("where").textContent).toBe("/?peek=ITC");
+  expect(screen.getByTestId("where").textContent).toBe("/ideas?peek=ITC");
 });
 
 test("a phone shows cards", async () => {
@@ -113,4 +113,21 @@ test("the History tab shows logged and replayed ideas", async () => {
   fireEvent.click(screen.getByRole("tab", { name: "History" }));
   await waitFor(() => expect(spy.mock.calls.some((c) => String(c[0]).startsWith("/signals/ideas"))).toBe(true));
   expect(screen.getByText(/Rows marked "replayed"/)).toBeTruthy();
+});
+
+test("a link with ?style= lands filtered, and ?view=history opens History", async () => {
+  view("/ideas?style=trend");
+  await waitFor(() => expect(ideaCalls()).toContain("/ideas?style=trend"));
+  expect(screen.getByRole("button", { name: "Trend" }).getAttribute("aria-pressed")).toBe("true");
+  cleanup();
+  view("/ideas?min_agree=2&strategy=7");
+  await waitFor(() => expect(ideaCalls()).toContain("/ideas?min_agree=2&strategy=7"));
+  expect(screen.getByRole("button", { name: "2+ strategies agree" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: /One strategy/ }));
+  expect(screen.getByTestId("where").textContent).toBe("/ideas?min_agree=2");
+  cleanup();
+  view("/ideas?view=history");
+  expect(screen.getByRole("tab", { name: "History" }).getAttribute("aria-selected")).toBe("true");
+  fireEvent.click(screen.getByRole("tab", { name: "Today" }));
+  expect(screen.getByTestId("where").textContent).toBe("/ideas");
 });

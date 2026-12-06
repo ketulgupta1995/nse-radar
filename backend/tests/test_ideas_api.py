@@ -79,7 +79,15 @@ def test_forming_rows(client):
     assert f["plan"] == {"entry": 100.0, "stop": 94.0, "target": 118.0, "rr": 3.0}
     assert f["trigger"] == 100.0 and f["dist_pct"] == 2.0 and f["sector"]["name"] == "Alpha"
     assert rows[2]["sector"] is None  # no summary row for HHH yet
+    assert f["regime_fit"] is False  # no regime stored yet
     only = client.get("/api/ideas?style=quality").json()["rows"]
     assert [x["symbol"] for x in only] == []  # forming setups only suit breakout
     assert [x["symbol"] for x in client.get("/api/ideas?min_agree=2").json()["rows"]] == []
     assert "FFF" in [x["symbol"] for x in client.get("/api/ideas?style=breakout").json()["rows"]]
+
+
+def test_forming_rows_fit_the_regime_by_their_own_style(client):
+    _seed({"FFF": _row([], fit=False)})
+    db.set_setting("swing_radar", {"at": "x", "as_of": "2026-11-06", "rows": [_forming("FFF")]})
+    db.set_setting("home_snapshot", {"regime": {"label": "trending up", "suits": ["breakout", "trend"]}})
+    assert client.get("/api/ideas").json()["rows"][0]["regime_fit"] is True

@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { IdeaRow, IdeasList, StrategyStyle } from "@/api/types";
 import Explain from "@/components/Explain";
 import Num from "@/components/Num";
@@ -103,15 +103,40 @@ function Record({ row }: { row: IdeaRow }) {
 
 const sortAgree = (a: IdeaRow, b: IdeaRow) => a.agree_count - b.agree_count;
 
+const isStyle = (v: string | null): v is StrategyStyle => STYLES.includes(v as StrategyStyle);
+
+/** Sets or clears URL params, keeping the rest (the History filters and `?peek=` live there too). */
+function useParam() {
+  const [params, setParams] = useSearchParams();
+  const set = (key: string, value: string) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        return next;
+      },
+      { replace: true },
+    );
+  return [params, set] as const;
+}
+
 function Flagged() {
-  const [style, setStyle] = useState<StrategyStyle | "">("");
-  const [agree2, setAgree2] = useState(false);
+  // the style lives in the URL so links such as Home's "suits the market" chips (/ideas?style=trend) land filtered
+  const [params, setParam] = useParam();
+  const raw = params.get("style");
+  const style: StrategyStyle | "" = isStyle(raw) ? raw : "";
+  const setStyle = (s: StrategyStyle | "") => setParam("style", s);
+  const agree2 = Number(params.get("min_agree") ?? "1") >= 2;
+  const setAgree2 = (on: boolean) => setParam("min_agree", on ? "2" : "");
+  const strategy = /^\d+$/.test(params.get("strategy") ?? "") ? params.get("strategy") : null;
   const [fitOnly, setFitOnly] = useState(false);
   const { open } = usePeek();
 
   const q = new URLSearchParams();
   if (style) q.set("style", style);
   if (agree2) q.set("min_agree", "2");
+  if (strategy) q.set("strategy", strategy);
   const qs = q.toString();
   const { data, isLoading, error } = useApi<IdeasList>(`/ideas${qs ? `?${qs}` : ""}`);
   const rows = useMemo(() => (data?.rows ?? []).filter((r) => !fitOnly || r.regime_fit), [data, fitOnly]);
@@ -208,6 +233,11 @@ function Flagged() {
         <Chip active={fitOnly} title={HELP.fit} onClick={() => setFitOnly(!fitOnly)}>
           Suits the market now
         </Chip>
+        {strategy && (
+          <Chip active title="Only stocks this strategy flagged. Click to show every strategy." onClick={() => setParam("strategy", "")}>
+            One strategy ×
+          </Chip>
+        )}
         {data?.as_of && <span className="ml-auto text-xs text-muted-foreground">As of {data.as_of}</span>}
       </div>
       {error ? (
@@ -230,7 +260,10 @@ function Flagged() {
 type Tab = "today" | "history";
 
 export default function Ideas() {
-  const [tab, setTab] = useState<Tab>("today");
+  // `?view=history` opens the History tab, so other pages can link straight to it
+  const [params, setParam] = useParam();
+  const tab: Tab = params.get("view") === "history" ? "history" : "today";
+  const setTab = (t: Tab) => setParam("view", t === "history" ? t : "");
   return (
     <div>
       <h1 className="font-display">Ideas</h1>

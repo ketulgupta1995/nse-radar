@@ -2,7 +2,7 @@
 
 `POST /api/strategies/preview` enqueues this job instead of scanning on the request (a scan loads a
 frame per universe stock). Each matching stock becomes one `ok` item: key = symbol, detail = the JSON
-of its indicator values, so the Screener reads the result from `GET /api/jobs/runs/{id}/items`.
+of its indicator values, so the New strategy page reads the result from `GET /api/jobs/runs/{id}/items`.
 Nothing is saved to `strategy_results`.
 """
 

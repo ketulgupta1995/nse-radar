@@ -10,7 +10,7 @@ import sqlite3
 from fastapi import APIRouter, Query
 
 from app import db
-from app.analytics import frames
+from app.analytics import frames, summaries
 
 router = APIRouter()
 
@@ -50,7 +50,7 @@ def _flagged(sym: str, name: str | None, d: dict) -> dict:
     }  # fmt: skip
 
 
-def _forming(r: dict, d: dict | None) -> dict:
+def _forming(r: dict, d: dict | None, fits: bool) -> dict:
     d = d or {}
     stop, target, entry = r.get("stop"), r.get("target"), r.get("trigger")
     risk = (entry - stop) if entry is not None and stop is not None else None
@@ -60,7 +60,7 @@ def _forming(r: dict, d: dict | None) -> dict:
     return {
         "symbol": r["symbol"], "name": r.get("name") or r["symbol"], "state": "forming",
         "agree_count": 0, "strategies": [], "plan": plan, "best_strategy_id": None,
-        "sector": d.get("sector"), "regime_fit": bool(d.get("regime_fit")),
+        "sector": d.get("sector"), "regime_fit": fits,
         "leaders_rank": d.get("leaders_rank"), "live": {"n": 0, "win_rate": None},
         "last_close": r.get("close"), "change_pct": d.get("change_pct"),
         "trigger": entry, "dist_pct": r.get("dist_pct"),
@@ -94,6 +94,10 @@ def ideas(
     """`{as_of, rows}`: flagged stocks (most agreeing strategies first), then forming setups."""
     radar = frames.setting("swing_radar") or {}
     forming = {r["symbol"]: r for r in radar.get("rows", []) if r.get("state") == "forming"}
+    # A forming row has no strategy, so the summary's regime_fit is always false: judge its own style
+    # against today's regime instead (one more settings row, only when there are forming rows).
+    regime = ((frames.setting(summaries.HOME_KEY) or {}).get("regime") or {}) if forming else {}
+    fits = FORMING_STYLE in (regime.get("suits") or [])
     marks = ",".join("?" for _ in forming)
     sql = (
         "SELECT m.symbol, m.as_of, m.data, s.name FROM symbol_summary m "
@@ -115,10 +119,10 @@ def ideas(
         if d.get("agree_count"):
             out[r["symbol"]] = _flagged(r["symbol"], r["name"], d)
         elif r["symbol"] in forming:
-            out[r["symbol"]] = _forming(forming[r["symbol"]], d)
+            out[r["symbol"]] = _forming(forming[r["symbol"]], d, fits)
     seen = set(out)
     for sym, r in forming.items():  # forming stocks with no summary row yet
         if sym not in seen:
-            out[sym] = _forming(r, None)
+            out[sym] = _forming(r, None, fits)
     rows = sorted((r for r in out.values() if _keep(r, style, min_agree, strategy)), key=_order)
     return {"as_of": as_of or radar.get("as_of"), "rows": rows}

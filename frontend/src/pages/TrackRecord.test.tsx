@@ -76,6 +76,6 @@ test("links to the logged ideas page instead of listing them", async () => {
   const spy = mock([idea]);
   view();
   await waitFor(() => expect(screen.getByText("too early")).toBeTruthy());
-  expect(screen.getByRole("link", { name: /See every logged idea/ }).getAttribute("href")).toBe("/ideas");
+  expect(screen.getByRole("link", { name: /See every logged idea/ }).getAttribute("href")).toBe("/ideas?view=history");
   expect(ideaCalls(spy)).toEqual([]);
 });
