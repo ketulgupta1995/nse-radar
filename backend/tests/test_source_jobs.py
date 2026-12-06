@@ -135,7 +135,7 @@ def test_job_names_titles_and_metadata():
     j = jobs_registry.get("bars.fakesym")
     assert j.title == "Fake symbols: daily prices (all)"
     assert (j.group, j.stage, j.lane) == ("source:fakesym", 1, "background")
-    assert j.followups == ("event_factors", "price_checks", "screens_run")
+    assert j.followups == ("event_factors", "price_checks", "strategies_run")
     assert jobs_registry.get("announcements.fakesym.watch").followups == ("alerts_scan",)
     assert jobs_registry.get("announcements.fakesym.watch").stage == 3
     assert jobs_registry.get("actions.fakesym").stage == 2
@@ -332,7 +332,7 @@ def test_retry_keys_override():
 
 
 def test_followups_only_when_rows_stored():
-    for name in ("event_factors", "price_checks", "screens_run"):
+    for name in ("event_factors", "price_checks", "strategies_run"):
         jobs_registry.register(
             jobs_registry.JobDef(name, name, "stub", lambda ctx: None, {"kind": "manual"})
         )
@@ -349,7 +349,7 @@ def test_followups_only_when_rows_stored():
     with db.tx() as c:
         c.execute("DELETE FROM source_fetch")
     run("bars.fakesym")
-    assert sorted(queued()) == ["event_factors", "price_checks", "screens_run"]
+    assert sorted(queued()) == ["event_factors", "price_checks", "strategies_run"]
 
 
 # ---- re-download after a recent split/bonus ----

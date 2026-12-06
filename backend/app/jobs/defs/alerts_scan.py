@@ -44,7 +44,8 @@ register(
     JobDef(
         name="alerts_scan",
         title="Check for alerts",
-        description="Looks for stops and targets hit, new announcements, new screen matches and stale data.",
+        description="Looks for stops and targets hit, new announcements, new strategy matches and "
+        "stale data.",
         fn=run,
         default_schedule={"kind": "interval", "interval_min": 60},
         stage=8,

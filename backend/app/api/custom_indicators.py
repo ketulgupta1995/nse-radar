@@ -104,13 +104,15 @@ def reject(cid: int) -> dict:
 def delete(cid: int) -> dict:
     with db.tx() as c:
         row = _get_row(c, cid)
-        for s in c.execute("SELECT name, rule FROM screens"):
+        for s in c.execute("SELECT name, entry_rule, exits FROM strategies"):
             try:
-                used = _uses(json.loads(s["rule"]), row["name"])
+                used = _uses(json.loads(s["entry_rule"]), row["name"]) or _uses(
+                    json.loads(s["exits"]), row["name"]
+                )
             except ValueError:
                 used = False
             if used:
-                raise HTTPException(400, f"The screen '{s['name']}' uses this indicator.")
+                raise HTTPException(400, f"The strategy '{s['name']}' uses this indicator.")
         c.execute("DELETE FROM custom_indicators WHERE id=?", (cid,))
     ci.unregister_custom(row["name"])
     return {"deleted": cid}

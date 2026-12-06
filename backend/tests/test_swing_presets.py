@@ -1,34 +1,44 @@
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
 
+from app import db
 from app.analytics import rules
-from app.backtest import swing_presets
+from app.backtest import exits as exits_mod
 
-PRESETS = swing_presets.load()
+PRESETS = json.loads((db.PRESETS_DIR / "swing_strategies.json").read_text(encoding="utf-8"))
+STYLES = {"quality", "trend", "breakout", "pullback", "dip", "pattern", "custom"}
 
 
 def test_there_are_23_valid_presets():
     assert len(PRESETS) == 23
-    assert len({p["key"] for p in PRESETS}) == 23
+    assert len({p["key"] for p in PRESETS}) == 23 == len({p["name"] for p in PRESETS})
     for p in PRESETS:
+        assert set(p) == {"key", "name", "description", "style", "entry_rule", "exits"}
+        assert p["style"] in STYLES
         rules.validate_rule(p["entry_rule"])
         assert p["exits"] and p["description"]
+        for e in p["exits"]:
+            exits_mod.resolve_params(exits_mod.EXITS[e["type"]], e.get("params", {}))
 
 
-def test_route_returns_presets(client):
-    r = client.get("/api/backtests/swing-presets")
-    assert r.status_code == 200
-    assert [p["key"] for p in r.json()] == [p["key"] for p in PRESETS]
+def test_screen_presets_and_exit_sets_are_valid():
+    screens = json.loads((db.PRESETS_DIR / "strategies.json").read_text(encoding="utf-8"))
+    assert len(screens) == 11 and all(p["style"] in STYLES for p in screens)
+    sets = json.loads((db.PRESETS_DIR / "exit_sets.json").read_text(encoding="utf-8"))
+    assert set(sets) == {"swing", "trend", "position", "short_dip"}
+    for p in [*screens, *({"exits": v} for v in sets.values())]:
+        for e in p["exits"]:
+            exits_mod.resolve_params(exits_mod.EXITS[e["type"]], e.get("params", {}))
 
 
-def test_broken_preset_is_rejected():
-    with pytest.raises(rules.RuleError):
-        swing_presets._check({"key": "x", "name": "x", "description": "x",
-                              "entry_rule": {"all": []}, "exits": []})
-    with pytest.raises(ValueError):
-        swing_presets._check({"key": "x", "name": "x", "description": "x",
-                              "entry_rule": PRESETS[0]["entry_rule"], "exits": [{"type": "nope"}]})
+def test_swing_presets_are_strategies(client):
+    r = client.get("/api/strategies")
+    swing = [s for s in r.json() if s["origin"] == "swing"]
+    assert [s["key"] for s in swing] == [p["key"] for p in PRESETS]
+    assert all(s["is_preset"] and s["enabled"] for s in swing)
 
 
 def _frame(seed: int) -> pd.DataFrame:

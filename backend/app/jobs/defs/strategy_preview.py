@@ -1,15 +1,15 @@
-"""Preview an unsaved screen rule over the whole universe (SPEC §10, §17.5).
+"""Preview an unsaved buy rule over the whole universe (SPEC §10, §17.5).
 
-`POST /api/screens/preview` enqueues this job instead of scanning on the request (a scan loads a
+`POST /api/strategies/preview` enqueues this job instead of scanning on the request (a scan loads a
 frame per universe stock). Each matching stock becomes one `ok` item: key = symbol, detail = the JSON
 of its indicator values, so the Screener reads the result from `GET /api/jobs/runs/{id}/items`.
-Nothing is saved to `screen_results`.
+Nothing is saved to `strategy_results`.
 """
 
 import json
 
 from app import db, timeutil
-from app.analytics import screens
+from app.analytics import strategies
 from app.jobs.context import JobContext
 from app.jobs.registry import JobDef, register
 
@@ -27,7 +27,7 @@ def _save_matches(run_id: int, rows: list[dict]) -> None:
 
 
 def run(ctx: JobContext) -> str | None:
-    rows = screens.scan(ctx.params.get("rule") or {}, ctx)  # a bad rule fails the run with its message
+    rows = strategies.scan(ctx.params.get("rule") or {}, ctx)  # a bad rule fails the run with its message
     ctx.check_stop()
     _save_matches(ctx.run_id, rows)
     return f"{len(rows)} {'stock matches' if len(rows) == 1 else 'stocks match'}"
@@ -35,8 +35,8 @@ def run(ctx: JobContext) -> str | None:
 
 register(
     JobDef(
-        name="screen_preview",
-        title="Preview a screen",
+        name="strategy_preview",
+        title="Preview a strategy rule",
         description="Checks a rule against every stock in the universe without saving it "
         "(the Preview button).",
         fn=run,

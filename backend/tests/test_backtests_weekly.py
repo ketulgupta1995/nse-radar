@@ -2,6 +2,7 @@ import json
 from datetime import date, datetime
 
 import pytest
+from strategy_util import add_strategy
 
 from app import db, timeutil
 from app.jobs import scheduler
@@ -14,12 +15,10 @@ RULE = {"all": [{"left": {"ind": "rsi", "params": {"n": 14}}, "op": "<", "right"
 def _db():
     db.init_db()
     with db.tx() as c:
-        c.execute("DELETE FROM screens")
+        c.execute("DELETE FROM strategies")
         c.execute("DELETE FROM backtests")
-        c.execute(
-            "INSERT INTO screens(name, rule, created_at, updated_at) VALUES ('Dips', ?, 'x', 'x')",
-            (json.dumps(RULE),),
-        )
+        add_strategy(c, "Dips", RULE)
+        add_strategy(c, "Off", RULE, enabled=0)
 
 
 def _rows():

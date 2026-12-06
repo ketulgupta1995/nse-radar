@@ -57,8 +57,8 @@ LIGHT = [
     "/api/research-note/{sym}",
     "/api/indicators",
     "/api/rules/ops",
-    "/api/screens",
-    "/api/screens/{screen_id}/results",
+    "/api/strategies",
+    "/api/strategies/{strategy_id}/results",
     "/api/shortlist",
     "/api/score/components",
     "/api/dashboard",
@@ -86,7 +86,6 @@ LIGHT = [
     "/api/backtests/exits",
     "/api/backtests/batches",
     "/api/backtests/batch/{run_id}",
-    "/api/backtests/swing-presets",
     "/api/backtests/batch/{run_id}/walk-forward?look=3&top=2",
     "/api/backtests/{backtest_id}",
     "/api/swing/radar",
@@ -158,10 +157,10 @@ def _seed() -> dict:
             "VALUES ('t','S01',?,1,?,?)",
             [(e, 100.0 + i * 10, 10.0 + i) for i, e in enumerate(ends)],
         )
-        sid = c.execute("SELECT id FROM screens ORDER BY id LIMIT 1").fetchone()["id"]
-        ids["screen_id"] = sid
+        sid = c.execute("SELECT id FROM strategies ORDER BY id LIMIT 1").fetchone()["id"]
+        ids["strategy_id"] = sid
         c.executemany(
-            "INSERT INTO screen_results(screen_id, symbol, as_of, values_json, first_seen) "
+            "INSERT INTO strategy_results(strategy_id, symbol, as_of, values_json, first_seen) "
             "VALUES (?,?,?,?,?)",
             [(sid, s, DAYS[-1], "{}", "2026-11-01") for s in SYMS],
         )
@@ -188,9 +187,10 @@ def _seed() -> dict:
             )
         for i, s in enumerate(SYMS):
             sig = c.execute(
-                "INSERT INTO signals(source, screen_id, screen_name, symbol, as_of, reasons, planned_entry, "
-                "atr14, planned_stop, planned_target, exit_config, score_weights, app_version, bars_as_of, "
-                "created_at) VALUES ('screen',?,'scr',?,?,'[]',100,2,96,108,'{}','{}','t',?,'x')",
+                "INSERT INTO signals(source, strategy_id, strategy_name, symbol, as_of, reasons, "
+                "planned_entry, atr14, planned_stop, planned_target, exit_config, score_weights, "
+                "app_version, bars_as_of, created_at) "
+                "VALUES ('screen',?,'scr',?,?,'[]',100,2,96,108,'{}','{}','t',?,'x')",
                 (sid, s, DAYS[-20 + i % 10], DAYS[-1]),
             ).lastrowid
             c.execute(
@@ -245,7 +245,7 @@ def _seed() -> dict:
             "INSERT INTO ai_requests(kind, prompt, status, created_at) VALUES ('stock_brief','p','done','x')"
         ).lastrowid
     frames.invalidate()
-    assert score.save_prices() == N_SYMBOLS  # what the screens_run job leaves for the shortlist
+    assert score.save_prices() == N_SYMBOLS  # what the strategies_run job leaves for the shortlist
     sec = {"name": "Oil Gas & Consumable Fuels", "n": 3, "ret": {}, "rank": {"m3": 1},
            "vs_market": {"d1": 1.0, "m1": 2.0, "m3": 4.0}, "breadth": 50.0, "rank_history": []}  # fmt: skip
     snap = {"at": "x", "as_of": DAYS[-1], "market": {"n": 60, "ret": {}}, "sectors": [sec],

@@ -1,4 +1,4 @@
-import type { Backtest, BacktestConfig, BacktestTrade, ExitDefInfo, ExitSpec, Screen } from "../api/types";
+import type { Backtest, BacktestConfig, BacktestTrade, ExitDefInfo, ExitSpec, Strategy } from "../api/types";
 import { emptyRule } from "./rules";
 
 export const DEFAULT_EXITS: ExitSpec[] = [
@@ -221,14 +221,14 @@ export function buildVariations(
   return { configs, names: values.map((v) => `${name || "Backtest"} · ${option.short} ${v}`) };
 }
 
-/** One config per screen: its rule as the entry rule, everything else from the form. */
+/** One config per strategy: its rule as the entry rule, everything else from the form. */
 export function buildScreenBatch(
   base: FormConfig,
-  screens: Pick<Screen, "name" | "rule">[],
+  screens: Pick<Strategy, "name" | "entry_rule">[],
   exitSet = "custom exits",
 ): { configs: BacktestConfig[]; names: string[] } {
   return {
-    configs: screens.map((s) => ({ ...structuredClone(base), entry_rule: structuredClone(s.rule) })),
+    configs: screens.map((s) => ({ ...structuredClone(base), entry_rule: structuredClone(s.entry_rule) })),
     names: screens.map((s) => `${s.name} · ${exitSet}`),
   };
 }

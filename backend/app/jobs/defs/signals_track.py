@@ -13,11 +13,11 @@ log = logging.getLogger(__name__)
 
 def run(ctx: JobContext) -> str | None:
     ctx.set_total(2)
-    logged = {"screen": 0, "shortlist": 0}
+    logged = {"strategy": 0, "shortlist": 0}
     try:
         shortlist = score.score_candidates()
         logged = signal_log.log_signals(shortlist)
-        ctx.item("log", "ok", f"{logged['screen']} screen, {logged['shortlist']} shortlist")
+        ctx.item("log", "ok", f"{logged['strategy']} strategy, {logged['shortlist']} shortlist")
     except Exception as e:  # logging failing must not stop outcomes from advancing
         log.exception("signal logging failed")
         ctx.item("log", "failed", f"{type(e).__name__}: {e}")
@@ -28,9 +28,9 @@ def run(ctx: JobContext) -> str | None:
     except Exception as e:
         log.exception("signal outcomes failed")
         ctx.item("outcomes", "failed", f"{type(e).__name__}: {e}")
-    new = logged["screen"] + logged["shortlist"]
+    new = logged["strategy"] + logged["shortlist"]
     return (
-        f"logged {new} new ({logged['screen']} screen, {logged['shortlist']} shortlist); "
+        f"logged {new} new ({logged['strategy']} strategy, {logged['shortlist']} shortlist); "
         f"open {counts['open']}, closed {counts['closed']}"
     )
 

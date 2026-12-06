@@ -150,7 +150,7 @@ def world(client, monkeypatch):
 def add_signal(as_of: str, cfg=CFG) -> int:
     with db.tx() as c:
         cur = c.execute(
-            "INSERT INTO signals(source, screen_id, symbol, as_of, reasons, planned_entry, atr14, "
+            "INSERT INTO signals(source, strategy_id, symbol, as_of, reasons, planned_entry, atr14, "
             "planned_stop, planned_target, exit_config, score_weights, app_version, bars_as_of, created_at) "
             "VALUES ('shortlist',0,'S00',?, '[]',100,2,96,108,?, '{}','x',?,'t')",
             (as_of, json.dumps(cfg), as_of),

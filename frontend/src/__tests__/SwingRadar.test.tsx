@@ -30,7 +30,7 @@ const radar: Radar = {
 function mock() {
   return vi.spyOn(api, "get").mockImplementation((path: string) => {
     if (path === "/swing/radar") return Promise.resolve(radar);
-    if (path === "/backtests/swing-presets") return Promise.resolve([{ key: "breakout20", name: "20-day breakout" }]);
+    if (path === "/strategies") return Promise.resolve([{ key: "breakout20", name: "20-day breakout", origin: "swing" }]);
     return Promise.reject(new Error(path));
   });
 }

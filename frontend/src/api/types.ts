@@ -475,19 +475,27 @@ export interface RuleOp {
   words: string;
 }
 
-export interface Screen {
+export type StrategyStyle = "quality" | "trend" | "breakout" | "pullback" | "dip" | "pattern" | "custom";
+
+/** SPEC §19.1: buy rule + sell plan + style. `describe`, `last_run_as_of` and `count` are extras for the Screener. */
+export interface Strategy {
   id: number;
+  key: string;
   name: string;
   description: string | null;
-  rule: import("../lib/rules").Rule;
-  describe: string;
+  style: StrategyStyle;
+  origin: "screen" | "swing" | "user" | "ai";
+  enabled: boolean;
+  pinned: boolean;
   is_preset: boolean;
-  created_by: string;
+  entry_rule: import("../lib/rules").Rule;
+  exits: ExitSpec[];
+  describe: string;
   last_run_as_of: string | null;
   count: number;
 }
 
-export interface ScreenResult {
+export interface StrategyResult {
   symbol: string;
   name: string | null;
   values: Record<string, number | null>;
@@ -496,14 +504,14 @@ export interface ScreenResult {
   reasons: string[] | null;
 }
 
-/** What the editor shows: built from the `screen_preview` run's ok items (key = symbol, detail = values JSON). */
-export interface ScreenPreview {
+/** What the editor shows: built from the `strategy_preview` run's ok items (key = symbol, detail = values JSON). */
+export interface StrategyPreview {
   count: number;
   rows: { symbol: string; values: Record<string, number | null> }[];
 }
 
-/** `POST /screens/preview` answer: the preview runs as a job (SPEC §17.5). */
-export interface ScreenPreviewStart {
+/** `POST /strategies/preview` answer: the preview runs as a job (SPEC §17.5). */
+export interface StrategyPreviewStart {
   run_id: number;
 }
 
@@ -584,13 +592,8 @@ export interface BatchIn {
   names?: string[];
 }
 
-export interface SwingPreset {
-  key: string;
-  name: string;
-  description: string;
-  entry_rule: import("../lib/rules").Rule;
-  exits: ExitSpec[];
-}
+/** A strategy with `origin: "swing"`: `GET /strategies` filtered (N036). */
+export type SwingPreset = Pick<Strategy, "key" | "name" | "description" | "entry_rule" | "exits">;
 
 export interface BatchOut {
   ids: number[];
@@ -795,8 +798,8 @@ export interface SignalOutcome {
 export interface Signal {
   id: number;
   source: string;
-  screen_id: number | null;
-  screen_name: string | null;
+  strategy_id: number | null;
+  strategy_name: string | null;
   symbol: string;
   name: string | null;
   as_of: string;
@@ -836,8 +839,8 @@ export interface IdeaSeen {
   signal_id: number;
   as_of: string;
   source: string;
-  screen_id: number | null;
-  screen_name: string | null;
+  strategy_id: number | null;
+  strategy_name: string | null;
   rank: number | null;
   score: number | null;
 }

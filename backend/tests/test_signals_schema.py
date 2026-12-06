@@ -2,6 +2,7 @@ import json
 import sqlite3
 
 import pytest
+from strategy_util import add_strategy
 
 from app import db
 
@@ -12,12 +13,12 @@ def _tables(conn) -> set[str]:
     return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 
 
-def _insert(conn, screen_id: int = 1) -> int:
+def _insert(conn, strategy_id: int = 1) -> int:
     cur = conn.execute(
-        "INSERT OR IGNORE INTO signals(source, screen_id, symbol, as_of, planned_entry, atr14,"
+        "INSERT OR IGNORE INTO signals(source, strategy_id, symbol, as_of, planned_entry, atr14,"
         " planned_stop, planned_target, exit_config, score_weights, app_version, bars_as_of, created_at)"
         " VALUES ('screen', ?, 'ABC', '2026-01-02', 100, 2, 96, 108, '{}', '{}', 'x', '2026-01-02', 'now')",
-        (screen_id,),
+        (strategy_id,),
     )
     return cur.rowcount
 
@@ -34,8 +35,8 @@ def test_fresh_init():
 def test_upgrade_from_v1_keeps_data():
     db.init_db()
     with db.tx() as conn:
-        conn.execute("INSERT INTO screens(name, rule, created_at, updated_at) VALUES ('s','{}','t','t')")
-        before = conn.execute("SELECT COUNT(*) FROM screens").fetchone()[0]
+        add_strategy(conn, "s")
+        before = conn.execute("SELECT COUNT(*) FROM strategies").fetchone()[0]
         conn.execute("DROP TABLE signal_outcomes")
         conn.execute("DROP TABLE signal_days")
         conn.execute("DROP TABLE signals")
@@ -46,8 +47,8 @@ def test_upgrade_from_v1_keeps_data():
     with db.tx() as conn:
         assert NEW <= _tables(conn)
         assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
-        assert conn.execute("SELECT COUNT(*) FROM screens").fetchone()[0] == before
-        assert conn.execute("SELECT 1 FROM screens WHERE name='s'").fetchone()
+        assert conn.execute("SELECT COUNT(*) FROM strategies").fetchone()[0] == before
+        assert conn.execute("SELECT 1 FROM strategies WHERE name='s'").fetchone()
 
 
 def test_append_only():
@@ -67,15 +68,13 @@ def test_duplicate_ignored():
         assert _insert(conn) == 0
 
 
-def test_screen_delete_keeps_signals():
+def test_strategy_delete_keeps_signals():
     db.init_db()
     with db.tx() as conn:
-        sid = conn.execute(
-            "INSERT INTO screens(name, rule, created_at, updated_at) VALUES ('s','{}','t','t')"
-        ).lastrowid
+        sid = add_strategy(conn, "s")
         _insert(conn, sid)
-        conn.execute("DELETE FROM screens WHERE id=?", (sid,))
-        assert conn.execute("SELECT COUNT(*) FROM signals WHERE screen_id=?", (sid,)).fetchone()[0] == 1
+        conn.execute("DELETE FROM strategies WHERE id=?", (sid,))
+        assert conn.execute("SELECT COUNT(*) FROM signals WHERE strategy_id=?", (sid,)).fetchone()[0] == 1
 
 
 def test_setting_validation(client):

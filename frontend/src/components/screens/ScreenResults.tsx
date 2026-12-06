@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
 import { Link, useNavigate } from "react-router-dom";
-import type { ScreenResult } from "../../api/types";
+import type { StrategyResult } from "../../api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
@@ -11,7 +11,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import Num from "../Num";
 
 /** Symbols first seen in the latest run. Not flagged when everything is new (nothing to compare with). */
-export function newSymbols(results: ScreenResult[]): Set<string> {
+export function newSymbols(results: StrategyResult[]): Set<string> {
   if (results.length === 0) return new Set();
   const latest = results.reduce((m, r) => (r.first_seen > m ? r.first_seen : m), "");
   const hasOlder = results.some((r) => r.first_seen < latest);
@@ -20,7 +20,7 @@ export function newSymbols(results: ScreenResult[]): Set<string> {
 
 type Key = "symbol" | "name" | "first_seen" | "score" | `v:${string}`;
 
-function cell(r: ScreenResult, key: Key): string | number | null {
+function cell(r: StrategyResult, key: Key): string | number | null {
   if (key === "symbol") return r.symbol;
   if (key === "name") return r.name ?? "";
   if (key === "first_seen") return r.first_seen;
@@ -28,7 +28,7 @@ function cell(r: ScreenResult, key: Key): string | number | null {
   return r.values[key.slice(2)] ?? null;
 }
 
-export function sortResults(rows: ScreenResult[], key: Key, dir: 1 | -1): ScreenResult[] {
+export function sortResults(rows: StrategyResult[], key: Key, dir: 1 | -1): StrategyResult[] {
   return [...rows].sort((a, b) => {
     const x = cell(a, key);
     const y = cell(b, key);
@@ -39,7 +39,7 @@ export function sortResults(rows: ScreenResult[], key: Key, dir: 1 | -1): Screen
   });
 }
 
-function toText(rows: ScreenResult[], columns: string[], showScore: boolean): string {
+function toText(rows: StrategyResult[], columns: string[], showScore: boolean): string {
   const head = ["Symbol", "Name", ...columns, "First seen", ...(showScore ? ["Score"] : [])];
   const lines = rows.map((r) => [
     r.symbol,
@@ -60,7 +60,7 @@ async function copy(text: string): Promise<boolean> {
   }
 }
 
-export default function ScreenResults({ results }: { results: ScreenResult[] }) {
+export default function ScreenResults({ results }: { results: StrategyResult[] }) {
   const nav = useNavigate();
   const [sorting, setSorting] = useState<SortingState>([{ id: "symbol", desc: false }]);
   const [copied, setCopied] = useState<string | null>(null);
@@ -76,7 +76,7 @@ export default function ScreenResults({ results }: { results: ScreenResult[] }) 
   const rows = useMemo(() => sortResults(results, key, dir), [results, key, dir]);
 
   const phone = useIsPhone();
-  const baseCols = useMemo<ColumnDef<ScreenResult>[]>(
+  const baseCols = useMemo<ColumnDef<StrategyResult>[]>(
     () => [
       {
         id: "symbol",
@@ -90,7 +90,7 @@ export default function ScreenResults({ results }: { results: ScreenResult[] }) 
         ),
       },
       { id: "name", header: "Name", meta: { phone: "subtitle" }, accessorFn: (r) => r.name ?? "", cell: ({ row }) => row.original.name },
-      ...columns.map<ColumnDef<ScreenResult>>((c) => ({
+      ...columns.map<ColumnDef<StrategyResult>>((c) => ({
         id: `v:${c}`,
         header: c,
         meta: { right: true },
@@ -116,9 +116,9 @@ export default function ScreenResults({ results }: { results: ScreenResult[] }) 
               header: "Score",
               meta: { right: true },
               sortUndefined: "last",
-              accessorFn: (r: ScreenResult) => r.score ?? undefined,
-              cell: ({ row }: { row: { original: ScreenResult } }) => <Num value={row.original.score} digits={0} />,
-            } satisfies ColumnDef<ScreenResult>,
+              accessorFn: (r: StrategyResult) => r.score ?? undefined,
+              cell: ({ row }: { row: { original: StrategyResult } }) => <Num value={row.original.score} digits={0} />,
+            } satisfies ColumnDef<StrategyResult>,
           ]
         : []),
     ],

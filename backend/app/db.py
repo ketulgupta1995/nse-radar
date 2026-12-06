@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import re
 import sqlite3
@@ -9,12 +10,13 @@ from typing import Any
 
 from app import config, timeutil
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 MIGRATIONS_DIR = Path(__file__).with_name("migrations")
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
-SCREEN_PRESETS_PATH = Path(__file__).with_name("presets") / "screens.json"
-RETIRED_SCREEN_PRESETS = (
-    "Uptrend leaders", "Pullback in strong trend", "Trend riders", "Smooth momentum leaders"
+PRESETS_DIR = Path(__file__).with_name("presets")
+STRATEGY_PRESETS = (  # (file, origin): seeded into `strategies` by `init_db` (SPEC §19.1)
+    (PRESETS_DIR / "strategies.json", "screen"),
+    (PRESETS_DIR / "swing_strategies.json", "swing"),
 )
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -147,21 +149,39 @@ def _already_applied(conn: sqlite3.Connection, sql: str) -> bool:
     return bool(m) and any(r[1] == m[2] for r in conn.execute(f"PRAGMA table_info({m[1]})"))
 
 
+def _load_py(path: Path):
+    spec = importlib.util.spec_from_file_location(f"app_migration_{path.stem}", path)
+    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    return module
+
+
+def _run_sql(conn: sqlite3.Connection, sql: str) -> None:
+    for stmt in sql.split(";\n"):
+        if not stmt.strip():
+            continue
+        try:
+            conn.execute(stmt)
+        except sqlite3.OperationalError as e:
+            if "duplicate column name" not in str(e):  # column already there: safe to skip
+                raise
+
+
 def _migrate(conn: sqlite3.Connection, version: int) -> None:
-    """Run migrations/NNN_*.sql with NNN > version, each in its own transaction (SPEC §4)."""
-    for path in sorted(MIGRATIONS_DIR.glob("[0-9][0-9][0-9]_*.sql")):
-        if int(path.name[:3]) <= version or _already_applied(conn, path.read_text()):
+    """Run migrations/NNN_*.sql (or NNN_*.py with `migrate(conn)`) with NNN > version, each in its own
+    transaction (SPEC §4)."""
+    found = [*MIGRATIONS_DIR.glob("[0-9][0-9][0-9]_*.sql"), *MIGRATIONS_DIR.glob("[0-9][0-9][0-9]_*.py")]
+    for path in sorted(found, key=lambda p: p.name):
+        if int(path.name[:3]) <= version:
+            continue
+        if path.suffix == ".sql" and _already_applied(conn, path.read_text()):
             continue
         conn.execute("BEGIN IMMEDIATE")
         try:
-            for stmt in path.read_text().split(";\n"):
-                if not stmt.strip():
-                    continue
-                try:
-                    conn.execute(stmt)
-                except sqlite3.OperationalError as e:
-                    if "duplicate column name" not in str(e):  # column already there: safe to skip
-                        raise
+            if path.suffix == ".py":
+                _load_py(path).migrate(conn)
+            else:
+                _run_sql(conn, path.read_text())
         except BaseException:
             conn.execute("ROLLBACK")
             raise
@@ -257,17 +277,21 @@ def init_db() -> None:
                 "INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (key, json.dumps(value))
             )
         now = timeutil.now_iso()
-        for p in json.loads(SCREEN_PRESETS_PATH.read_text()):
-            conn.execute(
-                "INSERT OR IGNORE INTO screens(name, description, rule, is_preset, created_by, "
-                "created_at, updated_at) VALUES (?,?,?,1,'preset',?,?)",
-                (p["name"], p.get("description"), json.dumps(p["rule"]), now, now),
-            )
-        # Presets dropped from screens.json (grid search run1, 2026-11-14). Seeding never deletes and the
-        # API refuses to delete presets, so remove them here. screen_results cascade; the log keeps history.
+        _seed_strategies(conn, now)
+
+
+def _seed_strategies(conn: sqlite3.Connection, now: str) -> None:
+    """Preset strategies (SPEC §19.1): insert-or-ignore by key, so owner edits and on/off stay."""
+    for path, origin in STRATEGY_PRESETS:
         conn.executemany(
-            "DELETE FROM screens WHERE is_preset=1 AND name=?", [(n,) for n in RETIRED_SCREEN_PRESETS]
-        )
+            "INSERT OR IGNORE INTO strategies(key, name, description, style, entry_rule, exits, origin, "
+            "is_preset, created_at, updated_at) VALUES (?,?,?,?,?,?,?,1,?,?)",
+            [
+                (p["key"], p["name"], p.get("description"), p["style"], json.dumps(p["entry_rule"]),
+                 json.dumps(p["exits"]), origin, now, now)
+                for p in json.loads(path.read_text(encoding="utf-8"))
+            ],
+        )  # fmt: skip
 
 
 def _run(conn: sqlite3.Connection | None, fn):

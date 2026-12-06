@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
-import type { BacktestConfig, SwingPreset } from "../../api/types";
+import type { BacktestConfig, Strategy, SwingPreset } from "../../api/types";
 import type { FormConfig } from "../../lib/backtests";
 import Explain from "../Explain";
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,10 @@ export default function SwingPresets({ cfg, busy, onRun, onLoad }: Props) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    api.get<SwingPreset[]>("/backtests/swing-presets").then(setPresets).catch(() => setPresets([]));
+    api
+      .get<Strategy[]>("/strategies")
+      .then((list) => setPresets(list.filter((s) => s.origin === "swing")))
+      .catch(() => setPresets([]));
   }, []);
 
   if (!presets || presets.length === 0) return null;

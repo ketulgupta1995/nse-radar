@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.spyOn(api, "get").mockImplementation(async (p: string) => {
     if (p.startsWith("/symbols/TCS"))
       return { symbol: "TCS", name: "Tata Consultancy", last_close: 4000, change_pct: -1.5, last_date: "2026-11-06", bars_source: "nse", in_watchlist: false, open_position_id: null, ...tft } as never;
-    if (p === "/backtests/swing-presets") return [{ key: "breakout20", name: "Breakout 20", description: "d", entry_rule: {}, exits: [] }] as never;
+    if (p === "/strategies") return [{ key: "breakout20", name: "Breakout 20", description: "d", entry_rule: {}, exits: [], origin: "swing" }] as never;
     if (p.includes("/strategy-trades"))
       return { preset: "breakout20", trades: [], summary: { trades: 7, win_rate: 57.1, avg_pct: 2.4, total_pct: 16.8 } } as never;
     if (p.endsWith("/smc")) return { swings: [], events: [], order_blocks: [], fvgs: [], sweeps: [], trend: "up" } as never;

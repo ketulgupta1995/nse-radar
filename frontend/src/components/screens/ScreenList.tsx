@@ -1,4 +1,4 @@
-import type { Screen } from "../../api/types";
+import type { Strategy } from "../../api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -13,11 +13,11 @@ export function ranText(asOf: string | null, today: string = todayIso()): string
 }
 
 interface Props {
-  screens: Screen[];
+  screens: Strategy[];
   selectedId: number | null;
   onSelect: (id: number) => void;
   onNew: () => void;
-  onDuplicate: (s: Screen) => void;
+  onDuplicate: (s: Strategy) => void;
 }
 
 export default function ScreenList({ screens, selectedId, onSelect, onNew, onDuplicate }: Props) {

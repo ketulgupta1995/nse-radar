@@ -17,7 +17,7 @@ export function StatusPill({ status }: { status: string }) {
 }
 
 export function seenLabel(s: IdeaSeen): string {
-  return s.source === "screen" ? (s.screen_name ?? "Screen") : `Shortlist #${s.rank ?? "?"}`;
+  return s.source === "screen" || s.source === "strategy" ? (s.strategy_name ?? "Strategy") : `Shortlist #${s.rank ?? "?"}`;
 }
 
 export function R({ value, className }: { value: number | null | undefined; className?: string }) {

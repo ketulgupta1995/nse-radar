@@ -2,11 +2,13 @@ from datetime import date, datetime
 
 import pandas as pd
 import pytest
+from strategy_util import add_strategy
 
 from app import db, timeutil
 from app.alerts import base
 from app.alerts.base import AlertDraft, AlertScanner
-from app.alerts.scanners import announcements, data_stale, positions, screens
+from app.alerts.scanners import announcements, data_stale, positions
+from app.alerts.scanners import strategies as strategy_scanner
 from app.analytics import frames
 from app.jobs import runner
 from app.sources import registry
@@ -151,17 +153,16 @@ def base_ann(sym, ts, head, body):
 
 def test_screen_new(world):
     with db.tx() as c:
-        c.execute("INSERT INTO screens(name, rule, created_at, updated_at) VALUES ('Mine','{}','x','x')")
-        sid = c.execute("SELECT id FROM screens WHERE name='Mine'").fetchone()[0]
+        sid = add_strategy(c, "Mine")
         for sym, seen in (("AAA", "2026-11-09"), ("BBB", "2026-11-09"), ("CCC", "2026-11-01")):
-            c.execute("INSERT INTO screen_results VALUES (?,?,?,?,?)", (sid, sym, "2026-11-06", "{}", seen))
-    drafts = [d for d in read(screens.scan) if "Mine" in d.message]
+            c.execute("INSERT INTO strategy_results VALUES (?,?,?,?,?)", (sid, sym, "2026-11-06", "{}", seen))
+    drafts = [d for d in read(strategy_scanner.scan) if "Mine" in d.message]
     assert len(drafts) == 1
     d = drafts[0]
     assert d.message == "2 new stocks in 'Mine': AAA, BBB"
     assert d.dedupe_key == f"screen_new:{sid}:2026-11-09" and d.link == f"/screener?screen={sid}"
     next_day = datetime.fromisoformat("2026-11-10T10:00:00+05:30")
-    assert read(screens.scan, next_day) == []  # nothing is new on the next day
+    assert read(strategy_scanner.scan, next_day) == []  # nothing is new on the next day
 
 
 def test_data_stale_and_suppressed_while_updating(world, monkeypatch):

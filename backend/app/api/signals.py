@@ -11,6 +11,7 @@ from app.signals import ideas
 router = APIRouter()
 
 MIN_CLOSED = 30
+STRATEGY_SOURCES = ("screen", "strategy")  # "screen" = rows logged before N036
 OUTCOME_COLS = (
     "status", "entry_date", "entry_fill", "gap_pct", "exit_date", "exit_fill", "exit_reason",
     "days_held", "return_pct", "r_multiple", "mfe_r", "mae_r", "excess_pct",
@@ -30,8 +31,8 @@ def _row(r: dict) -> dict:
     if r["o_status"] is not None:
         outcome = {k: r["o_" + k] for k in OUTCOME_COLS}
     return {
-        "id": r["id"], "source": r["source"], "screen_id": r["screen_id"],
-        "screen_name": r["screen_name"], "symbol": r["symbol"], "name": r["name"],
+        "id": r["id"], "source": r["source"], "strategy_id": r["strategy_id"],
+        "strategy_name": r["strategy_name"], "symbol": r["symbol"], "name": r["name"],
         "as_of": r["as_of"], "rank": r["rank"], "score": r["score"],
         "reasons": _reasons(r["reasons"]), "planned_entry": r["planned_entry"],
         "planned_stop": r["planned_stop"], "planned_target": r["planned_target"],
@@ -42,17 +43,21 @@ def _row(r: dict) -> dict:
 @router.get("/signals")
 def list_signals(
     source: str | None = None,
-    screen_id: int | None = None,
+    strategy_id: int | None = None,
     status: str | None = None,
     symbol: str | None = None,
     limit: int = 200,
     offset: int = 0,
 ) -> dict:
     where, args = [], []
-    for col, val in (("g.source", source), ("g.screen_id", screen_id), ("o.status", status)):
-        if val is not None:
-            where.append(f"{col} = ?")
-            args.append(val)
+    for col, val in (("g.source", source), ("g.strategy_id", strategy_id), ("o.status", status)):
+        if val is None:
+            continue
+        if col == "g.source" and val == "strategy":  # rows logged before N036 say 'screen'
+            where.append("g.source IN ('screen','strategy')")
+            continue
+        where.append(f"{col} = ?")
+        args.append(val)
     if symbol:
         where.append("g.symbol = ?")
         args.append(symbol.strip().upper())
@@ -120,7 +125,7 @@ def _all_loggings(c, names: bool = True) -> list[dict]:
     cols = ", ".join(f"o.{k} AS o_{k}" for k in OUTCOME_COLS)
     name, join = ("s.name", " LEFT JOIN symbols s ON s.symbol = g.symbol") if names else ("NULL", "")
     rows = c.execute(
-        f"SELECT g.id, g.source, g.screen_id, g.screen_name, g.symbol, g.as_of, g.rank, g.score, "
+        f"SELECT g.id, g.source, g.strategy_id, g.strategy_name, g.symbol, g.as_of, g.rank, g.score, "
         f"g.reasons, g.planned_entry, g.planned_stop, g.planned_target, {name} AS name, {cols} "
         f"FROM signals g LEFT JOIN signal_outcomes o ON o.signal_id = g.id{join} ORDER BY g.as_of, g.id"
     ).fetchall()
@@ -153,17 +158,19 @@ def _summary() -> dict:
     grouped = ideas.group_ideas(sigs)
 
     groups: list[dict] = []
-    screens: dict[int, list[dict]] = {}
+    by_strategy: dict[int, list[dict]] = {}
     labels: dict[int, str | None] = {}
     for s in sigs:  # oldest first, so the last name seen is the newest
-        if s["source"] == "screen":
-            labels[s["screen_id"]] = s["screen_name"]
+        if s["source"] in STRATEGY_SOURCES:
+            labels[s["strategy_id"]] = s["strategy_name"]
     for idea in grouped:
         stats = _idea_stats(idea)
-        for sid in {m["screen_id"] for m in idea["members"] if m["source"] == "screen"}:
-            screens.setdefault(sid, []).append(stats)
-    for sid in sorted(screens):
-        groups.append(_group(f"screen:{sid}", labels.get(sid) or f"Screen {sid}", "screen", screens[sid]))
+        for sid in {m["strategy_id"] for m in idea["members"] if m["source"] in STRATEGY_SOURCES}:
+            by_strategy.setdefault(sid, []).append(stats)
+    for sid in sorted(by_strategy):
+        groups.append(
+            _group(f"strategy:{sid}", labels.get(sid) or f"Strategy {sid}", "strategy", by_strategy[sid])
+        )
 
     ranked = [(ideas.best_rank(i["members"]), _idea_stats(i)) for i in grouped]
     groups.append(_group("shortlist:rank1-3", "Shortlist #1–3", "rank",
@@ -191,7 +198,7 @@ def _idea_row(idea: dict) -> dict:
         "planned_entry": a["planned_entry"], "planned_stop": a["planned_stop"],
         "planned_target": a["planned_target"],
         "seen": [{"signal_id": m["id"], "as_of": m["as_of"], "source": m["source"],
-                  "screen_id": m["screen_id"], "screen_name": m["screen_name"], "rank": m["rank"],
+                  "strategy_id": m["strategy_id"], "strategy_name": m["strategy_name"], "rank": m["rank"],
                   "score": m["score"]} for m in members],
         "outcome": outcome,
     }  # fmt: skip
@@ -205,7 +212,7 @@ def _status(row: dict) -> str:
 def list_ideas(
     status: str | None = None,
     source: str | None = None,
-    screen_id: int | None = None,
+    strategy_id: int | None = None,
     q: str | None = None,
     since: str | None = None,
     limit: int = 50,
@@ -217,10 +224,11 @@ def list_ideas(
     needle = (q or "").strip().lower()
 
     def keep(r: dict) -> bool:
-        if source and not any(s["source"] == source for s in r["seen"]):
+        wanted = STRATEGY_SOURCES if source == "strategy" else (source,)
+        if source and not any(s["source"] in wanted for s in r["seen"]):
             return False
-        if screen_id is not None and not any(
-            s["source"] == "screen" and s["screen_id"] == screen_id for s in r["seen"]
+        if strategy_id is not None and not any(
+            s["source"] in STRATEGY_SOURCES and s["strategy_id"] == strategy_id for s in r["seen"]
         ):
             return False
         if needle and needle not in r["symbol"].lower() and needle not in (r["name"] or "").lower():

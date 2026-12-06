@@ -118,10 +118,10 @@ test("a result page has no walk-forward panel but links to its batch", async () 
 
 test("Run all 23 goes to the batch page", async () => {
   const presets = Array.from({ length: 23 }, (_, i) => ({
-    key: `k${i}`, name: `Preset ${i}`, description: "d", entry_rule: { all: [] }, exits: [],
+    key: `k${i}`, name: `Preset ${i}`, description: "d", entry_rule: { all: [] }, exits: [], origin: "swing",
   }));
   gets({
-    "/backtests/swing-presets": presets, "/screens": [], "/settings": { holdout_start: "2022-01-01", capital_inr: 500000 },
+    "/strategies": presets, "/settings": { holdout_start: "2022-01-01", capital_inr: 500000 },
     "/backtests/exits": [], "/indicators": [], "/fundamentals/fields": [], "/rules/ops": [], "/cloud/status": { runtime: "local" },
     "/backtests/batch/42": detail([row(1)]), "/backtests/batch/42/walk-forward?look=6&top=3": wf,
   });

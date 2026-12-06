@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import timedelta
 from typing import Any
 
 import pandas as pd
 
-from app import timeutil
+from app import db, timeutil
 from app.analytics import frames, indicators, rules
-from app.backtest import swing_presets
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +20,20 @@ MIN_BARS = 253  # 52-week high plus today
 NEAR_HIGH = 0.92
 TIGHT_ATR = 3.6
 FALLBACK_R = 2.0  # target, in units of risk, when a preset has no ATR target
+
+
+def _load_strategies() -> list[dict]:
+    """The enabled swing strategies (SPEC §19.1, origin 'swing') as {key, name, entry_rule, exits}."""
+    with db.read() as c:
+        rows = c.execute(
+            "SELECT key, name, entry_rule, exits FROM strategies "
+            "WHERE origin='swing' AND enabled=1 ORDER BY id"
+        ).fetchall()
+    return [
+        {"key": r["key"], "name": r["name"], "entry_rule": json.loads(r["entry_rule"]),
+         "exits": json.loads(r["exits"])}
+        for r in rows
+    ]  # fmt: skip
 
 
 def _num(v: Any) -> float | None:
@@ -100,8 +114,8 @@ def _order(r: dict) -> tuple:
 
 
 def scan(symbols: list[str], ctx=None) -> dict:
-    """Check each symbol's last bar against every swing preset. Never call inside a write transaction."""
-    presets = swing_presets.load()
+    """Check each symbol's last bar against every swing strategy. Never call inside a write transaction."""
+    presets = _load_strategies()
     start = (timeutil.today() - timedelta(days=HISTORY_DAYS)).isoformat()
     bench = frames.load_benchmark()
     names = frames.symbol_names()

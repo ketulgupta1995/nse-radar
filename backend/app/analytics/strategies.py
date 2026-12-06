@@ -1,4 +1,4 @@
-"""Run saved screens over the universe (SPEC §10). Score and shortlist are added in a later ticket."""
+"""Run saved strategies' buy rules over the universe (SPEC §10, §19.1)."""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def scan(rule, ctx=None, time_limit: float | None = None) -> list[dict]:
         if ctx is not None:
             ctx.check_stop()
         if time_limit is not None and time.monotonic() - started > time_limit:
-            raise TooSlow("too slow: narrow the rule or run it as a saved screen instead")
+            raise TooSlow("too slow: narrow the rule or run it as a saved strategy instead")
         frame = frames.load_frame(sym, start)
         if len(frame) > 0:
             loaded.append((sym, frame))
@@ -76,7 +76,7 @@ def scan(rule, ctx=None, time_limit: float | None = None) -> list[dict]:
         if ctx is not None:
             ctx.check_stop()
         if time_limit is not None and time.monotonic() - started > time_limit:
-            raise TooSlow("too slow: narrow the rule or run it as a saved screen instead")
+            raise TooSlow("too slow: narrow the rule or run it as a saved strategy instead")
         if (newest - frame.index[-1]).days > STALE_DAYS:
             continue
         ok, details = rules.evaluate_latest(parsed, frame, bench, fund.get(sym), ranks.get(sym))
@@ -92,42 +92,42 @@ def preview(rule) -> dict:
     return {"count": len(rows), "rows": [{"symbol": r["symbol"], "values": r["values"]} for r in rows]}
 
 
-def run_screen(screen_id: int, ctx=None) -> list[dict]:
-    """Run a saved screen and replace its stored results, keeping `first_seen` for repeat symbols."""
+def run_strategy(strategy_id: int, ctx=None) -> list[dict]:
+    """Run a saved strategy's buy rule and replace its stored results, keeping `first_seen` for repeats."""
     with db.tx() as c:
-        row = c.execute("SELECT rule FROM screens WHERE id=?", (screen_id,)).fetchone()
+        row = c.execute("SELECT entry_rule FROM strategies WHERE id=?", (strategy_id,)).fetchone()
     if row is None:
-        raise KeyError(f"no screen {screen_id}")
-    found = scan(json.loads(row["rule"]), ctx)
+        raise KeyError(f"no strategy {strategy_id}")
+    found = scan(json.loads(row["entry_rule"]), ctx)
     today = timeutil.today().isoformat()
     with db.tx() as c:
-        old = c.execute("SELECT symbol, first_seen FROM screen_results WHERE screen_id=?", (screen_id,))
+        old = c.execute("SELECT symbol, first_seen FROM strategy_results WHERE strategy_id=?", (strategy_id,))
         seen = {r["symbol"]: r["first_seen"] for r in old}
-        c.execute("DELETE FROM screen_results WHERE screen_id=?", (screen_id,))
+        c.execute("DELETE FROM strategy_results WHERE strategy_id=?", (strategy_id,))
         for r in found:
             r["first_seen"] = seen.get(r["symbol"], today)
             c.execute(
-                "INSERT INTO screen_results(screen_id, symbol, as_of, values_json, first_seen) "
+                "INSERT INTO strategy_results(strategy_id, symbol, as_of, values_json, first_seen) "
                 "VALUES (?,?,?,?,?)",
-                (screen_id, r["symbol"], r["as_of"], json.dumps(r["values"]), r["first_seen"]),
+                (strategy_id, r["symbol"], r["as_of"], json.dumps(r["values"]), r["first_seen"]),
             )
-        # remember the run even when nothing matched (screen_results alone can't say so)
+        # remember the run even when nothing matched (strategy_results alone can't say so)
         as_of = max((r["as_of"] for r in found), default=None) or frames.last_trading_date(c) or today
         runs = last_runs(c)
-        runs[str(screen_id)] = as_of
+        runs[str(strategy_id)] = as_of
         db.set_setting(LAST_RUNS_KEY, runs, c)
     return found
 
 
-LAST_RUNS_KEY = "screen_last_runs"  # internal: {screen_id: as_of}; not a user setting
+LAST_RUNS_KEY = "strategy_last_runs"  # internal: {strategy_id: as_of}; not a user setting
 
 
 def last_runs(conn=None) -> dict[str, str]:
-    """{str(screen_id): as_of} of each screen's latest run, including runs with no matches."""
+    """{str(strategy_id): as_of} of each strategy's latest run, including runs with no matches."""
     try:
         return dict(db.get_setting(LAST_RUNS_KEY, conn))
     except KeyError:
         return {}
 
 
-__all__ = ["RuleError", "TooSlow", "last_runs", "preview", "run_screen", "scan"]
+__all__ = ["RuleError", "TooSlow", "last_runs", "preview", "run_strategy", "scan"]

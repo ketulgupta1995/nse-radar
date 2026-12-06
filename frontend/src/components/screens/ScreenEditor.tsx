@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "../../api/client";
-import type { ScreenPreview, ScreenPreviewStart } from "../../api/types";
+import type { StrategyPreview, StrategyPreviewStart } from "../../api/types";
 import { runOkItems, runWaitText, waitForRun } from "../../lib/runs";
 import { loadRuntime } from "../../lib/useRuntime";
 import type { Rule } from "../../lib/rules";
@@ -22,7 +22,7 @@ export interface Draft {
 }
 
 const PREVIEW_ROWS = 50;
-type PreviewValues = ScreenPreview["rows"][number]["values"];
+type PreviewValues = StrategyPreview["rows"][number]["values"];
 
 interface Props {
   initial: Draft;
@@ -37,7 +37,7 @@ interface Props {
 
 export default function ScreenEditor({ initial, onSave, onCancel, aboveBuilder, meta, onBacktest }: Props) {
   const [draft, setDraft] = useState<Draft>(initial);
-  const [preview, setPreview] = useState<ScreenPreview | null>(null);
+  const [preview, setPreview] = useState<StrategyPreview | null>(null);
   const [busy, setBusy] = useState<"preview" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<string | null>(null);
@@ -51,7 +51,7 @@ export default function ScreenEditor({ initial, onSave, onCancel, aboveBuilder, 
     setError(null);
     setPreview(null);
     try {
-      const { run_id } = await api.post<ScreenPreviewStart>("/screens/preview", { rule: draft.rule });
+      const { run_id } = await api.post<StrategyPreviewStart>("/strategies/preview", { entry_rule: draft.rule });
       const rt = await loadRuntime(); // cached after the first answer
       const run = await waitForRun(run_id, (r) => setWaiting(runWaitText(r, rt)), () => !alive.current);
       if (!run) return;
@@ -96,7 +96,7 @@ export default function ScreenEditor({ initial, onSave, onCancel, aboveBuilder, 
     if (focus) setTimeout(() => builderRef.current?.focus(), 0);
   };
   const columns = preview?.rows[0] ? Object.keys(preview.rows[0].values) : [];
-  type PreviewRow = ScreenPreview["rows"][number];
+  type PreviewRow = StrategyPreview["rows"][number];
   const previewCols = useMemo<ColumnDef<PreviewRow>[]>(
     () => [
       { id: "symbol", header: "Symbol", accessorFn: (r) => r.symbol },

@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { api } from "../api/client";
-import type { Backtest, BacktestConfig, ExitDefInfo, MetricSet, Screen } from "../api/types";
+import type { Backtest, BacktestConfig, ExitDefInfo, MetricSet, Strategy } from "../api/types";
 import BacktestForm from "../components/backtests/BacktestForm";
 import { oosMarkerTime } from "../components/backtests/EquityChart";
 import MetricCards from "../components/backtests/MetricCards";
@@ -27,8 +27,8 @@ const exits: ExitDefInfo[] = [
   { type: "time_stop", label: "Time stop", explain: "e", when: "close",
     params: [{ name: "days", kind: "int", default: 40, min: 1, max: 500, label: "Trading days" }] },
 ];
-const rule = { all: [{ left: { ind: "close" }, op: ">", right: { value: 1 } }] } as Screen["rule"];
-const screens = [{ id: 3, name: "Leaders", rule }] as unknown as Screen[];
+const rule = { all: [{ left: { ind: "close" }, op: ">", right: { value: 1 } }] } as Strategy["entry_rule"];
+const screens = [{ id: 3, name: "Leaders", entry_rule: rule, origin: "screen" }] as unknown as Strategy[];
 const ms = (over: Partial<MetricSet>): MetricSet => ({
   cagr: 12, bench_cagr: 10, excess: 2, max_drawdown: -20, volatility: 15, trades: 40, win_rate: 55, avg_win: 8,
   avg_loss: -4, profit_factor: 1.8, avg_days: 20, exposure: 60, best: null, worst: null, ...over,
@@ -75,7 +75,7 @@ test("warnings box lists every warning", () => {
 
 function installGets() {
   vi.spyOn(api, "get").mockImplementation((path: string) => {
-    if (path === "/screens") return Promise.resolve(screens);
+    if (path === "/strategies") return Promise.resolve(screens);
     if (path === "/settings") return Promise.resolve({ holdout_start: "2022-01-01", capital_inr: 500000 });
     if (path === "/backtests/4") return Promise.resolve(fromBt);
     if (path === "/backtests/exits") return Promise.resolve(exits);
@@ -102,7 +102,7 @@ test("form builds exits from the exits endpoint and runs a screen backtest", asy
     { config: { exits: unknown[]; max_positions: number; universe: string } },
   ];
   expect(body.config.universe).toBe("liquid500");
-  expect(path).toBe("/screens/3/backtest");
+  expect(path).toBe("/strategies/3/backtest");
   expect(body.config.exits).toHaveLength(4);
   expect(body.config.max_positions).toBe(10);
 });
@@ -160,11 +160,11 @@ test("batch: try several values sends one config per value, with names", async (
 
 test("batch: compare screens sends each ticked screen's rule", async () => {
   const two = [
-    { id: 3, name: "Leaders", rule },
-    { id: 4, name: "Dips", rule: { all: [{ left: { ind: "close" }, op: "<", right: { value: 2 } }] } },
-  ] as unknown as Screen[];
+    { id: 3, name: "Leaders", entry_rule: rule },
+    { id: 4, name: "Dips", entry_rule: { all: [{ left: { ind: "close" }, op: "<", right: { value: 2 } }] } },
+  ] as unknown as Strategy[];
   vi.spyOn(api, "get").mockImplementation((path: string) => {
-    if (path === "/screens") return Promise.resolve(two);
+    if (path === "/strategies") return Promise.resolve(two);
     if (path === "/settings") return Promise.resolve({ holdout_start: "2022-01-01" });
     if (path === "/backtests/exits") return Promise.resolve(exits);
     return Promise.resolve([]);
@@ -179,7 +179,7 @@ test("batch: compare screens sends each ticked screen's rule", async () => {
   fireEvent.click(screen.getByText("Run 2 backtests on training period"));
   await waitFor(() => expect(post).toHaveBeenCalled());
   const body = post.mock.calls[0][1] as { configs: BacktestConfig[]; names: string[] };
-  expect(body.configs.map((c) => c.entry_rule)).toEqual(two.map((s) => s.rule));
+  expect(body.configs.map((c) => c.entry_rule)).toEqual(two.map((s) => s.entry_rule));
   expect(body.names).toEqual(["Leaders · Swing (fixed target)", "Dips · Swing (fixed target)"]);
 });
 
@@ -380,8 +380,7 @@ test("Run all swing strategies posts one batch with the presets' names and the f
     exits: [{ type: "time_stop", params: { days: i + 1 } }],
   }));
   vi.spyOn(api, "get").mockImplementation((path: string) => {
-    if (path === "/backtests/swing-presets") return Promise.resolve(presets);
-    if (path === "/screens") return Promise.resolve(screens);
+    if (path === "/strategies") return Promise.resolve([...screens, ...presets.map((p) => ({ ...p, origin: "swing" }))]);
     if (path === "/settings") return Promise.resolve({ holdout_start: "2022-01-01", capital_inr: 500000 });
     if (path === "/backtests/exits") return Promise.resolve(exits);
     return Promise.resolve([]);
@@ -403,8 +402,7 @@ test("Run all swing strategies posts one batch with the presets' names and the f
 test("Load into form puts a preset's rule and exits in the form", async () => {
   const preset = { key: "k", name: "My preset", description: "d", entry_rule: rule, exits: [{ type: "time_stop", params: { days: 7 } }] };
   vi.spyOn(api, "get").mockImplementation((path: string) => {
-    if (path === "/backtests/swing-presets") return Promise.resolve([preset]);
-    if (path === "/screens") return Promise.resolve(screens);
+    if (path === "/strategies") return Promise.resolve([...screens, { ...preset, origin: "swing" }]);
     if (path === "/settings") return Promise.resolve({ holdout_start: "2022-01-01" });
     if (path === "/backtests/exits") return Promise.resolve(exits);
     return Promise.resolve([]);

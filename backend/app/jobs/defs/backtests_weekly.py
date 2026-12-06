@@ -1,8 +1,8 @@
-"""Weekly check: backtest every saved screen over the last 12 months and the last 4 years.
+"""Weekly check: backtest every enabled strategy over the last 12 months and the last 4 years.
 
 Each row is an explore row whose "training" window ends today (oos_start = tomorrow), so the metrics
 cover the whole recent window. Last week's weekly rows are deleted first, so the list holds one
-12-month and one 4-year result per screen. These windows overlap the test period, so they are a
+12-month and one 4-year result per strategy. These windows overlap the test period, so they are a
 health check on current behaviour, not a fresh out-of-sample test.
 """
 
@@ -46,7 +46,9 @@ def make_rows(today: date) -> list[int]:
             "AND (status <> 'running' OR created_at < ?)",
             (PREFIX + "%", today.isoformat()),
         )
-        screens = c.execute("SELECT name, rule FROM screens ORDER BY id").fetchall()
+        strategies = c.execute(
+            "SELECT name, entry_rule, exits FROM strategies WHERE enabled=1 ORDER BY id"
+        ).fetchall()
         history = [
             json.loads(r["config"])
             for r in c.execute(
@@ -54,9 +56,9 @@ def make_rows(today: date) -> list[int]:
                 (PREFIX + "%",),
             ).fetchall()
         ]
-        for s in screens:
-            rule = json.loads(s["rule"])
-            base = _setup_for(rule, history)
+        for s in strategies:
+            rule = json.loads(s["entry_rule"])
+            base = {**_setup_for(rule, history), "exits": json.loads(s["exits"])}  # its own sell plan
             for label, start in window_starts(today):
                 cfg = BacktestConfig(**{**base, "entry_rule": rule, "start": start, "end": None,
                                         "oos_start": oos})  # fmt: skip
@@ -72,7 +74,7 @@ def make_rows(today: date) -> list[int]:
 def run(ctx: JobContext) -> str | None:
     ids = make_rows(timeutil.today())
     if not ids:
-        return "no saved screens"
+        return "no enabled strategies"
     return run_ids(ctx, ids)
 
 
@@ -80,7 +82,7 @@ register(
     JobDef(
         name="backtests_weekly",
         title="Weekly backtests",
-        description="Backtests every saved screen over the last 12 months and the last 4 years. "
+        description="Backtests every enabled strategy over the last 12 months and the last 4 years. "
         "Replaces last week's results.",
         fn=run,
         default_schedule={"kind": "weekly", "at_time": "08:00", "weekday": 5},  # Saturday

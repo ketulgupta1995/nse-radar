@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { BacktestConfig, ExitDefInfo, Screen } from "../../api/types";
+import type { BacktestConfig, ExitDefInfo, Strategy } from "../../api/types";
 import {
   type FormConfig, buildScreenBatch, buildVariations, exitSetLabel, parseValues, varyOptions,
 } from "../../lib/backtests";
@@ -12,7 +12,7 @@ interface Props {
   cfg: FormConfig;
   entryRule: BacktestConfig["entry_rule"];
   defs: ExitDefInfo[];
-  screens: Screen[];
+  screens: Strategy[];
   name: string;
   busy: boolean;
   onRun: (configs: BacktestConfig[], names: string[]) => void;

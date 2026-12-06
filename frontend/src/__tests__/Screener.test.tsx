@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { Screen, ScreenResult } from "../api/types";
+import type { Strategy, StrategyResult } from "../api/types";
 import ScreenList, { ranText } from "../components/screens/ScreenList";
 import ScreenResults, { newSymbols, sortResults } from "../components/screens/ScreenResults";
 import Screener from "../pages/Screener";
@@ -18,12 +18,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const rule = { all: [{ left: { ind: "close" }, op: ">", right: { value: 1 } }] } as Screen["rule"];
-const scr = (over: Partial<Screen>): Screen => ({
-  id: 1, name: "Uptrend leaders", description: "d", rule, describe: "Close is above 1", is_preset: true,
-  created_by: "preset", last_run_as_of: null, count: 0, ...over,
+const rule = { all: [{ left: { ind: "close" }, op: ">", right: { value: 1 } }] } as Strategy["entry_rule"];
+const scr = (over: Partial<Strategy>): Strategy => ({
+  id: 1, key: "uptrend-leaders", name: "Uptrend leaders", description: "d", style: "custom", origin: "screen",
+  enabled: true, pinned: false, entry_rule: rule, exits: [{ type: "time_stop", params: { days: 10 } }],
+  describe: "Close is above 1", is_preset: true, last_run_as_of: null, count: 0, ...over,
 });
-const res = (symbol: string, first_seen: string, v: number | null, score: number | null = null): ScreenResult => ({
+const res = (symbol: string, first_seen: string, v: number | null, score: number | null = null): StrategyResult => ({
   symbol, name: `${symbol} Ltd`, values: { Close: v, RSI: 50 }, first_seen, score, reasons: null,
 });
 
@@ -94,10 +95,11 @@ test("results table: columns from values, links, NEW badge, score hidden while n
 // ---- the page ----
 
 interface Api {
-  screens: Screen[];
-  results: Record<number, ScreenResult[]>;
+  screens: Strategy[];
+  results: Record<number, StrategyResult[]>;
   runStates: string[];
   calls: string[];
+  posted?: { style: string; exits: unknown[]; entry_rule: unknown };
 }
 function installApi(a: Api) {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -105,15 +107,16 @@ function installApi(a: Api) {
     a.calls.push(`${method} ${url}`);
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
     if (url === "/api/health") return ok({ ok: true, time: "x", version: "x", runtime: "vercel" });
-    if (url === "/api/screens" && method === "GET") return ok(a.screens);
-    if (url === "/api/screens" && method === "POST") {
+    if (url === "/api/strategies" && method === "GET") return ok(a.screens);
+    if (url === "/api/strategies" && method === "POST") {
       const b = JSON.parse(String(init?.body));
-      const s = scr({ id: 9, name: b.name, is_preset: false, created_by: "user", rule: b.rule });
+      const s = scr({ id: 9, name: b.name, is_preset: false, origin: "user", entry_rule: b.entry_rule, style: b.style, exits: b.exits });
+      a.posted = b;
       a.screens = [...a.screens, s];
       a.results[9] = [];
       return ok(s);
     }
-    const m = url.match(/^\/api\/screens\/(\d+)(\/\w+)?$/);
+    const m = url.match(/^\/api\/strategies\/(\d+)(\/\w+)?$/);
     if (m && m[2] === "/results") return ok(a.results[Number(m[1])] ?? []);
     if (m && m[2] === "/run") return ok({ run_id: 5 });
     if (m && method === "DELETE") {
@@ -135,7 +138,7 @@ function installApi(a: Api) {
 let a: Api;
 beforeEach(() => {
   a = {
-    screens: [scr({}), scr({ id: 2, name: "Mine", is_preset: false, created_by: "user", count: 1 })],
+    screens: [scr({}), scr({ id: 2, name: "Mine", is_preset: false, origin: "user", count: 1 })],
     results: { 1: [res("OLD", "2026-11-01", 1)], 2: [res("MINE", "2026-11-01", 2)] },
     runStates: ["queued", "running", "done"],
     calls: [],
@@ -198,7 +201,7 @@ test("delete asks inline first, and only user screens can be deleted", async () 
   expect(a.calls.some((c) => c.startsWith("DELETE"))).toBe(false);
   fireEvent.click(screen.getByText("Delete"));
   fireEvent.click(screen.getByText("Yes, delete"));
-  await waitFor(() => expect(a.calls).toContain("DELETE /api/screens/2"));
+  await waitFor(() => expect(a.calls).toContain("DELETE /api/strategies/2"));
   await waitFor(() => expect(screen.queryByRole("button", { name: /Mine/ })).toBeNull());
 });
 
@@ -209,7 +212,8 @@ test("duplicating a preset opens the editor with a copy and saves it as a new sc
   expect(name.value).toBe("Uptrend leaders (copy)");
   fireEvent.change(name, { target: { value: "My copy" } });
   fireEvent.click(screen.getByText("Save"));
-  await waitFor(() => expect(a.calls).toContain("POST /api/screens"));
+  await waitFor(() => expect(a.calls).toContain("POST /api/strategies"));
+  expect(a.posted?.exits).toEqual([{ type: "time_stop", params: { days: 10 } }]); // the copy keeps its sell plan
   expect(await screen.findByRole("heading", { name: "My copy" })).toBeTruthy();
 });
 
@@ -218,11 +222,11 @@ test("saving without a name is refused in the editor", async () => {
   fireEvent.click(await screen.findByText("+ New screen"));
   fireEvent.click(await screen.findByText("Save"));
   expect(screen.getByRole("alert").textContent).toContain("name");
-  expect(a.calls).not.toContain("POST /api/screens");
+  expect(a.calls).not.toContain("POST /api/strategies");
 });
 
 const previewRun = (status: string, ok = 0, message: string | null = null) => ({
-  id: 9, job: "screen_preview", trigger: "manual", status, queued_at: "x", started_at: null, finished_at: null,
+  id: 9, job: "strategy_preview", trigger: "manual", status, queued_at: "x", started_at: null, finished_at: null,
   duration_s: null, total: ok, done: ok, ok, skipped: 0, failed: 0, message, retry_of: null,
 });
 
@@ -236,7 +240,7 @@ test("editor preview runs as a job, then shows the count and at most the first 5
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push(`${init?.method ?? "GET"} ${url}`);
     if (url === "/api/health") return new Response(JSON.stringify({ ok: true, runtime: "vercel" }), { status: 200 });
-    if (url === "/api/screens/preview") return new Response(JSON.stringify({ run_id: 9 }), { status: 200 });
+    if (url === "/api/strategies/preview") return new Response(JSON.stringify({ run_id: 9 }), { status: 200 });
     if (url === "/api/jobs/runs/9") return new Response(JSON.stringify(polls.shift()), { status: 200 });
     if (url.startsWith("/api/jobs/runs/9/items")) return new Response(JSON.stringify(items), { status: 200 });
     if (url === "/api/rules/describe") return new Response(JSON.stringify({ text: "x" }), { status: 200 });
@@ -267,7 +271,7 @@ test("editor preview runs as a job, then shows the count and at most the first 5
 
 test("editor preview shows why a failed preview job failed", async () => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-    if (url === "/api/screens/preview") return new Response(JSON.stringify({ run_id: 9 }), { status: 200 });
+    if (url === "/api/strategies/preview") return new Response(JSON.stringify({ run_id: 9 }), { status: 200 });
     if (url === "/api/jobs/runs/9") {
       return new Response(JSON.stringify(previewRun("failed", 0, "RuleError: all[0]: no data")), { status: 200 });
     }
@@ -299,7 +303,7 @@ test("phone: pick a screen from the select, run it, and see results as cards", a
   expect(card).toBeTruthy();
   expect(within(card).getByText("MINE Ltd")).toBeTruthy();
   fireEvent.click(screen.getByText("Run now"));
-  await waitFor(() => expect(a.calls).toContain("POST /api/screens/2/run"));
+  await waitFor(() => expect(a.calls).toContain("POST /api/strategies/2/run"));
 });
 
 test("phone: the editor is a full-screen sheet; add a condition and save sends the rule", async () => {
@@ -315,11 +319,13 @@ test("phone: the editor is a full-screen sheet; add a condition and save sends t
   expect(within(sheet).getByText("Preview")).toBeTruthy();
   expect(within(sheet).queryByText("Backtest this")).toBeNull(); // not saved yet
   fireEvent.click(within(sheet).getByText("Save"));
-  await waitFor(() => expect(a.calls).toContain("POST /api/screens"));
+  await waitFor(() => expect(a.calls).toContain("POST /api/strategies"));
   const post = (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls.find(
-    (c) => c[0] === "/api/screens" && c[1]?.method === "POST",
+    (c) => c[0] === "/api/strategies" && c[1]?.method === "POST",
   );
   const body = JSON.parse(String(post?.[1]?.body));
   expect(body.name).toBe("Phone screen");
-  expect(body.rule.all).toHaveLength(2);
+  expect(body.entry_rule.all).toHaveLength(2);
+  expect(body.style).toBe("custom");
+  expect(body.exits.length).toBeGreaterThan(0); // a strategy always carries its sell plan
 });

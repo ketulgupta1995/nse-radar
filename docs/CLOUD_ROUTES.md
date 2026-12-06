@@ -42,13 +42,13 @@ never appear in `GET /api/settings`.
 | `/api/symbols/{sym}` | one stock's frame, instrument, watchlist, open position, next results, NSE classification | 31 | light (one frame) | as local |
 | `/api/prices/{sym}` | one stock's frame, benchmark if rel_strength, splits | 31 | light (one frame) | as local. A custom indicator in `indicators=` is unknown on Vercel (400) |
 | `/api/prices/{sym}/smc` | one stock's frame → smart-money read (N022) | few | light (one frame) | as local |
-| `/api/prices/{sym}/strategy-trades?preset=` | one stock's frame (plus the index for relative-strength presets) → one-stock trade walk (N026) | few | light (one frame) | as local |
+| `/api/prices/{sym}/strategy-trades?preset=` | the strategy row by key (N036), then one stock's frame (plus the index for relative-strength presets) → one-stock trade walk (N026) | few | light (one frame) | as local |
 | `/api/fundamentals/fields`, `/api/indicators`, `/api/rules/ops` | code only | 0 | light | as local. `/indicators` lists no custom indicators on Vercel |
 | `/api/fundamentals/{sym}` | one stock's fundamentals, quarters, snapshots | 7 | light | as local |
 | `/api/research-note/{sym}` | symbol, merged fundamentals, last quarters, classification, peers (one query), `sector_snapshot` setting, one stock frame, the benchmark and three stored index series (INDIA VIX, BRENT, USDINR) → rule-based note (N032) | 44 | light (one frame) | as local. Computed on request, nothing saved |
-| `/api/screens` | screens, result counts, last-run setting | 6 | light | as local |
-| `/api/screens/{id}/results` | the screen's results + the shortlist score | 15 | light (was 168: one frame per candidate) | score from the snapshot (below) |
-| `/api/shortlist` | screen results, backtest excess, candidates' fundamentals and names, next results | 14 | light (was 108) | price columns come from the snapshot `score_prices`, which `screens_run` saves after every run. Weights, screens, fundamentals and backtest excess are read live. Empty until the first `screens_run` in the cloud. Fundamentals and names are now read for candidates only (both modes) |
+| `/api/strategies` | strategies (one table, N036), result counts, last-run setting | 6 | light | as local |
+| `/api/strategies/{id}/results` | the strategy's results + the shortlist score | 15 | light (was 168: one frame per candidate) | score from the snapshot (below) |
+| `/api/shortlist` | screen results, backtest excess, candidates' fundamentals and names, next results | 14 | light (was 108) | price columns come from the snapshot `score_prices`, which `strategies_run` saves after every run. Weights, enabled strategies, fundamentals and backtest excess are read live. Empty until the first `strategies_run` in the cloud. Fundamentals and names are now read for candidates only (both modes) |
 | `/api/score/components` | settings | 4 | light | as local |
 | `/api/dashboard` | positions (+ latest closes), unseen alerts, shortlist, data status, the "since last visit" lists | 42 | light (was 207) | positions use batched closes; "moves since your visit" use `frames.closes_on` (no frames); shortlist from the snapshot; data status reads only the newest day and open checks (reused 5 min); small reads share one connection |
 | `/api/watchlist` | watchlist rows + latest close + close on the day added | 10 | light (was 65: one frame per stock) | `frames.latest_closes` / `frames.closes_on`: one key-seek statement for all stocks and all bars sources, adjusted for later splits |
@@ -65,7 +65,6 @@ never appear in `GET /api/settings`.
 | `/api/data/health` | counts of small tables; per source: symbols with bars, newest day | 14 | light (was a scan of every bar) | the bars part is one key seek per (source, symbol) instead of a scan (same answer, both modes); the whole answer is reused for 5 min on Vercel |
 | `/api/data/checks`, `/data/unparsed-actions`, `/data/event-factors`, `/data/symbol-changes` | small tables | 4–5 | light | as local |
 | `/api/backtests`, `/backtests/exits`, `/backtests/{id}` | `backtests` rows (equity/trades only for one) | 0–5 | light | as local |
-| `/api/backtests/swing-presets` | none: reads `presets/swing_strategies.json` (N024) | 0 | light | as local |
 | `/api/backtests/batches` | one query: explore rows of `backtest_batch` runs joined to `job_runs` (metrics JSON only, no equity or trades), grouped in Python (N034) | 4 | light | as local |
 | `/api/backtests/batch/{run_id}` | two queries: the batch's explore rows (metrics JSON only) and their `final` children (N034) | 5 | light | as local |
 | `/api/backtests/batch/{run_id}/walk-forward` | one query: the batch's `backtests` rows (trades JSON, up to 25) | 2 | light | as local; pure arithmetic over stored trades, no frames (N028) |
@@ -84,13 +83,13 @@ never appear in `GET /api/settings`.
 | Route | What it does | Statements | Light/heavy | On Vercel |
 |---|---|---:|---|---|
 | `POST /api/login`, `/logout` | cookie only | 0 | light | as local (N008) |
-| `POST /api/screens/preview` | locally it was a 20-second universe scan on the request | 5 | **heavy → job** | validates the rule (400 at once), then enqueues `screen_preview` and returns `{run_id}`. The job writes one `ok` item per matching stock (key = symbol, detail = values JSON). The Screener shows "Waiting for the cloud worker…" / "Running in the cloud worker…", polls `GET /jobs/runs/{id}`, then reads `GET /jobs/runs/{id}/items?status=ok`. One code path: the local worker runs it too |
+| `POST /api/strategies/preview` | locally it was a 20-second universe scan on the request | 5 | **heavy → job** | validates the rule (400 at once), then enqueues `strategy_preview` and returns `{run_id}`. The job writes one `ok` item per matching stock (key = symbol, detail = values JSON). The Screener shows "Waiting for the cloud worker…" / "Running in the cloud worker…", polls `GET /jobs/runs/{id}`, then reads `GET /jobs/runs/{id}/items?status=ok`. One code path: the local worker runs it too |
 | `POST /api/custom-indicators/{id}/approve` | locally it ran the code (trial run) on the request | ~5 | **heavy → job** (custom code never runs on Vercel) | checks that need no execution answer at once (400); then enqueues `indicator_approve` and returns the indicator plus `run_id`. The job trial-runs, approves and registers it; its message carries the 5 sample values or the reason. The review modal polls the run, then re-reads the indicator: approved, or still pending with the reason |
 | `POST /api/backup` | `sqlite3` file copy of `DB_PATH` | 0 | n/a on Vercel | **409** "Backups run weekly in the cloud worker" (N011 adds the weekly job). Locally unchanged |
-| `POST /api/screens/{id}/run`, `/screens/{id}/backtest`, `/backtests`, `/backtests/batch`, `/backtests/{id}/final`, `/jobs/{name}/run`, `/jobs/runs/{id}/retry`, `/ai/requests` | insert rows and enqueue a job | 5–17 | light (job) | already enqueue-and-poll: the drain runs `screens_run`, `backtest`, `backtest_batch`, `ai_request`… (`dispatch.kick` after commit, §17.4) |
+| `POST /api/strategies/{id}/run`, `/strategies/{id}/backtest`, `/backtests`, `/backtests/batch`, `/backtests/{id}/final`, `/jobs/{name}/run`, `/jobs/runs/{id}/retry`, `/ai/requests` | insert rows and enqueue a job | 5–17 | light (job) | already enqueue-and-poll: the drain runs `strategies_run`, `backtest`, `backtest_batch`, `ai_request`… (`dispatch.kick` after commit, §17.4) |
 | `POST /api/jobs/refresh` | enqueues every refresh job (~10) | 53 | light-ish (about 5 statements per job enqueued) | source on/off read in one transaction (was one per job). The rest is `runner.enqueue` per job; see the planner notes |
 | `POST /api/jobs/runs/{id}/stop`, `/jobs/pause`, `PUT /jobs/{name}/schedule` | one or two row updates | ≤ 8 | light | as local |
-| `POST /api/screens`, `PUT /screens/{id}`, `DELETE /screens/{id}`, `POST /rules/describe` | validate rule, write one row | 0–7 | light | as local. A rule naming a custom indicator fails validation on Vercel (not loaded) |
+| `POST /api/strategies`, `PUT /strategies/{id}`, `PATCH /strategies/{id}`, `DELETE /strategies/{id}`, `POST /rules/describe` | validate rule, write one row | 0–7 | light | as local. A rule naming a custom indicator fails validation on Vercel (not loaded) |
 | `POST /api/watchlist`, `DELETE /watchlist/{sym}` | one row, `frames.invalidate()` | 4–6 | light | as local |
 | `POST /api/positions`, `/positions/{id}/close`, `PUT /positions/{id}` | checklist + position rows, then the position view | ~18 | light | as local (batched close) |
 | `POST /api/alerts/seen`, `/dashboard/visit` | one update | 4 | light | as local |
@@ -104,5 +103,5 @@ never appear in `GET /api/settings`.
 
 | Key | Written by | Read by (Vercel) | Shape |
 |---|---|---|---|
-| `score_prices` | `screens_run`, after every run (`score.save_prices`) | shortlist, dashboard, screen results | `{"at", "prices": {symbol: {close, rs63, rs126, sma50, sma200, sma_slope, pct_from_high}}}` |
+| `score_prices` | `strategies_run`, after every run (`score.save_prices`) | shortlist, dashboard, strategy results | `{"at", "prices": {symbol: {close, rs63, rs126, sma50, sma200, sma_slope, pct_from_high}}}` |
 | `bars_coverage` | `housekeeping`, daily (`bardb.COVERAGE_SQL`) | `/api/sources/coverage?capability=bars` | `{"at", "rows": {source: bar count}}` |

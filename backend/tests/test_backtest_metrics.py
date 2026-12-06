@@ -230,12 +230,17 @@ def test_explore_runs_counts_overlapping_explores_up_to_this_one(world, client):
     assert count(late) == 3 and count(early) == 3  # early skips `late`; a later row never counts
 
 
-def test_screen_backtest(world, client):
+def test_strategy_backtest(world, client):
     with db.tx() as c:
-        sid = c.execute("SELECT id FROM screens LIMIT 1").fetchone()["id"]
-    r = client.post(f"/api/screens/{sid}/backtest", json={})
+        sid = c.execute("SELECT id FROM strategies LIMIT 1").fetchone()["id"]
+    r = client.post(f"/api/strategies/{sid}/backtest", json={})
     assert r.status_code == 200
-    assert client.post("/api/screens/9999/backtest").status_code == 404
+    with db.tx() as c:
+        bid = r.json()["id"]
+        cfg = json.loads(c.execute("SELECT config FROM backtests WHERE id=?", (bid,)).fetchone()[0])
+        exits = json.loads(c.execute("SELECT exits FROM strategies WHERE id=?", (sid,)).fetchone()[0])
+    assert cfg["exits"] == exits  # the strategy's own sell plan
+    assert client.post("/api/strategies/9999/backtest").status_code == 404
 
 
 def test_churn_warning_for_very_short_trades():

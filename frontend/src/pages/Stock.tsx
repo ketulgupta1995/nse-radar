@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { ApiError, api } from "../api/client";
-import type { FundField, Fundamentals, IndicatorDef, Position, PriceSeries, SmcRead, SourceInfo, StrategyTrades, SwingPreset, SymbolInfo } from "../api/types";
+import type { FundField, Fundamentals, IndicatorDef, Position, PriceSeries, SmcRead, SourceInfo, Strategy, StrategyTrades, SwingPreset, SymbolInfo } from "../api/types";
 import IndicatorPicker, { loadSelection, saveSelection } from "../components/chart/IndicatorPicker";
 import PriceChart from "../components/chart/PriceChart";
 import AskClaude from "../components/ai/AskClaude";
@@ -216,7 +216,10 @@ export default function Stock() {
   }, [symbol, smcOn]);
 
   useEffect(() => {
-    api.get<SwingPreset[]>("/backtests/swing-presets").then(setPresets).catch(() => undefined);
+    api
+      .get<Strategy[]>("/strategies")
+      .then((list) => setPresets(list.filter((s) => s.origin === "swing")))
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../../api/client";
-import type { Backtest, BacktestConfig, BatchIn, BatchOut, ExitDefInfo, Screen, Settings } from "../../api/types";
+import type { Backtest, BacktestConfig, BatchIn, BatchOut, ExitDefInfo, Settings, Strategy } from "../../api/types";
 import {
   EXIT_SETS, RANK_CHOICES, configFromBacktest, defaultConfig, nextVersionName, periodError, periodSummary, sameRule,
 } from "../../lib/backtests";
@@ -29,7 +29,7 @@ const FALLBACK_HOLDOUT = "2022-01-01";
 
 export default function BacktestForm({ onStarted, onBatchStarted, onCancel }: Props) {
   const { runtime } = useCloud();
-  const [screens, setScreens] = useState<Screen[]>([]);
+  const [screens, setScreens] = useState<Strategy[]>([]);
   const [defs, setDefs] = useState<ExitDefInfo[]>([]);
   const [entry, setEntry] = useState<string>(CUSTOM);
   const [rule, setRule] = useState<Rule>(emptyRule());
@@ -45,15 +45,15 @@ export default function BacktestForm({ onStarted, onBatchStarted, onCancel }: Pr
   useEffect(() => {
     const settings = api.get<Settings>("/settings").catch(() => null);
     const from = fromParam ? api.get<Backtest>(`/backtests/${fromParam}`) : Promise.resolve(null);
-    Promise.all([api.get<Screen[]>("/screens"), api.get<ExitDefInfo[]>("/backtests/exits"), settings, from])
+    Promise.all([api.get<Strategy[]>("/strategies"), api.get<ExitDefInfo[]>("/backtests/exits"), settings, from])
       .then(([s, d, st, bt]) => {
         const holdout = st?.holdout_start || FALLBACK_HOLDOUT;
-        setScreens(s);
+        setScreens(s.filter((x) => x.origin !== "swing")); // the swing ones have their own block below
         setDefs(d);
         if (bt) {
           setCfg(configFromBacktest(bt, holdout));
           setName(nextVersionName(bt.name, bt.id));
-          const match = s.find((x) => sameRule(x.rule, bt.config.entry_rule));
+          const match = s.find((x) => sameRule(x.entry_rule, bt.config.entry_rule));
           if (match) setEntry(String(match.id));
           else {
             setEntry(CUSTOM);
@@ -71,7 +71,7 @@ export default function BacktestForm({ onStarted, onBatchStarted, onCancel }: Pr
   }, [screenParam, fromParam]);
 
   const patch = (p: Partial<typeof cfg>) => setCfg((c) => ({ ...c, ...p }));
-  const entryRule = entry === CUSTOM ? rule : (screens.find((s) => String(s.id) === entry)?.rule ?? rule);
+  const entryRule = entry === CUSTOM ? rule : (screens.find((s) => String(s.id) === entry)?.entry_rule ?? rule);
   const periodProblem =periodError(cfg.start, cfg.oos_start ?? "", cfg.end || null);
 
   const submit = async () => {
@@ -86,7 +86,7 @@ export default function BacktestForm({ onStarted, onBatchStarted, onCancel }: Pr
       const made =
         entry === CUSTOM
           ? await api.post<{ id: number }>("/backtests", { name: name || null, config: { ...config, entry_rule: rule } })
-          : await api.post<{ id: number }>(`/screens/${entry}/backtest`, { name: name || null, config });
+          : await api.post<{ id: number }>(`/strategies/${entry}/backtest`, { name: name || null, config });
       onStarted(made.id);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));

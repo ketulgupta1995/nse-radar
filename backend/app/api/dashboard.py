@@ -7,7 +7,7 @@ from fastapi import APIRouter
 from app import db, timeutil
 from app.analytics import frames
 from app.api import positions as positions_api
-from app.api import screens as screens_api
+from app.api import shortlist as shortlist_api
 from app.jobs import runner
 from app.sources import store
 
@@ -82,8 +82,8 @@ def _since(c, last_visit: str, open_positions: list[dict]) -> dict:
     ]
     screens: dict[str, list[str]] = {}
     for r in c.execute(
-        "SELECT s.name, r.symbol FROM screen_results r JOIN screens s ON s.id=r.screen_id "
-        "WHERE r.first_seen > ? ORDER BY s.name, r.symbol",
+        "SELECT s.name, r.symbol FROM strategy_results r JOIN strategies s ON s.id=r.strategy_id "
+        "WHERE r.first_seen > ? AND s.enabled=1 ORDER BY s.name, r.symbol",
         (day,),
     ):
         screens.setdefault(r["name"], []).append(r["symbol"])
@@ -127,7 +127,7 @@ def dashboard() -> dict:
         since = _since(c, last_visit, open_positions) if last_visit else None
     unseen.sort(key=lambda a: SEVERITY.get(a["severity"], 3))  # stable: newest first within a severity
     return {
-        "shortlist": frames.memo("dashboard.shortlist", lambda: screens_api.shortlist(10)),
+        "shortlist": frames.memo("dashboard.shortlist", lambda: shortlist_api.shortlist(10)),
         "alerts": unseen[:10],
         "positions": _positions_summary(open_positions),
         "data": _data_status(),

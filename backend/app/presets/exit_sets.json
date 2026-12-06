@@ -1,0 +1,121 @@
+{
+ "swing": [
+  {
+   "type": "stop_atr",
+   "params": {
+    "k": 2
+   }
+  },
+  {
+   "type": "target_atr",
+   "params": {
+    "k": 4
+   }
+  },
+  {
+   "type": "time_stop",
+   "params": {
+    "days": 40
+   }
+  }
+ ],
+ "trend": [
+  {
+   "type": "stop_atr",
+   "params": {
+    "k": 3
+   }
+  },
+  {
+   "type": "rule_exit",
+   "params": {
+    "rule": {
+     "all": [
+      {
+       "left": {
+        "ind": "close"
+       },
+       "op": "<",
+       "right": {
+        "ind": "sma",
+        "params": {
+         "n": 50
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "type": "time_stop",
+   "params": {
+    "days": 80
+   }
+  }
+ ],
+ "position": [
+  {
+   "type": "stop_atr",
+   "params": {
+    "k": 3
+   }
+  },
+  {
+   "type": "rule_exit",
+   "params": {
+    "rule": {
+     "all": [
+      {
+       "left": {
+        "ind": "close"
+       },
+       "op": "<",
+       "right": {
+        "ind": "sma",
+        "params": {
+         "n": 100
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "type": "time_stop",
+   "params": {
+    "days": 120
+   }
+  }
+ ],
+ "short_dip": [
+  {
+   "type": "rule_exit",
+   "params": {
+    "rule": {
+     "all": [
+      {
+       "left": {
+        "ind": "close"
+       },
+       "op": ">",
+       "right": {
+        "ind": "sma",
+        "params": {
+         "n": 5
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "type": "time_stop",
+   "params": {
+    "days": 10
+   }
+  }
+ ]
+}

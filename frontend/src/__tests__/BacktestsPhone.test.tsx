@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { api } from "../api/client";
-import type { Backtest, ExitDefInfo, MetricSet, Screen } from "../api/types";
+import type { Backtest, ExitDefInfo, MetricSet, Strategy } from "../api/types";
 import BacktestForm from "../components/backtests/BacktestForm";
 import Backtests from "../pages/Backtests";
 import { setPhone } from "./phone";
@@ -28,13 +28,13 @@ const ms = (over: Partial<MetricSet> = {}): MetricSet => ({
   avg_loss: -4, profit_factor: 1.8, avg_days: 20, exposure: 60, best: null, worst: null, ...over,
 });
 const exits: ExitDefInfo[] = [];
-const rule = { all: [{ left: { ind: "close" }, op: ">", right: { value: 1 } }] } as Screen["rule"];
-const screens = [{ id: 3, name: "Leaders", rule }] as unknown as Screen[];
+const rule = { all: [{ left: { ind: "close" }, op: ">", right: { value: 1 } }] } as Strategy["entry_rule"];
+const screens = [{ id: 3, name: "Leaders", entry_rule: rule, origin: "screen" }] as unknown as Strategy[];
 
 function formGets(runtime: string | null) {
   vi.spyOn(api, "get").mockImplementation((path: string) => {
     if (path === "/cloud/status") return runtime ? Promise.resolve({ runtime }) : Promise.reject(new Error("down"));
-    if (path === "/screens") return Promise.resolve(screens);
+    if (path === "/strategies") return Promise.resolve(screens);
     if (path === "/settings") return Promise.resolve({ holdout_start: "2022-01-01", capital_inr: 500000 });
     if (path === "/backtests/exits") return Promise.resolve(exits);
     if (path === "/indicators" || path === "/fundamentals/fields" || path === "/rules/ops") return Promise.resolve([]);

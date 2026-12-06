@@ -1,4 +1,4 @@
-"""Stocks that newly entered a saved screen (SPEC §13.2)."""
+"""Stocks that newly entered an enabled strategy (SPEC §13.2). N041 replaces this with per-stock alerts."""
 
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ SHOWN = 5
 def scan(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
     today = now.date().isoformat()
     out = []
-    screens = conn.execute("SELECT id, name FROM screens ORDER BY id").fetchall()
-    for s in screens:
+    rows = conn.execute("SELECT id, name FROM strategies WHERE enabled=1 ORDER BY id").fetchall()
+    for s in rows:
         syms = [
             r["symbol"]
             for r in conn.execute(
-                "SELECT symbol FROM screen_results WHERE screen_id=? AND first_seen=? ORDER BY symbol",
+                "SELECT symbol FROM strategy_results WHERE strategy_id=? AND first_seen=? ORDER BY symbol",
                 (s["id"], today),
             )
         ]
@@ -34,4 +34,4 @@ def scan(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
     return out
 
 
-register(AlertScanner("screen_new", "New stocks in a screen", scan))
+register(AlertScanner("screen_new", "New stocks in a strategy", scan))

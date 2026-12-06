@@ -3,7 +3,7 @@ from test_signals_outcome import DAYS, add_signal, world  # noqa: F401
 from app import db
 from app.analytics import score
 from app.jobs import registry, runner
-from app.jobs.defs import alerts_scan, screens_run, signals_track  # noqa: F401
+from app.jobs.defs import alerts_scan, signals_track, strategies_run  # noqa: F401
 from app.signals import log as signal_log
 
 
@@ -24,7 +24,7 @@ def test_job_logs_and_updates_outcomes(world, monkeypatch):  # noqa: F811
     runner.run_one()
     row = runs()[0]
     assert row["status"] == "done"
-    assert row["message"] == "logged 0 new (0 screen, 0 shortlist); open 1, closed 0"
+    assert row["message"] == "logged 0 new (0 strategy, 0 shortlist); open 1, closed 0"
     assert item_status() == {"log": "ok", "outcomes": "ok"}
     with db.tx() as c:
         assert c.execute("SELECT COUNT(*) FROM signal_outcomes").fetchone()[0] == 1
@@ -32,13 +32,13 @@ def test_job_logs_and_updates_outcomes(world, monkeypatch):  # noqa: F811
 
 def test_chain_screens_signals_alerts(world, monkeypatch):  # noqa: F811
     monkeypatch.setattr(score, "score_candidates", lambda *a, **k: [])
-    assert registry.get("screens_run").followups == ("signals_track",)
+    assert registry.get("strategies_run").followups == ("signals_track",)
     assert registry.get("signals_track").followups == ("alerts_scan",)
-    runner.enqueue("screens_run")
+    runner.enqueue("strategies_run")
     runner.run_one()
     runner.run_one()
     names = [r["job"] for r in runs()]
-    assert names[:2] == ["screens_run", "signals_track"]
+    assert names[:2] == ["strategies_run", "signals_track"]
     assert "alerts_scan" in names
 
 

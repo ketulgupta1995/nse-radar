@@ -40,9 +40,9 @@ CAP_LABEL = {
 # capability -> (stage, follow-up jobs enqueued when the run stored >= 1 row)
 STAGES: dict[str, tuple[int, tuple[str, ...]]] = {
     "universe": (0, ()),
-    "symbol_changes": (0, ("price_checks", "screens_run")),
-    "bars": (1, ("event_factors", "price_checks", "screens_run")),
-    "index": (1, ("screens_run",)),
+    "symbol_changes": (0, ("price_checks", "strategies_run")),
+    "bars": (1, ("event_factors", "price_checks", "strategies_run")),
+    "index": (1, ("strategies_run",)),
     "actions": (2, ("event_factors", "price_checks")),
     "events": (3, ()),
     "research": (3, ()),

@@ -91,16 +91,25 @@ CREATE TABLE IF NOT EXISTS positions (
   entry_checklist_id INTEGER REFERENCES checklists(id),
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
   exit_date TEXT, exit_price REAL, exit_reason TEXT, exit_checklist_id INTEGER REFERENCES checklists(id),
-  source_screen_id INTEGER, created_at TEXT NOT NULL);
+  source_strategy_id INTEGER, created_at TEXT NOT NULL);
 
--- screens, indicators, backtests
-CREATE TABLE IF NOT EXISTS screens (
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, description TEXT, rule TEXT NOT NULL,
-  is_preset INTEGER NOT NULL DEFAULT 0, created_by TEXT NOT NULL DEFAULT 'user' CHECK (created_by IN ('preset','user','ai')),
+-- strategies, indicators, backtests
+CREATE TABLE IF NOT EXISTS strategies (             -- N036, SPEC §19.1: buy rule + sell plan + style
+  id INTEGER PRIMARY KEY,            -- old screen ids are kept as-is; swing presets get new ids
+  key TEXT NOT NULL UNIQUE,          -- slug; swing presets keep their preset key
+  name TEXT NOT NULL UNIQUE,
+  description TEXT,
+  style TEXT NOT NULL CHECK (style IN ('quality','trend','breakout','pullback','dip','pattern','custom')),
+  entry_rule TEXT NOT NULL,          -- rule JSON (§8.2)
+  exits TEXT NOT NULL,               -- exit list JSON (§12.2), never empty
+  origin TEXT NOT NULL CHECK (origin IN ('screen','swing','user','ai')),
+  enabled INTEGER NOT NULL DEFAULT 1,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  is_preset INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS screen_results (
-  screen_id INTEGER NOT NULL REFERENCES screens(id) ON DELETE CASCADE, symbol TEXT NOT NULL, as_of TEXT NOT NULL,
-  values_json TEXT NOT NULL, first_seen TEXT NOT NULL, PRIMARY KEY (screen_id, symbol));
+CREATE TABLE IF NOT EXISTS strategy_results (
+  strategy_id INTEGER NOT NULL REFERENCES strategies(id) ON DELETE CASCADE, symbol TEXT NOT NULL, as_of TEXT NOT NULL,
+  values_json TEXT NOT NULL, first_seen TEXT NOT NULL, PRIMARY KEY (strategy_id, symbol));
 CREATE TABLE IF NOT EXISTS custom_indicators (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, params_schema TEXT NOT NULL, explain TEXT NOT NULL,
   code TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
@@ -156,24 +165,24 @@ CREATE TABLE IF NOT EXISTS ai_requests (
 -- signal log (SPEC §16.1)
 CREATE TABLE IF NOT EXISTS signals (
   id INTEGER PRIMARY KEY,
-  source TEXT NOT NULL CHECK (source IN ('screen','shortlist')),
-  screen_id INTEGER NOT NULL DEFAULT 0,          -- 0 for shortlist rows; NO foreign key (history outlives screens)
-  screen_name TEXT,                              -- copied at log time; NULL for shortlist rows
+  source TEXT NOT NULL CHECK (source IN ('screen','shortlist','strategy','replay')),
+  strategy_id INTEGER NOT NULL DEFAULT 0,        -- 0 for shortlist rows; NO foreign key (history outlives strategies)
+  strategy_name TEXT,                            -- copied at log time; NULL for shortlist rows
   symbol TEXT NOT NULL,
   as_of TEXT NOT NULL,                           -- the bar date the signal fired on (YYYY-MM-DD)
-  rank INTEGER,                                  -- shortlist rank 1..10; NULL for screen rows
+  rank INTEGER,                                  -- shortlist rank 1..10; NULL for strategy rows
   score REAL, components TEXT,                   -- score and {component: value} JSON at log time (NULL if unscored)
   reasons TEXT NOT NULL DEFAULT '[]',            -- JSON list of strings
   planned_entry REAL NOT NULL,                   -- close on as_of (adjusted as of log time; audit only)
   atr14 REAL NOT NULL,                           -- ATR(14) on as_of, same basis as planned_entry
   planned_stop REAL NOT NULL, planned_target REAL NOT NULL,
   exit_config TEXT NOT NULL,                     -- JSON, frozen: {"exits":[...], "notional_inr":100000}
-  rule_hash TEXT,                                -- sha1 of score.canonical(rule) for screen rows; NULL for shortlist
+  rule_hash TEXT,                                -- sha1 of score.canonical(rule) for strategy rows; NULL for shortlist
   score_weights TEXT NOT NULL,                   -- JSON of the score_weights setting at log time
   app_version TEXT NOT NULL,                     -- `git rev-parse --short HEAD` of the repo, or "unknown"
   bars_as_of TEXT NOT NULL,                      -- frames.last_trading_date() at log time
   created_at TEXT NOT NULL,
-  UNIQUE (source, screen_id, symbol, as_of));
+  UNIQUE (source, strategy_id, symbol, as_of));
 CREATE INDEX IF NOT EXISTS signals_as_of ON signals(as_of);
 CREATE TRIGGER IF NOT EXISTS signals_no_update BEFORE UPDATE ON signals
   BEGIN SELECT RAISE(ABORT, 'signals is append-only'); END;

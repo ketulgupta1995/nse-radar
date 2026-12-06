@@ -138,7 +138,7 @@ function LoggedIdeas({ screens }: { screens: SignalGroup[] }) {
     const p = new URLSearchParams();
     if (tab !== "all") p.set("status", tab);
     if (source) p.set("source", source);
-    if (screenId) p.set("screen_id", screenId);
+    if (screenId) p.set("strategy_id", screenId);
     if (q) p.set("q", q);
     if (range !== "0") p.set("since", daysBefore(todayIso(), Number(range)));
     p.set("limit", String(PER_PAGE));
@@ -311,7 +311,7 @@ function LoggedIdeas({ screens }: { screens: SignalGroup[] }) {
           Source
           <Select value={source} onChange={(e) => update(e.target.value === "shortlist" ? { source: e.target.value, screen: "" } : { source: e.target.value })}>
             <option value="">All</option>
-            <option value="screen">Screens</option>
+            <option value="strategy">Strategies</option>
             <option value="shortlist">Shortlist</option>
           </Select>
         </label>
@@ -319,7 +319,7 @@ function LoggedIdeas({ screens }: { screens: SignalGroup[] }) {
           Screen
           <Select value={screenId} onChange={(e) => update({ screen: e.target.value })}>
             <option value="">All</option>
-            {screens.map((g) => <option key={g.key} value={g.key.replace("screen:", "")}>{g.label}</option>)}
+            {screens.map((g) => <option key={g.key} value={g.key.replace("strategy:", "")}>{g.label}</option>)}
           </Select>
         </label>
         <div role="group" aria-label="Logged within" className="inline-flex overflow-hidden rounded-control border border-border">
@@ -385,7 +385,7 @@ export default function Ideas() {
       ) : summary.n_signals === 0 ? (
         <EmptyState title={EMPTY} />
       ) : (
-        <LoggedIdeas screens={summary.groups.filter((g) => g.kind === "screen")} />
+        <LoggedIdeas screens={summary.groups.filter((g) => g.kind === "strategy")} />
       )}
     </div>
   );

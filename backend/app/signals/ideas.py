@@ -1,6 +1,6 @@
 """Group repeat loggings of a stock into ideas (SPEC §16.7).
 
-A stock is logged again when another screen picks it up, or when it leaves a screen and comes back.
+A stock is logged again when another strategy picks it up, or when it leaves a strategy and comes back.
 While the first logging (the anchor) is still being followed, those later loggings are the same trade:
 they join the anchor's idea as context and never change its outcome.
 """

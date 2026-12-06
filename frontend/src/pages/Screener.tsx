@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, api } from "../api/client";
-import type { RunSummary, Screen, ScreenResult } from "../api/types";
+import type { RunSummary, Strategy, StrategyResult } from "../api/types";
 import ScreenEditor, { type Draft } from "../components/screens/ScreenEditor";
 import ScreenList from "../components/screens/ScreenList";
 import ScreenResults from "../components/screens/ScreenResults";
@@ -13,17 +13,18 @@ import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { toast } from "@/components/ui/toaster";
+import { DEFAULT_EXITS } from "../lib/backtests";
 import { emptyRule } from "../lib/rules";
 
 const POLL_MS = 3000; // each poll is a Vercel call + Turso reads (free tier)
 
-type Mode = { kind: "view" } | { kind: "edit"; id: number | null; draft: Draft };
+type Mode = { kind: "view" } | { kind: "edit"; id: number | null; draft: Draft; from?: Strategy };
 
 export default function Screener() {
-  const [screens, setScreens] = useState<Screen[]>([]);
+  const [screens, setScreens] = useState<Strategy[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [results, setResults] = useState<ScreenResult[]>([]);
+  const [results, setResults] = useState<StrategyResult[]>([]);
   const [mode, setMode] = useState<Mode>({ kind: "view" });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [runText, setRunText] = useState<string | null>(null);
@@ -34,7 +35,8 @@ export default function Screener() {
   const msg = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 
   const loadScreens = useCallback(async () => {
-    const list = await api.get<Screen[]>("/screens");
+    // the Screener shows the saved buy rules; the swing ones live on the Swing radar and Backtests pages
+    const list = (await api.get<Strategy[]>("/strategies")).filter((s) => s.origin !== "swing");
     setScreens(list);
     setLoaded(true);
     return list;
@@ -50,7 +52,7 @@ export default function Screener() {
   }, [loadScreens]);
 
   const loadResults = useCallback(async (id: number) => {
-    setResults(await api.get<ScreenResult[]>(`/screens/${id}/results`));
+    setResults(await api.get<StrategyResult[]>(`/strategies/${id}/results`));
   }, []);
 
   useEffect(() => {
@@ -88,7 +90,7 @@ export default function Screener() {
     if (!selected) return;
     setError(null);
     try {
-      const { run_id } = await api.post<{ run_id: number }>(`/screens/${selected.id}/run`);
+      const { run_id } = await api.post<{ run_id: number }>(`/strategies/${selected.id}/run`);
       setRunText("Waiting in the queue…");
       poll(run_id, selected.id);
     } catch (e) {
@@ -103,7 +105,7 @@ export default function Screener() {
   const doDelete = async () => {
     if (!selected) return;
     try {
-      await api.del(`/screens/${selected.id}`);
+      await api.del(`/strategies/${selected.id}`);
       const list = await loadScreens();
       setSelectedId(list[0]?.id ?? null);
       setConfirmDelete(false);
@@ -114,12 +116,19 @@ export default function Screener() {
   };
 
   const save = async (d: Draft) => {
-    const body = { name: d.name, description: d.description || null, rule: d.rule };
     const editingId = mode.kind === "edit" ? mode.id : null;
+    const current = screens.find((s) => s.id === editingId) ?? (mode.kind === "edit" ? mode.from : undefined);
+    const body = {
+      name: d.name,
+      description: d.description || null,
+      style: current?.style ?? "custom",
+      entry_rule: d.rule,
+      exits: current?.exits ?? DEFAULT_EXITS, // a strategy always carries its sell plan (SPEC §19.1)
+    };
     const saved =
       editingId === null
-        ? await api.post<Screen>("/screens", body)
-        : await api.put<Screen>(`/screens/${editingId}`, body);
+        ? await api.post<Strategy>("/strategies", body)
+        : await api.put<Strategy>(`/strategies/${editingId}`, body);
     await loadScreens();
     setSelectedId(saved.id);
     await loadResults(saved.id);
@@ -128,11 +137,12 @@ export default function Screener() {
   };
 
   const onNew = () => setMode({ kind: "edit", id: null, draft: { name: "", description: "", rule: emptyRule() } });
-  const onDuplicate = (s: Screen) =>
+  const onDuplicate = (s: Strategy) =>
     setMode({
       kind: "edit",
       id: null,
-      draft: { name: `${s.name} (copy)`, description: s.description ?? "", rule: s.rule },
+      from: s, // the copy keeps the original's style and sell plan
+      draft: { name: `${s.name} (copy)`, description: s.description ?? "", rule: s.entry_rule },
     });
   const onSelect = (id: number) => {
     setSelectedId(id);
@@ -199,7 +209,7 @@ export default function Screener() {
                       setMode({
                         kind: "edit",
                         id: selected.id,
-                        draft: { name: selected.name, description: selected.description ?? "", rule: selected.rule },
+                        draft: { name: selected.name, description: selected.description ?? "", rule: selected.entry_rule },
                       })
                     }
                   >

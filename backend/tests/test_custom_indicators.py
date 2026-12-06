@@ -2,6 +2,7 @@ import json
 
 import pandas as pd
 import pytest
+from strategy_util import add_strategy
 
 from app import db
 from app.analytics import custom_indicators as ci
@@ -183,13 +184,10 @@ def test_reject_and_delete(client):
     assert approve(client, cid)["ok"] == 1
     rule = {"all": [{"left": {"ind": "my_avg"}, "op": ">", "right": {"value": 1}}]}
     with db.tx() as c:
-        c.execute(
-            "INSERT INTO screens (name, rule, created_at, updated_at) VALUES ('s', ?, 'x', 'x')",
-            (json.dumps(rule),),
-        )
+        add_strategy(c, "s", rule)
     assert client.delete(f"/api/custom-indicators/{cid}").status_code == 400
     with db.tx() as c:
-        c.execute("DELETE FROM screens")
+        c.execute("DELETE FROM strategies")
     assert client.post(f"/api/custom-indicators/{cid}/reject").json()["status"] == "rejected"
     with pytest.raises(ValueError):
         indicators.get("my_avg")

@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, api } from "../api/client";
-import type { SwingPreset, SwingRadar as Radar, SwingRadarRow } from "../api/types";
+import type { Strategy, SwingRadar as Radar, SwingRadarRow } from "../api/types";
 import Explain from "../components/Explain";
 import Num from "../components/Num";
 import { Badge } from "@/components/ui/badge";
@@ -45,8 +45,8 @@ export default function SwingRadar() {
   useEffect(() => {
     api.get<Radar>("/swing/radar").then(setRadar).catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
     api
-      .get<SwingPreset[]>("/backtests/swing-presets")
-      .then((ps) => setNames(Object.fromEntries(ps.map((p) => [p.key, p.name]))))
+      .get<Strategy[]>("/strategies")
+      .then((ps) => setNames(Object.fromEntries(ps.filter((p) => p.origin === "swing").map((p) => [p.key, p.name]))))
       .catch(() => setNames({}));
   }, []);
 

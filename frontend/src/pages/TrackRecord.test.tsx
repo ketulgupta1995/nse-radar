@@ -14,7 +14,7 @@ afterEach(() => {
 
 const summary: SignalsSummary = {
   groups: [
-    { key: "screen:1", label: "Momentum", kind: "screen", n_closed: 5, n_open: 2, n_pending: 0, hit_rate_pct: 60,
+    { key: "strategy:1", label: "Momentum", kind: "strategy", n_closed: 5, n_open: 2, n_pending: 0, hit_rate_pct: 60,
       avg_return_pct: 3.2, avg_r: 1.4, avg_excess_pct: 1.1, avg_days: 12, enough: false },
   ],
   coverage: { first_day: "2026-01-01", last_day: "2026-02-01", days_logged: 20, trading_days: 22 },
@@ -32,9 +32,9 @@ const idea: Idea = {
   id: 1, symbol: "TCS", name: "Tata Consultancy", first_as_of: "2026-01-05", last_as_of: "2026-01-07", score: 74,
   reasons: ["Strong trend"], planned_entry: 100, planned_stop: 95, planned_target: 110, current_price: 102.5,
   seen: [
-    { signal_id: 1, as_of: "2026-01-05", source: "screen", screen_id: 1, screen_name: "Momentum", rank: null, score: 70 },
-    { signal_id: 2, as_of: "2026-01-06", source: "screen", screen_id: 2, screen_name: "Value", rank: null, score: 74 },
-    { signal_id: 3, as_of: "2026-01-07", source: "shortlist", screen_id: 0, screen_name: null, rank: 2, score: 74 },
+    { signal_id: 1, as_of: "2026-01-05", source: "strategy", strategy_id: 1, strategy_name: "Momentum", rank: null, score: 70 },
+    { signal_id: 2, as_of: "2026-01-06", source: "strategy", strategy_id: 2, strategy_name: "Value", rank: null, score: 74 },
+    { signal_id: 3, as_of: "2026-01-07", source: "shortlist", strategy_id: 0, strategy_name: null, rank: 2, score: 74 },
   ],
   outcome,
 };

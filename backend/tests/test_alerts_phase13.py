@@ -1,4 +1,5 @@
 import pandas as pd
+from strategy_util import add_strategy
 from test_alerts import add_position, read, world  # noqa: F401
 
 from app import db
@@ -164,45 +165,42 @@ def test_trail_hit_never_on_entry_day_and_off_at_zero(world):  # noqa: F811
 
 
 def _screen(c, name="Value"):
-    return c.execute(
-        "INSERT INTO screens(name, rule, created_at, updated_at) "
-        "VALUES (?, '{}', '2026-10-01T09:00:00+05:30', '2026-10-01T09:00:00+05:30')",
-        (name,),
-    ).lastrowid
+    return add_strategy(c, name)
 
 
 def _result(c, sid, sym, as_of):
     c.execute(
-        "INSERT INTO screen_results(screen_id, symbol, as_of, values_json, first_seen) VALUES (?,?,?,'{}',?)",
+        "INSERT INTO strategy_results(strategy_id, symbol, as_of, values_json, first_seen) "
+        "VALUES (?,?,?,'{}',?)",
         (sid, sym, as_of, as_of),
     )
 
 
 def test_screen_left(world):  # noqa: F811
-    from app.alerts.scanners import screen_left
+    from app.alerts.scanners import strategy_left
 
     with db.tx() as c:
         sid = _screen(c)
-        gone = add_position(c, "AAA", source_screen_id=sid)
-        add_position(c, "BBB", source_screen_id=sid)
+        gone = add_position(c, "AAA", source_strategy_id=sid)
+        add_position(c, "BBB", source_strategy_id=sid)
         add_position(c, "CCC")
         _result(c, sid, "BBB", "2026-11-06")
         _result(c, sid, "DDD", "2026-11-06")
-    [d] = read(screen_left.scan)
+    [d] = read(strategy_left.scan)
     assert d.dedupe_key == f"screen_left:{gone}:{sid}" and d.severity == "info" and d.link == "/stock/AAA"
-    assert d.message.startswith("AAA no longer matches 'Value', the screen you bought it from.")
+    assert d.message.startswith("AAA no longer matches 'Value', the strategy you bought it from.")
 
 
 def test_screen_left_old_run_or_never_run(world):  # noqa: F811
-    from app.alerts.scanners import screen_left
+    from app.alerts.scanners import strategy_left
 
     with db.tx() as c:
         sid = _screen(c)
         other = _screen(c, "Never run")
-        add_position(c, "AAA", source_screen_id=sid, entry_date="2026-11-06")
-        add_position(c, "BBB", source_screen_id=other)
+        add_position(c, "AAA", source_strategy_id=sid, entry_date="2026-11-06")
+        add_position(c, "BBB", source_strategy_id=other)
         _result(c, sid, "DDD", "2026-11-06")  # same day as entry
-    assert read(screen_left.scan) == []
+    assert read(strategy_left.scan) == []
 
 
 def _ann(c, sym, ts, headline="Wins big order", category="order_win"):

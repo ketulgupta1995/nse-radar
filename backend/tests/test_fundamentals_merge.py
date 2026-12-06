@@ -144,7 +144,7 @@ def test_job_and_api_shape(world, client):
 def test_job_stage_and_followup():
     from app.jobs import registry as jobs
 
-    assert jobs.get("fundamentals_merge").followups == ("screens_run",)
+    assert jobs.get("fundamentals_merge").followups == ("strategies_run",)
     assert jobs.get("fundamentals_merge").stage == 6
 
 

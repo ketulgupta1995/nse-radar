@@ -4,6 +4,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 import pytest
+from strategy_util import add_strategy
 
 from app import db, timeutil
 from app.analytics import frames, score
@@ -87,7 +88,7 @@ def test_extra_component_changes_total(monkeypatch):
     assert after == pytest.approx((before + 100) / 2)
 
 
-def test_backtest_matches_screen_by_rule_equality(client):
+def test_backtest_matches_strategy_by_rule_equality(client):
     r1 = {"all": [{"left": {"ind": "close"}, "op": ">", "right": {"value": 1}}]}
     r2 = {"all": [{"left": {"ind": "close"}, "op": ">", "right": {"value": 2}}]}
     reordered = {
@@ -96,9 +97,7 @@ def test_backtest_matches_screen_by_rule_equality(client):
     with db.tx() as c:
         ids = []
         for n, r in (("one", r1), ("two", r2)):
-            ids.append(c.execute(
-                "INSERT INTO screens(name, rule, is_preset, created_by, created_at, updated_at) "
-                "VALUES (?,?,0,'user','x','x')", (n, json.dumps(r))).lastrowid)  # fmt: skip
+            ids.append(add_strategy(c, n, r))
 
         def bt(rule, excess, status="done", kind="legacy"):
             oos = {"excess": excess} if excess is not None else None
@@ -111,7 +110,7 @@ def test_backtest_matches_screen_by_rule_equality(client):
         bt(r2, 99.0, status="failed")  # ignored
         bt(r1, None, kind="explore")  # newer explore rows must not erase the older result
         bt(r1, 55.0, kind="explore")
-        got = score._screen_excess(c)
+        got = score._strategy_excess(c)
     assert got == {ids[0]: 7.0}
 
 
@@ -133,9 +132,9 @@ def world(client, monkeypatch):
             save_bars("px", [Bar(sym, d, p := 100 + i * slope, p + 1, p - 1, p, 1000.0)
                              for i, d in enumerate(DAYS)], c)  # fmt: skip
         save_index("px", [IndexBar(frames.INDEX_NAME, d, 1000.0) for d in DAYS], c)
-        sid = c.execute("SELECT id FROM screens LIMIT 1").fetchone()["id"]
+        sid = c.execute("SELECT id FROM strategies LIMIT 1").fetchone()["id"]
         for sym in ("UP", "FLAT"):
-            c.execute("INSERT INTO screen_results(screen_id, symbol, as_of, values_json, first_seen) "
+            c.execute("INSERT INTO strategy_results(strategy_id, symbol, as_of, values_json, first_seen) "
                       "VALUES (?,?,?,?,?)", (sid, sym, DAYS[-1], "{}", DAYS[-1]))  # fmt: skip
     frames.invalidate()
     yield sid
@@ -147,7 +146,7 @@ def test_shortlist_and_results_api(world, client):
     short = client.get("/api/shortlist?limit=1").json()
     assert len(short) == 1 and short[0]["symbol"] == "UP"
     assert set(short[0]) >= {"symbol", "name", "score", "components", "reasons", "screens", "last_close"}
-    res = client.get(f"/api/screens/{world}/results").json()
+    res = client.get(f"/api/strategies/{world}/results").json()
     by = {r["symbol"]: r for r in res}
     assert by["UP"]["score"] > by["FLAT"]["score"] and by["UP"]["reasons"]
     comps = client.get("/api/score/components").json()

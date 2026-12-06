@@ -5,7 +5,6 @@ from test_signals_outcome import world  # noqa: F401
 
 from app import db, timeutil
 from app.analytics import frames, swing_radar
-from app.backtest import swing_presets
 from app.jobs import registry, runner
 from app.jobs.defs import swing_radar as swing_job  # noqa: F401
 from app.sources.base import Bar
@@ -47,7 +46,7 @@ def radar_world(world, monkeypatch):  # noqa: F811
     form[-10:] = form[-11] + np.array([0.1, -0.1] * 5)
     flat = np.full(N, 100.0)
     _put({"TRG": _bars("TRG", trig), "FRM": _bars("FRM", form, 0.3), "FLT": _bars("FLT", flat)})
-    monkeypatch.setattr(swing_presets, "load", lambda: [BREAKOUT])
+    monkeypatch.setattr(swing_radar, "_load_strategies", lambda: [BREAKOUT])
     monkeypatch.setattr(timeutil, "today", lambda: pd.Timestamp("2026-11-09").date())
     yield
 

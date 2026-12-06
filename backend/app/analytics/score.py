@@ -174,9 +174,10 @@ def canonical(rule: dict) -> str:
     return json.dumps(rule, sort_keys=True, separators=(",", ":"))
 
 
-def _screen_excess(c) -> dict[int, float]:
-    """screen id -> out-of-sample excess of the latest done backtest with the same entry rule."""
-    screens = {r["id"]: canonical(json.loads(r["rule"])) for r in c.execute("SELECT id, rule FROM screens")}
+def _strategy_excess(c) -> dict[int, float]:
+    """strategy id -> out-of-sample excess of the latest done backtest with the same entry rule."""
+    rows = c.execute("SELECT id, entry_rule FROM strategies")
+    screens = {r["id"]: canonical(json.loads(r["entry_rule"])) for r in rows}
     latest: dict[str, float | None] = {}
     rows = c.execute(
         "SELECT config, metrics FROM backtests WHERE status='done' AND kind IN ('final','legacy') ORDER BY id"
@@ -200,18 +201,18 @@ def _read_tables(extra: dict, saved_prices: bool = False) -> tuple[
         if saved_prices:
             extra["prices"] = _saved_prices(c)
         # candidates only (SPEC §17.5), names and fundamentals by key seek in the same pass: one scan
-        # of screen_results instead of three (Turso bills every row read)
+        # of strategy_results instead of three (Turso bills every row read)
         rows = c.execute(
-            "SELECT r.symbol, r.screen_id, s.name AS screen, y.name, f.data FROM screen_results r "
-            "JOIN screens s ON s.id=r.screen_id LEFT JOIN symbols y ON y.symbol=r.symbol "
-            "LEFT JOIN fundamentals f ON f.symbol=r.symbol"
+            "SELECT r.symbol, r.strategy_id, s.name AS screen, y.name, f.data FROM strategy_results r "
+            "JOIN strategies s ON s.id=r.strategy_id AND s.enabled=1 "
+            "LEFT JOIN symbols y ON y.symbol=r.symbol LEFT JOIN fundamentals f ON f.symbol=r.symbol"
         ).fetchall()
-        excess = _screen_excess(c)
+        excess = _strategy_excess(c)
     by_symbol: dict[str, list[tuple[int, str]]] = {}
     fund: dict[str, dict] = {}
     names: dict[str, str] = {}
     for r in rows:
-        by_symbol.setdefault(r["symbol"], []).append((r["screen_id"], r["screen"]))
+        by_symbol.setdefault(r["symbol"], []).append((r["strategy_id"], r["screen"]))
         if r["name"] is not None:
             names[r["symbol"]] = r["name"]
         if r["data"] is not None and r["symbol"] not in fund:
@@ -225,7 +226,7 @@ def _ind(f: pd.DataFrame, bench: pd.Series, name: str, **p) -> float:
 
 
 # Internal setting {"at": iso time, "prices": {symbol: {column: value | None}}}: the price columns of
-# every screen candidate, saved by the screens_run job. On Vercel the shortlist reads these instead of
+# every strategy candidate, saved by the strategies_run job. On Vercel the shortlist reads these instead of
 # loading a frame per candidate (SPEC §17.5).
 PRICES_KEY = "score_prices"
 
@@ -251,9 +252,12 @@ def price_columns(symbols: list[str]) -> dict[str, dict[str, float]]:
 
 
 def save_prices() -> int:
-    """Store the price columns of every current screen candidate (`PRICES_KEY`); returns how many."""
+    """Store the price columns of every current strategy candidate (`PRICES_KEY`); returns how many."""
     with db.tx() as c:
-        rows = c.execute("SELECT DISTINCT symbol FROM screen_results ORDER BY symbol").fetchall()
+        rows = c.execute(
+            "SELECT DISTINCT r.symbol FROM strategy_results r JOIN strategies s ON s.id=r.strategy_id "
+            "WHERE s.enabled=1 ORDER BY r.symbol"
+        ).fetchall()
     found = price_columns([r["symbol"] for r in rows])
     prices = {s: {k: (v if _ok(v) else None) for k, v in cols.items()} for s, cols in found.items()}
     db.set_setting(PRICES_KEY, {"at": timeutil.now_iso(), "prices": prices})
@@ -270,10 +274,10 @@ def _saved_prices(conn) -> dict[str, dict[str, float]]:
 
 
 def candidates_frame(conn=None) -> pd.DataFrame:
-    """One row per symbol in any screen's latest results, with the columns the components use.
+    """One row per symbol in any enabled strategy's latest results, with the columns the components use.
 
     Locally this loads price frames, so never call it inside a write transaction. On Vercel the price
-    columns come from the screens_run job's saved copy (`save_prices`). `conn` is accepted for the
+    columns come from the strategies_run job's saved copy (`save_prices`). `conn` is accepted for the
     SPEC signature and ignored (tables are read in a short transaction of their own).
     """
     return _candidates({})

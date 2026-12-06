@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { BacktestConfig, ExitDefInfo, Screen } from "../api/types";
+import type { BacktestConfig, ExitDefInfo, Strategy } from "../api/types";
 import { buildScreenBatch, buildVariations, defaultConfig, parseValues, varyOptions } from "../lib/backtests";
 
 const defs: ExitDefInfo[] = [
@@ -12,7 +12,7 @@ const defs: ExitDefInfo[] = [
     params: [{ name: "days", kind: "int", default: 40, min: 1, max: 500, label: "Trading days" }] },
   { type: "rule_exit", label: "Rule exit", explain: "e", when: "close", params: [] },
 ];
-const rule = { all: [{ left: { ind: "close" }, op: ">", right: { value: 1 } }] } as Screen["rule"];
+const rule = { all: [{ left: { ind: "close" }, op: ">", right: { value: 1 } }] } as Strategy["entry_rule"];
 const base = (): BacktestConfig => ({ ...defaultConfig("2022-01-01"), entry_rule: rule });
 const opts = () => varyOptions(base(), defs);
 const byKey = (k: string) => opts().find((o) => o.key === k)!;
@@ -53,10 +53,10 @@ test("buildVariations changes one field and leaves base alone", () => {
 });
 
 test("buildScreenBatch sets each entry rule", () => {
-  const other = { all: [{ left: { ind: "close" }, op: "<", right: { value: 9 } }] } as Screen["rule"];
+  const other = { all: [{ left: { ind: "close" }, op: "<", right: { value: 9 } }] } as Strategy["entry_rule"];
   const { entry_rule: _drop, ...form } = base();
   void _drop;
-  const out = buildScreenBatch(form, [{ name: "A", rule }, { name: "B", rule: other }]);
+  const out = buildScreenBatch(form, [{ name: "A", entry_rule: rule }, { name: "B", entry_rule: other }]);
   expect(out.configs.map((c) => c.entry_rule)).toEqual([rule, other]);
   expect(out.names).toEqual(["A · custom exits", "B · custom exits"]);
 });

@@ -24,8 +24,8 @@ def world(client, monkeypatch):
         bars = [Bar("UP", d, p := 100 + i * 0.5, p + 1, p - 1, p, 1000.0) for i, d in enumerate(DAYS)]
         save_bars("px", bars, c)
         save_index("px", [IndexBar(frames.INDEX_NAME, d, 1000.0) for d in DAYS], c)
-        sid = c.execute("SELECT id FROM screens LIMIT 1").fetchone()["id"]
-        c.execute("INSERT INTO screen_results(screen_id, symbol, as_of, values_json, first_seen) "
+        sid = c.execute("SELECT id FROM strategies LIMIT 1").fetchone()["id"]
+        c.execute("INSERT INTO strategy_results(strategy_id, symbol, as_of, values_json, first_seen) "
                   "VALUES (?,?,?,?,?)",
                   (sid, "UP", DAYS[-1], "{}", "2026-11-08"))  # fmt: skip
         c.execute("INSERT INTO positions(symbol, qty, entry_date, entry_price, stop, created_at) "

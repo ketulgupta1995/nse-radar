@@ -110,7 +110,7 @@ test("Journal phone: closed trades render as cards, newest first", async () => {
 test("Track record + Logged ideas phone: metrics are cards, ideas are cards with the plan inline", async () => {
   const summary: SignalsSummary = {
     groups: [
-      { key: "screen:1", label: "Momentum", kind: "screen", n_closed: 5, n_open: 2, n_pending: 0, hit_rate_pct: 60,
+      { key: "strategy:1", label: "Momentum", kind: "strategy", n_closed: 5, n_open: 2, n_pending: 0, hit_rate_pct: 60,
         avg_return_pct: 3.2, avg_r: 1.4, avg_excess_pct: 1.1, avg_days: 12, enough: true },
     ],
     coverage: { first_day: "2026-01-01", last_day: "2026-02-01", days_logged: 20, trading_days: 22 },
@@ -119,7 +119,7 @@ test("Track record + Logged ideas phone: metrics are cards, ideas are cards with
   const idea = {
     id: 1, symbol: "TCS", name: "Tata", first_as_of: "2026-01-05", last_as_of: "2026-01-07", score: 74, reasons: [],
     planned_entry: 100, planned_stop: 95, planned_target: 110, current_price: 102,
-    seen: [{ signal_id: 1, as_of: "2026-01-05", source: "shortlist", screen_id: 0, screen_name: null, rank: 2, score: 74 }],
+    seen: [{ signal_id: 1, as_of: "2026-01-05", source: "shortlist", strategy_id: 0, strategy_name: null, rank: 2, score: 74 }],
     outcome: { status: "open", entry_date: "2026-01-06", entry_fill: 100, gap_pct: 0, exit_date: null, exit_fill: null,
       exit_reason: null, days_held: 3, return_pct: 2.5, r_multiple: 0.6, mfe_r: 1.2, mae_r: -0.3, excess_pct: null },
   } as Idea;

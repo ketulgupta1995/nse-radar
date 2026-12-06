@@ -28,9 +28,9 @@ class BatchIn(BaseModel):
     names: list[str] | None = None  # T119: one row name per config
 
 
-class ScreenBacktestIn(BaseModel):
+class StrategyBacktestIn(BaseModel):
     name: str | None = None
-    config: dict = {}  # optional overrides (exits, max_positions, ...); the entry rule is the screen's
+    config: dict = {}  # optional overrides (exits, max_positions, ...); the entry rule is the strategy's
 
 
 def _day_before(d: str) -> str:
@@ -256,12 +256,14 @@ def delete_backtest(backtest_id: int) -> dict:
     return {"ok": True}
 
 
-@router.post("/screens/{screen_id}/backtest")
-def backtest_screen(screen_id: int, body: ScreenBacktestIn | None = None) -> dict:
-    body = body or ScreenBacktestIn()
+@router.post("/strategies/{strategy_id}/backtest")
+def backtest_strategy(strategy_id: int, body: StrategyBacktestIn | None = None) -> dict:
+    body = body or StrategyBacktestIn()
     with db.tx() as c:
-        row = c.execute("SELECT name, rule FROM screens WHERE id=?", (screen_id,)).fetchone()
+        row = c.execute(
+            "SELECT name, entry_rule, exits FROM strategies WHERE id=?", (strategy_id,)
+        ).fetchone()
     if row is None:
-        raise HTTPException(404, "no such screen")
-    config = {**body.config, "entry_rule": json.loads(row["rule"])}
+        raise HTTPException(404, "no such strategy")
+    config = {"exits": json.loads(row["exits"]), **body.config, "entry_rule": json.loads(row["entry_rule"])}
     return _create(body.name or row["name"], config)
