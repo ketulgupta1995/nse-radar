@@ -123,6 +123,19 @@ test("empty sections are hidden and Add to My trades posts to the watchlist", as
   await waitFor(() => expect(post).toHaveBeenCalledWith("/watchlist", { symbol: "TRENT" }));
 });
 
+test("I bought opens the quick-buy dialog", async () => {
+  summary = { ...FULL, watch: null, position: null };
+  (api.get as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (p: string) =>
+    p.endsWith("/summary") ? summary : p.startsWith("/signals") ? { total: 0, rows: [] } : { last_close: 100, qty: 50 },
+  );
+  const post = vi.spyOn(api, "post").mockResolvedValue({ symbol: "TRENT" } as never);
+  mount(<SummaryStrip symbol="TRENT" />);
+  fireEvent.click(await screen.findByText("I bought"));
+  fireEvent.click(await screen.findByText("Save"));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect((post.mock.calls[0] as unknown[])[0]).toBe("/positions/quick");
+});
+
 test("a stock with no built summary says so", async () => {
   summary = { ...FULL, data: null, watch: null, position: null };
   mount(<SummaryStrip symbol="TRENT" />);

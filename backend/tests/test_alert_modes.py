@@ -172,11 +172,9 @@ def test_watchlist_events_fire_in_watchlist_mode(world):  # noqa: F811
     assert read(announcements.scan) == [] and read(discover.scan) == []
 
 
-def test_buy_level_waits_for_plan_columns_then_fires(world):  # noqa: F811
-    assert read(watchlist_events.scan) == []  # no plan columns yet: quiet
+def test_buy_level_fires_for_a_reached_plan(world):  # noqa: F811
+    assert read(watchlist_events.scan) == []  # nothing planned: quiet
     with db.tx() as c:
-        for col in ("strategy_id INTEGER", "plan_entry REAL", "plan_stop REAL"):
-            c.execute(f"ALTER TABLE watchlist ADD COLUMN {col}")
         sid = add_strategy(c, "Dip", style="dip")
         c.execute("INSERT INTO watchlist(symbol, added_at, strategy_id, plan_entry, plan_stop) "
                   "VALUES ('DDD','2026-10-01T09:00:00+05:30',?,99.5,90)", (sid,))  # close 100: within 1%

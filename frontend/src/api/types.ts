@@ -227,6 +227,12 @@ export interface WatchItem {
   last_close: number | null;
   /** Close on the day it was added (last trading day on or before it). */
   added_close: number | null;
+  strategy_id: number | null;
+  strategy_name: string | null;
+  strategy_style: string | null;
+  plan: { entry: number; stop: number; target: number } | null;
+  starred: boolean;
+  stage: "watching" | "ready" | "bought" | "sold";
 }
 
 export interface Feed {
@@ -1182,6 +1188,6 @@ export interface SymbolSummary {
   as_of: string | null;
   data: SummaryData | null;
   unseen_alerts: number;
-  watch: { stage: "watching" | "ready" | "bought" | "sold"; plan: unknown; starred: boolean } | null;
+  watch: { stage: "watching" | "ready" | "bought" | "sold"; plan: { entry: number; stop: number; target: number } | null; starred: boolean } | null;
   position: { id: number; qty: number; entry_date: string; entry_price: number; stop: number | null; target: number | null } | null;
 }

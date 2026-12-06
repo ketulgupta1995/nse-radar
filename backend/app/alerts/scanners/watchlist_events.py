@@ -2,7 +2,7 @@
 
 The other watchlist events keep their own modules: `positions` (near stop, stop and target hit,
 time stop), `results_due` and `announcements`. None of them reads `alert_mode`.
-The buy level needs the plan columns N044 adds to `watchlist`; until then this scanner returns nothing.
+The buy level uses the plan columns of `watchlist` (N044); `reached` is the same rule the stage uses.
 """
 
 from __future__ import annotations
@@ -12,28 +12,12 @@ from datetime import datetime, timedelta
 
 from app.alerts.base import AlertDraft, AlertScanner, inr, register
 from app.analytics import frames
+from app.analytics.summaries import reached
 
-READY_PCT = 1.0  # within 1% of the planned entry counts as reached (SPEC §19.6)
-PULLBACK_STYLES = ("pullback", "dip")
-
-
-def _has_plan_columns(conn: sqlite3.Connection) -> bool:
-    cols = {r["name"] for r in conn.execute("PRAGMA table_info(watchlist)")}
-    return {"plan_entry", "plan_stop", "strategy_id"} <= cols
-
-
-def reached(close: float, entry: float, stop: float, style: str | None) -> bool:
-    """Close within 1% of the entry or past it in the strategy's direction, and still above the stop."""
-    if close <= stop:
-        return False
-    if style in PULLBACK_STYLES:  # buying a dip: the price comes down to the entry
-        return close <= entry * (1 + READY_PCT / 100)
-    return close >= entry * (1 - READY_PCT / 100)  # breakouts and trends: the price rises to it
+__all__ = ["reached"]
 
 
 def scan(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
-    if not _has_plan_columns(conn):
-        return []
     held = {r["symbol"] for r in conn.execute("SELECT symbol FROM positions WHERE status='open'")}
     out = []
     for w in conn.execute(

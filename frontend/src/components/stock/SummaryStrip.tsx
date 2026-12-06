@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Sparkles } from "lucide-react";
 import { api } from "@/api/client";
@@ -6,6 +7,7 @@ import Explain from "@/components/Explain";
 import Num from "@/components/Num";
 import ResultsBadge from "@/components/ResultsBadge";
 import { Badge } from "@/components/ui/badge";
+import BuyDialog from "@/components/trades/BuyDialog";
 import { Button } from "@/components/ui/button";
 import { PlanBar } from "@/components/ui/plan-bar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,6 +43,7 @@ interface Props {
 export default function SummaryStrip({ symbol, onAsk, className }: Props) {
   const sym = symbol.toUpperCase();
   const { data: summary, isLoading, error } = useApi<SymbolSummary>(`/symbols/${encodeURIComponent(sym)}/summary`);
+  const [buying, setBuying] = useState(false);
   const { data: past } = useApi<{ total: number }>(`/signals?symbol=${encodeURIComponent(sym)}&limit=1`);
 
   if (isLoading) return <Skeleton className="h-28" aria-label="Loading summary" />;
@@ -55,7 +58,8 @@ export default function SummaryStrip({ symbol, onAsk, className }: Props) {
 
   const add = async () => {
     try {
-      await api.post("/watchlist", { symbol: sym }); // plan columns arrive with N044
+      const strategy = strategies[0]; // copy the plan of the first strategy that flags it
+      await api.post("/watchlist", strategy ? { symbol: sym, strategy_id: strategy.id } : { symbol: sym });
       await invalidate("/symbols/");
       await invalidate("/watchlist");
       toast.success(`${sym} added to My trades`);
@@ -181,7 +185,8 @@ export default function SummaryStrip({ symbol, onAsk, className }: Props) {
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        {!summary.watch && !summary.position && <Button onClick={() => void add()}>Add to My trades</Button>}
+        {!summary.position && <Button onClick={() => setBuying(true)}>I bought</Button>}
+        {!summary.watch && !summary.position && <Button variant="outline" onClick={() => void add()}>Add to My trades</Button>}
         {onAsk && (
           <Button variant="outline" onClick={onAsk}>
             <Sparkles size={14} aria-hidden="true" /> Ask Claude
@@ -189,6 +194,19 @@ export default function SummaryStrip({ symbol, onAsk, className }: Props) {
         )}
       </div>
       <p className="m-0 text-xs text-muted-foreground">{DISCLAIMER}</p>
+      {buying && (
+        <BuyDialog
+          symbol={sym}
+          price={d?.last_close ?? null}
+          stop={summary.watch?.plan?.stop ?? strategies[0]?.plan.stop ?? null}
+          onClose={() => setBuying(false)}
+          onSaved={async () => {
+            setBuying(false);
+            await Promise.all([invalidate("/symbols/"), invalidate("/positions"), invalidate("/watchlist")]);
+            toast.success(`Logged your ${sym} buy in My trades`);
+          }}
+        />
+      )}
     </section>
   );
 }

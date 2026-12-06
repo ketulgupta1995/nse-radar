@@ -53,7 +53,7 @@ def trend_break(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
             f"{p['symbol']} closed at {inr(float(frame.loc[day, 'close']))} on {day_name(iso)}, "
             f"below its {n}-day average ({inr(float(avg.loc[day]))}). "
             "In the Position exit tests this is where the trade was sold.",
-            f"trend_break:{p['id']}:{iso}", p["symbol"], "/positions", "warn",
+            f"trend_break:{p['id']}:{iso}", p["symbol"], "/trades", "warn",
         ))  # fmt: skip
     return out
 
@@ -73,7 +73,7 @@ def _trail_hit(p: sqlite3.Row, frame: pd.DataFrame, k: float) -> AlertDraft | No
                 "trail_hit",
                 f"{p['symbol']}: trailing stop hit on {day_name(iso)} (low {inr(float(row['low']))}, "
                 f"stop {inr(level)}, {k:g} ATRs under the high of {inr(high)}).",
-                f"trail_hit:{p['id']}", p["symbol"], "/positions", "critical",
+                f"trail_hit:{p['id']}", p["symbol"], "/trades", "critical",
             )  # fmt: skip
         high = max(high, float(row["close"]))
     return None

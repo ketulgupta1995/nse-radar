@@ -1,13 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
+import { makeQueryClient } from "../lib/query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ApiError, api } from "../api/client";
-import type { ChecklistQuestions, Idea, IdeasPage, JournalStats, Position, SignalsSummary, Suggest } from "../api/types";
+import type { ChecklistQuestions, Idea, IdeasPage, Position, SignalsSummary, Suggest } from "../api/types";
 import EntryChecklist from "../components/checklist/EntryChecklist";
-import Journal from "../pages/Journal";
-import Portfolio from "../pages/Portfolio";
-import Ideas from "../pages/Ideas";
+import IdeasHistory from "../components/ideas/IdeasHistory";
 import TrackRecord from "../pages/TrackRecord";
 import { setPhone } from "./phone";
 
@@ -30,18 +30,6 @@ const pos = (over: Partial<Position> = {}): Position =>
     pnl_inr: 100, pnl_pct: 10, r_multiple: 1, days_held: 5, days_to_time_stop: 20, status: "open",
     exit_date: null, exit_price: null, exit_reason: null, ...over,
   }) as Position;
-
-test("Portfolio phone: summary card sits above the position cards", async () => {
-  vi.spyOn(api, "get").mockResolvedValue([pos()] as never);
-  wrap(<Portfolio />);
-  const card = await screen.findByTestId("phone-card");
-  const summary = screen.getByLabelText("Portfolio summary");
-  expect(summary.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getByText("Current value")).toBeTruthy();
-  expect(screen.getByText("Unrealised profit / loss")).toBeTruthy();
-  expect(card.textContent).toContain("AAA");
-  expect(card.textContent).toContain("10 ×");
-});
 
 test("add-position sheet is full screen with numeric input and posts the right body", async () => {
   const questions = {
@@ -92,21 +80,6 @@ test("add-position sheet is full screen with numeric input and posts the right b
   expect(body).toMatchObject({ symbol: "AAA", qty: 625, entry_date: "2026-11-11" });
 });
 
-test("Journal phone: closed trades render as cards, newest first", async () => {
-  const stats: JournalStats = {
-    closed: 2, win_rate: 50, avg_r: 0.5, avg_win_pct: 10, avg_loss_pct: -5, thesis_right_pct: 50,
-    by_exit_reason: { target: { n: 1, win_rate: 100, avg_r: 2 } }, by_emotion: {},
-  };
-  const t = (id: number, exit: string) => pos({ id, symbol: `S${id}`, status: "closed", exit_date: exit, exit_reason: "target" });
-  vi.spyOn(api, "get").mockImplementation((p: string) =>
-    Promise.resolve(p === "/journal/stats" ? stats : [t(1, "2025-03-01"), t(2, "2026-02-01")]),
-  );
-  wrap(<Journal />);
-  await waitFor(() => expect(screen.getByText("S2")).toBeTruthy());
-  expect(screen.getAllByText(/^S\d$/).map((e) => e.textContent)).toEqual(["S2", "S1"]);
-  expect(screen.getAllByTestId("phone-card").length).toBeGreaterThan(0);
-});
-
 test("Track record + Logged ideas phone: metrics are cards, ideas are cards with the plan inline", async () => {
   const summary: SignalsSummary = {
     groups: [
@@ -125,6 +98,7 @@ test("Track record + Logged ideas phone: metrics are cards, ideas are cards with
   } as Idea;
   vi.spyOn(api, "get").mockImplementation((path: string) => {
     if (path === "/signals/summary") return Promise.resolve(summary);
+    if (path === "/strategies") return Promise.resolve([]);
     const page: IdeasPage = { total: 1, counts: { open: 1, pending: 0, closed: 0, no_data: 0 }, rows: [idea] };
     return Promise.resolve(page);
   });
@@ -133,7 +107,7 @@ test("Track record + Logged ideas phone: metrics are cards, ideas are cards with
   expect(screen.getByText("Win rate")).toBeTruthy();
   expect(screen.getByText("+1.4R")).toBeTruthy();
   cleanup();
-  wrap(<Ideas />);
+  render(<QueryClientProvider client={makeQueryClient()}><MemoryRouter><IdeasHistory /></MemoryRouter></QueryClientProvider>);
   const card = await screen.findByTestId("phone-card");
   expect(card.textContent).toContain("Return");
   expect(card.textContent).toContain("+2.5%");

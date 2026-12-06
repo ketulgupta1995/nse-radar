@@ -1,7 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Bell,
-  BookOpen,
   Database,
   Filter,
   FlaskConical,
@@ -12,7 +11,6 @@ import {
   ListChecks,
   Radar,
   Settings as SettingsIcon,
-  Star,
   Wallet,
 } from "lucide-react";
 import type { JSX } from "react";
@@ -22,10 +20,9 @@ import BatchList from "./pages/BatchList";
 import BatchOverview from "./pages/BatchOverview";
 import Dashboard from "./pages/Dashboard";
 import Ideas from "./pages/Ideas";
-import Journal from "./pages/Journal";
+import MyTrades from "./pages/MyTrades";
 import NotFound from "./pages/NotFound";
 import Jobs from "./pages/Jobs";
-import Portfolio from "./pages/Portfolio";
 import Screener from "./pages/Screener";
 import Settings from "./pages/Settings";
 import Markets from "./pages/Markets";
@@ -33,7 +30,6 @@ import SwingRadar from "./pages/SwingRadar";
 import Sources from "./pages/Sources";
 import Stock from "./pages/Stock";
 import TrackRecord from "./pages/TrackRecord";
-import Watchlist from "./pages/Watchlist";
 
 export interface AppRoute {
   path: string;
@@ -54,12 +50,10 @@ export const NAV_GROUPS: NavGroup[] = ["Research", "Money", "Validate", "System"
 export const routes: AppRoute[] = [
   { path: "/", label: "Dashboard", nav: true, group: "Research", icon: LayoutDashboard, phoneTab: 1, element: <Dashboard /> },
   { path: "/screener", label: "Screener", nav: true, group: "Research", icon: Filter, phoneTab: 2, element: <Screener /> },
-  { path: "/watchlist", label: "Watchlist", nav: true, group: "Research", icon: Star, phoneTab: 3, element: <Watchlist /> },
+  { path: "/trades", label: "My trades", nav: true, group: "Money", icon: Wallet, phoneTab: 3, element: <MyTrades /> },
   { path: "/swing-radar", label: "Swing radar", nav: true, group: "Research", icon: Radar, element: <SwingRadar /> },
   { path: "/markets", label: "Markets", nav: true, group: "Research", icon: LayoutGrid, element: <Markets /> },
   { path: "/stock/:symbol", label: "Stock", nav: false, element: <Stock /> },
-  { path: "/positions", label: "Portfolio", nav: true, group: "Money", icon: Wallet, phoneTab: 4, element: <Portfolio /> },
-  { path: "/journal", label: "Journal", nav: true, group: "Money", icon: BookOpen, element: <Journal /> },
   { path: "/backtests", label: "Backtests", nav: true, group: "Validate", icon: FlaskConical, element: <Backtests /> },
   { path: "/backtests/new", label: "New backtest", nav: false, element: <Backtests /> },
   // static paths outrank "/backtests/:id" in the router, and "batch/:runId" has an extra segment

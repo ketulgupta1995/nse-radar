@@ -316,15 +316,28 @@ def save(result: dict, followed: set[str]) -> int:
     return len(batch)
 
 
-# ---- stages (§19.6, until N044 adds the plan columns) -------------------------------------------
+# ---- stages (§19.6) ----------------------------------------------------------------------------
 
 SOLD_DAYS = 30
 STAGES = ("watching", "ready", "bought", "sold")
+READY_PCT = 1.0  # within 1% of the planned entry counts as reached
+PULLBACK_STYLES = ("pullback", "dip")
 
 
-def stages(conn, symbols: list[str]) -> dict[str, str]:
-    """{symbol: stage}: bought (open position), sold (closed within 30 days), else watching.
-    `ready` needs the watchlist plan columns that N044 adds."""
+def reached(close: float, entry: float, stop: float, style: str | None) -> bool:
+    """Close within 1% of the entry or past it in the strategy's direction, and still above the stop."""
+    if close <= stop:
+        return False
+    if style in PULLBACK_STYLES:  # buying a dip: the price comes down to the entry
+        return close <= entry * (1 + READY_PCT / 100)
+    return close >= entry * (1 - READY_PCT / 100)  # breakouts and trends: the price rises to it
+
+
+def stages(conn, symbols: list[str], closes: dict[str, float | None] | None = None) -> dict[str, str]:
+    """{symbol: stage}, the one place the stage rule lives (used by the watchlist route, the summary route,
+    Home and, through `reached`, the buy-level alert): bought (open position), sold (closed within 30
+    days), ready (`reached` the plan entry) else watching. `closes` = latest closes, read in one batch
+    when omitted."""
     if not symbols:
         return {}
     marks = ",".join("?" * len(symbols))
@@ -336,4 +349,33 @@ def stages(conn, symbols: list[str]) -> dict[str, str]:
     sold = {r["symbol"] for r in conn.execute(
         f"SELECT DISTINCT symbol FROM positions WHERE status='closed' AND exit_date >= ? "
         f"AND symbol IN ({marks})", [since, *symbols])}  # fmt: skip
-    return {s: "bought" if s in held else "sold" if s in sold else "watching" for s in symbols}
+    plans = {r["symbol"]: r for r in conn.execute(
+        f"SELECT w.symbol, w.plan_entry, w.plan_stop, s.style FROM watchlist w "
+        f"LEFT JOIN strategies s ON s.id = w.strategy_id WHERE w.plan_entry IS NOT NULL "
+        f"AND w.plan_stop IS NOT NULL AND w.symbol IN ({marks})", symbols)}  # fmt: skip
+    open_plans = [s for s in plans if s not in held and s not in sold]
+    if closes is None:
+        closes = frames.latest_closes(open_plans, conn)
+    out = {}
+    for s in symbols:
+        if s in held:
+            out[s] = "bought"
+        elif s in sold:
+            out[s] = "sold"
+        elif s in plans and closes.get(s) is not None and reached(
+            closes[s], plans[s]["plan_entry"], plans[s]["plan_stop"], plans[s]["style"]
+        ):
+            out[s] = "ready"
+        else:
+            out[s] = "watching"
+    return out
+
+
+def plan_from_summary(data: dict, strategy_id: int) -> dict | None:
+    """{entry, stop, target} of one firing strategy in a `symbol_summary` row, or None."""
+    for st in data.get("strategies", []):
+        plan = st.get("plan")
+        levels = [plan.get(k) for k in ("entry", "stop", "target")] if plan else [None]
+        if st["id"] == strategy_id and None not in levels:
+            return dict(zip(("entry", "stop", "target"), levels, strict=True))
+    return None

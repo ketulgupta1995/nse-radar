@@ -72,7 +72,7 @@ def test_stop_hit_names_the_first_hit_day_even_after_recovery(world):
     drafts = read(positions.stop_hit)
     assert len(drafts) == 1
     d = drafts[0]
-    assert d.dedupe_key == f"stop_hit:{pid}" and d.severity == "critical" and d.link == "/positions"
+    assert d.dedupe_key == f"stop_hit:{pid}" and d.severity == "critical" and d.link == "/trades"
     day = DAYS[26]  # 3 bars ago; the price has since recovered to 100
     assert f"{pd.Timestamp(day):%a} {pd.Timestamp(day).day} {pd.Timestamp(day):%b}" in d.message
     assert "low ₹90" in d.message and "₹95" in d.message and d.symbol == "AAA"

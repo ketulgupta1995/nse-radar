@@ -38,7 +38,7 @@ def stop_near(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
             out.append(AlertDraft(
                 "stop_near",
                 f"{p['symbol']} closed at {inr(close)}, {above:.1f}% above your stop {inr(stop)}",
-                f"stop_near:{p['id']}:{day}", p["symbol"], "/positions", "warn",
+                f"stop_near:{p['id']}:{day}", p["symbol"], "/trades", "warn",
             ))  # fmt: skip
     return out
 
@@ -57,7 +57,7 @@ def stop_hit(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
             "stop_hit",
             f"{p['symbol']}: stop hit on {day_name(day)}, low {inr(float(hit['low'].iloc[0]))} "
             f"(your stop was {inr(float(p['stop']))})",
-            f"stop_hit:{p['id']}", p["symbol"], "/positions", "critical",
+            f"stop_hit:{p['id']}", p["symbol"], "/trades", "critical",
         ))  # fmt: skip
     return out
 
@@ -76,7 +76,7 @@ def target_hit(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
             "target_hit",
             f"{p['symbol']} hit your target {inr(float(p['target']))} on {day_name(day)} "
             f"(high {inr(float(hit['high'].iloc[0]))})",
-            f"target_hit:{p['id']}", p["symbol"], "/positions", "info",
+            f"target_hit:{p['id']}", p["symbol"], "/trades", "info",
         ))  # fmt: skip
     return out
 
@@ -88,7 +88,7 @@ def time_stop(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
             "time_stop",
             f"{p['symbol']}: your time stop ({day_name(p['time_stop_date'])}) has passed and the "
             "position is still open. Decide whether to hold or exit.",
-            f"time_stop:{p['id']}", p["symbol"], "/positions", "warn",
+            f"time_stop:{p['id']}", p["symbol"], "/trades", "warn",
         )
         for p in _open_positions(conn)
         if p["time_stop_date"] and today >= p["time_stop_date"]

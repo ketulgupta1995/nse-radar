@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import type { ChecklistRecord, Position } from "../../api/types";
+import { StockLink } from "@/components/stock/peek";
 import { Card } from "@/components/ui/card";
 import Num from "../Num";
 
@@ -36,7 +37,7 @@ export default function TradeCard({ position: p }: { position: Position }) {
   return (
     <Card className="p-3">
       <button type="button" className="flex min-h-11 w-full cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 border-0 bg-transparent p-0 text-left text-inherit" style={{ font: "inherit" }} aria-expanded={open} onClick={toggle}>
-        <strong>{p.symbol}</strong>
+        <StockLink symbol={p.symbol} className="font-semibold" onClick={(e) => e.stopPropagation()}>{p.symbol}</StockLink>
         <span className="muted">{p.entry_date} → {p.exit_date}</span>
         <Num value={p.pnl_pct} kind="pct" colored />
         {p.r_multiple !== null && <span>{p.r_multiple > 0 ? "+" : ""}{p.r_multiple}R</span>}

@@ -53,8 +53,7 @@ never appear in `GET /api/settings`.
 | `/api/strategies/{id}/signals` | one strategy's logged and replayed signals with outcomes, paged by cursor (N037); `GET /api/strategies` also reads the `strategy_records` setting | 6 | light | as local; uses `signals_strategy` index |
 | `/api/shortlist` | screen results, backtest excess, candidates' fundamentals and names, next results | 14 | light (was 108) | price columns come from the snapshot `score_prices`, which `strategies_run` saves after every run. Weights, enabled strategies, fundamentals and backtest excess are read live. Empty until the first `strategies_run` in the cloud. Fundamentals and names are now read for candidates only (both modes) |
 | `/api/score/components` | settings | 4 | light | as local |
-| `/api/dashboard` | positions (+ latest closes), unseen alerts, shortlist, data status, the "since last visit" lists | 42 | light (was 207) | positions use batched closes; "moves since your visit" use `frames.closes_on` (no frames); shortlist from the snapshot; data status reads only the newest day and open checks (reused 5 min); small reads share one connection |
-| `/api/watchlist` | watchlist rows + latest close + close on the day added | 10 | light (was 65: one frame per stock) | `frames.latest_closes` / `frames.closes_on`: one key-seek statement for all stocks and all bars sources, adjusted for later splits |
+| `/api/watchlist` | watchlist rows (plan, star, stage) + latest close + close on the day added | 10 | light (was 65: one frame per stock) | `frames.latest_closes` / `frames.closes_on`: one key-seek statement for all stocks and all bars sources, adjusted for later splits |
 | `/api/positions` (open) | positions, entry checklists, next results, latest closes | 13 | light (was 89) | entry checklists read in one query (was one per position); batched closes |
 | `/api/positions?status=closed` | closed positions, their checklists | 4 | light | as local |
 | `/api/positions/checklist/questions` | preset file | 0 | light | as local |
@@ -96,7 +95,8 @@ never appear in `GET /api/settings`.
 | `POST /api/strategies`, `PUT /strategies/{id}`, `PATCH /strategies/{id}`, `DELETE /strategies/{id}`, `POST /rules/describe` | validate rule, write one row | 0–7 | light | as local. A rule naming a custom indicator fails validation on Vercel (not loaded) |
 | `POST /api/watchlist`, `DELETE /watchlist/{sym}` | one row, `frames.invalidate()` | 4–6 | light | as local |
 | `POST /api/positions`, `/positions/{id}/close`, `PUT /positions/{id}` | checklist + position rows, then the position view | ~18 | light | as local (batched close) |
-| `POST /api/alerts/seen`, `/dashboard/visit` | one update | 4 | light | as local |
+| `POST /api/positions/quick`, `/positions/{id}/notes`, `PATCH /watchlist/{sym}` (N044) | one frame (ATR) for `suggest`, a few single-row writes, then the position view | ~20 | light | as local |
+| `POST /api/alerts/seen`, `/home/visit` | one update | 4 | light | as local |
 | `PUT /api/settings` | validate, write settings | ~23 | light | as local |
 | `PUT /api/sources/priority`, `PUT /sources/{name}` | settings / `source_state`, `frames.invalidate()` | ~6 | light | as local (also clears the cached source orders) |
 | `PUT /api/sources/{name}/secrets` | writes `data/secrets.json` | small | light | **fails on Vercel**: the function's file system is read-only. See the planner notes |

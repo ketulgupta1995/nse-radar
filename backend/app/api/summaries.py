@@ -34,11 +34,19 @@ def summary(sym: str) -> dict:
         stage = summaries.stages(c, [sym]).get(sym) if watched else None
         unseen = _unseen(c, sym)
     return {
+        wrow = c.execute(
+            "SELECT plan_entry, plan_stop, plan_target, starred FROM watchlist WHERE symbol=?", (sym,)
+        ).fetchone()  # fmt: skip
         "symbol": sym,
         "as_of": row["as_of"] if row else None,
         "data": json.loads(row["data"]) if row else None,
         "unseen_alerts": unseen,
-        "watch": {"stage": stage, "plan": None, "starred": False} if watched else None,
+        "watch": {
+            "stage": stage,
+            "plan": None if wrow["plan_entry"] is None else
+            {"entry": wrow["plan_entry"], "stop": wrow["plan_stop"], "target": wrow["plan_target"]},
+            "starred": bool(wrow["starred"]),
+        } if watched else None,
         "position": dict(pos) if pos else None,
     }
 

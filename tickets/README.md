@@ -56,9 +56,9 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N039 | Precomputed stock summaries, regime and home snapshot | N037, N038 | sonnet → opus review | done |
 | N040 | Stock decision page and side panel | N039 | sonnet → opus review | done |
 | N041 | Alert modes, per-stock alerts and mode comparison | N039 | sonnet → opus review | done |
-| N042 | Home: regime strip, plan and check, alert cards, leaders | N040, N041 | sonnet → opus review | todo |
-| N043 | Ideas page and New strategy | N040 | sonnet → opus review | todo |
-| N044 | My trades pipeline and "I bought" | N040 | sonnet → opus review | todo |
+| N042 | Home: regime strip, plan and check, alert cards, leaders | N040, N041 | sonnet → opus review | done |
+| N043 | Ideas page and New strategy | N040 | sonnet → opus review | done |
+| N044 | My trades pipeline and "I bought" | N040 | sonnet → opus review | done |
 | N045 | Markets page | N039 | sonnet → opus review | done |
 | N046 | Strategies page and model portfolio | N037, N043 | sonnet → opus review | todo |
 | N047 | Six-page navigation and cleanup | N042–N046 | sonnet → opus review | todo |

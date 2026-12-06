@@ -80,7 +80,9 @@ CREATE TABLE IF NOT EXISTS research_reports (
 CREATE INDEX IF NOT EXISTS research_reports_date ON research_reports(date);
 
 -- owner data
-CREATE TABLE IF NOT EXISTS watchlist (symbol TEXT PRIMARY KEY, added_at TEXT NOT NULL, note TEXT);
+CREATE TABLE IF NOT EXISTS watchlist (symbol TEXT PRIMARY KEY, added_at TEXT NOT NULL, note TEXT,
+  strategy_id INTEGER, plan_entry REAL, plan_stop REAL, plan_target REAL,
+  starred INTEGER NOT NULL DEFAULT 0);                                                -- 021: My trades (N044)
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS checklists (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('entry','exit')), symbol TEXT NOT NULL,

@@ -269,6 +269,79 @@ def create_position(body: PositionIn) -> dict:
     return _view(pid)
 
 
+class QuickBuy(BaseModel):
+    symbol: str = Field(min_length=1)
+    qty: int | None = Field(default=None, gt=0)
+    entry_price: float | None = Field(default=None, gt=0)
+    entry_date: str | None = None
+
+
+@router.post("/positions/quick")
+def quick_buy(body: QuickBuy) -> dict:
+    """"I bought" (SPEC §19.6): gaps are filled from the watchlist plan and `suggest()`; no checklist."""
+    symbol = body.symbol.strip().upper()
+    entry_date = timeutil.today().isoformat()
+    if body.entry_date:
+        entry_date = _check_date(body.entry_date, "entry_date")
+    with db.tx() as c:
+        plan = c.execute(
+            "SELECT strategy_id, plan_entry, plan_stop, plan_target FROM watchlist WHERE symbol=?", (symbol,)
+        ).fetchone()
+    stop = plan["plan_stop"] if plan else None
+    target = plan["plan_target"] if plan else None
+    entry = body.entry_price
+    if entry is None:
+        s0 = suggest(symbol)
+        entry = s0["last_close"]
+    s = suggest(symbol, entry, stop)
+    stop = stop if stop is not None else s["suggested_stop"]
+    target = target if target is not None else s["suggested_target"]
+    qty = body.qty or s["qty"]
+    if not qty:
+        raise HTTPException(400, f"Could not work out how many shares to log for {symbol}; enter a quantity")
+    now = timeutil.now().isoformat()
+    with db.tx() as c:
+        weeks = float(db.get_setting("default_time_stop_weeks", c))
+        time_stop = (date.fromisoformat(entry_date) + timedelta(days=round(weeks * 7))).isoformat()
+        pid = c.execute(
+            "INSERT INTO positions(symbol, qty, entry_date, entry_price, stop, target, time_stop_date, "
+            "source_strategy_id, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            (symbol, qty, entry_date, round(entry, 2), stop, target, time_stop,
+             plan["strategy_id"] if plan else None, now),
+        ).lastrowid  # fmt: skip
+    return _view(pid)
+
+
+class Notes(BaseModel):
+    thesis: str | None = None
+    wrong_if: str | None = None
+    catalyst: str | None = None
+    source: str | None = None
+    emotion: str | None = None
+
+
+@router.post("/positions/{pid}/notes")
+def add_notes(pid: int, body: Notes) -> dict:
+    """Optional entry notes ("Add notes") for a position logged with "I bought", merged into its checklist."""
+    given = {k: v.strip() for k, v in body.model_dump().items() if v and v.strip()}
+    if not given:
+        raise HTTPException(400, "Write at least one note")
+    with db.tx() as c:
+        row = _get(c, pid)
+        if row["entry_checklist_id"]:
+            cid = row["entry_checklist_id"]
+            old = c.execute("SELECT answers FROM checklists WHERE id=?", (cid,)).fetchone()
+            merged = {**json.loads(old["answers"]), **given}
+            c.execute("UPDATE checklists SET answers=? WHERE id=?", (json.dumps(merged), cid))
+        else:
+            cur = c.execute(
+                "INSERT INTO checklists(kind, symbol, answers, created_at) VALUES ('entry',?,?,?)",
+                (row["symbol"], json.dumps(given), timeutil.now().isoformat()),
+            )
+            c.execute("UPDATE positions SET entry_checklist_id=? WHERE id=?", (cur.lastrowid, pid))
+    return _view(pid)
+
+
 @router.get("/positions")
 def list_positions(status: str = "open") -> list[dict]:
     if status not in ("open", "closed"):
