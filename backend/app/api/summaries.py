@@ -56,14 +56,6 @@ def summary(sym: str) -> dict:
 CARDS_MAX = 15  # "Plan for tomorrow" / "Today's check" cards: starred stocks first, then the snapshot's plan
 
 
-def _starred(c) -> set[str]:
-    """Starred watchlist symbols; none until the `starred` column exists (N044)."""
-    cols = {r["name"] for r in c.execute("PRAGMA table_info(watchlist)")}
-    if "starred" not in cols:
-        return set()
-    return {r["symbol"] for r in c.execute("SELECT symbol FROM watchlist WHERE starred=1")}
-
-
 def _announced(c, symbols: list[str], since_day: str) -> set[str]:
     """Plan symbols with an alert-worthy announcement after `since_day`."""
     cats = [cat["category"] for cat in store._categories() if cat.get("alert")]
@@ -88,11 +80,12 @@ def _card(sym: str, data: dict, name: str | None, starred: bool, on_list: bool, 
     }  # fmt: skip
 
 
-def plan_cards(c, snap: dict) -> list[dict]:
+def plan_cards(c, snap: dict, watch_rows: list) -> list[dict]:
     """Cards for the Plan / Check list: starred watchlist stocks, then the snapshot's flagged stocks.
-    A few primary-key reads of `symbol_summary` (light, §17.5); `changed` says what moved overnight."""
-    starred = _starred(c)
-    watch = {r["symbol"] for r in c.execute("SELECT symbol FROM watchlist")}
+    A few primary-key reads of `symbol_summary` (light, §17.5); `changed` says what moved overnight.
+    `watch_rows` are the caller's (symbol, starred) watchlist rows, so no second watchlist read."""
+    starred = {r["symbol"] for r in watch_rows if r["starred"]}
+    watch = {r["symbol"] for r in watch_rows}
     order = [*sorted(starred), *[s for s in snap.get("plan", []) if s not in starred]][:CARDS_MAX]
     if not order:
         return []
@@ -131,10 +124,10 @@ def home() -> dict:
         "sectors": [], "changed_overnight": [],
     }  # fmt: skip
     with db.tx() as c:
-        watch = [r["symbol"] for r in c.execute("SELECT symbol FROM watchlist")]
-        stage = summaries.stages(c, watch)
+        wrows = c.execute("SELECT symbol, starred FROM watchlist").fetchall()
+        stage = summaries.stages(c, [r["symbol"] for r in wrows])
         unseen = _unseen(c)
-        cards = plan_cards(c, snap)
+        cards = plan_cards(c, snap, wrows)
     counts = {k: 0 for k in summaries.STAGES}
     for s in stage.values():
         counts[s] += 1

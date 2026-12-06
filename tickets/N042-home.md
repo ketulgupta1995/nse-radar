@@ -31,3 +31,10 @@ SPEC §19.4, §19.5, §19.8. nse-radar: `frontend/src/pages/Dashboard.tsx` (keep
 - Alert cards read `/alerts?unseen=1` (up to 100); "Mark seen" posts the group's ids. Leaders board shows the snapshot's 15 per side, filtered to 10 by sector chip.
 - Route label is now "Home" (`routes.tsx` one line); `Layout.test.tsx` expectations and `NotFound` text updated. Layout tests currently also fail from other sessions' route changes (Screener/Watchlist gone).
 - Moved `SinceStrip`/`sinceCount` into `Home.tsx`; `test_dashboard.py` now tests `/api/home`.
+
+### Notes from the N042 review (Opus)
+- N044's `PATCH /api/watchlist/{symbol} {starred}` exists and matches the Home star toggle (404 if not on the list, so the card POSTs `/watchlist` first). The `starred` column now exists (migration 021), so the review dropped the `PRAGMA table_info` probe: `/api/home` reads `symbol, starred` from the watchlist once and passes it to `plan_cards` (two fewer round trips on Vercel). Test now checks a starred card.
+- No leftover `/api/dashboard` or `/dashboard/visit` callers; the old Dashboard's `<Link to="/positions">` went with `Dashboard.tsx`.
+- **Follow-up (N043/Ideas):** the regime "Suits" chips link to `/ideas?style=<style>`, but `Ideas.tsx` keeps `style` in local state and ignores the URL, so the chip opens Ideas unfiltered. Ideas should seed `style` from `useSearchParams()`.
+- **Follow-up:** "gap > 3% vs plan entry once the open is known" still needs the day's open (not stored); today the card only shows `changed_overnight`'s previous-close move.
+- Minor: "new announcement" counts announcements after the `as_of` day (`ts > as_of T23:59:59`), so one filed on the snapshot day after the close is missed; `snap.at` would be the better cut-off once its time zone format is pinned.

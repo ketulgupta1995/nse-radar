@@ -104,6 +104,7 @@ def test_plan_cards_from_summary_rows(world, client):
                                          "leaders": [], "laggards": [], "sectors": [],
                                          "changed_overnight": [{"symbol": "UP", "reason": "moved +4.0%"}]},
                         c)  # fmt: skip
+        c.execute("UPDATE watchlist SET starred=1 WHERE symbol='UP'")
     add_announcement("results", "2026-11-08T09:00:00", "new results")
     frames.invalidate()
     cards = client.get("/api/home").json()["plan_cards"]
@@ -111,4 +112,5 @@ def test_plan_cards_from_summary_rows(world, client):
     c = cards[0]
     assert c["agree_count"] == 1 and c["sector"] == "Metals" and c["regime_fit"] is True
     assert c["plan"]["target"] == 110.0 and c["strategy"] == "Breakout" and c["on_watchlist"] is True
+    assert c["starred"] is True
     assert c["changed"] == ["moved +4.0%", "new announcement", "results date reached"]
