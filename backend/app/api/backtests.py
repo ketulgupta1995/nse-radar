@@ -237,7 +237,7 @@ def list_backtests(limit: int = Query(MAX_LIST, ge=1, le=5000)) -> list[dict]:
     ]
 
 
-@router.get("/backtests/{backtest_id:int}")  # :int so /backtests/swing-presets (N024) is not an id
+@router.get("/backtests/{backtest_id:int}")  # :int so a word after /backtests/ is never read as an id
 def get_backtest(backtest_id: int) -> dict:
     with db.tx() as c:
         row = c.execute("SELECT * FROM backtests WHERE id=?", (backtest_id,)).fetchone()

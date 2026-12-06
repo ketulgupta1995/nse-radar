@@ -388,7 +388,9 @@ def screens(args) -> list[dict]:
     from app import config
 
     conn = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)
-    rows = conn.execute("SELECT id, name, description, rule FROM screens ORDER BY id").fetchall()
+    rows = conn.execute(  # the screen-style strategies (N036), not the swing presets
+        "SELECT id, name, description, entry_rule FROM strategies WHERE origin <> 'swing' ORDER BY id"
+    ).fetchall()
     out = []
     for sid, name, desc, rule_js in rows:
         rule = json.loads(rule_js)

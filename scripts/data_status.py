@@ -148,6 +148,6 @@ table(["Source", "State", "Last success", "Fetches ok", "Fetches failed", "Last 
 head("7. APP USAGE (your own data)")
 table(
     ["Table", "Rows"],
-    [[t, one(f"select count(*) from {t}")] for t in ("screens", "screen_results", "alerts", "watchlist", "positions", "checklists", "backtests", "ai_requests")],
+    [[t, one(f"select count(*) from {t}")] for t in ("strategies", "strategy_results", "alerts", "watchlist", "positions", "checklists", "backtests", "ai_requests")],
 )
 print()

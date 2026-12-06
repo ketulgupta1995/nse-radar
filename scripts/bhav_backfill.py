@@ -197,7 +197,7 @@ def main() -> int:
             status, message = "failed", f"{type(e).__name__}: {e}"
         runner._finish(run_id, status, message)
         if status == "done":
-            runner._enqueue_followups(run_id, job)  # price_checks / screens_run, picked up by the app
+            runner._enqueue_followups(run_id, job)  # price_checks / strategies_run, picked up by the app
 
         el = time.monotonic() - ctx.t0
         c = ctx.counts
