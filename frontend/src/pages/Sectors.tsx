@@ -1,4 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import { StockLink } from "@/components/stock/peek";
 import { LineSeries, createChart } from "lightweight-charts";
 import type { Time } from "lightweight-charts";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -233,9 +234,9 @@ function Detail({ name }: { name: string }) {
         header: "Stock",
         meta: { phone: "title" },
         cell: ({ row }) => (
-          <Link to={`/stock/${row.original.symbol}`} className="font-mono">
+          <StockLink symbol={row.original.symbol} className="font-mono">
             {row.original.symbol}
-          </Link>
+          </StockLink>
         ),
       },
       { id: "name", accessorKey: "name", header: "Name", meta: { phone: "subtitle" } },

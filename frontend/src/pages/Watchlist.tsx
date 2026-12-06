@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import { StockLink } from "@/components/stock/peek";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { useIsPhone } from "../lib/useIsPhone";
 import { useQueryClient } from "@tanstack/react-query";
 import { useApi } from "../lib/query";
@@ -37,7 +37,7 @@ export default function Watchlist() {
       {
         accessorKey: "symbol",
         header: "Stock",
-        cell: ({ row }) => <Link to={`/stock/${row.original.symbol}`} className="font-mono">{row.original.symbol}</Link>,
+        cell: ({ row }) => <StockLink symbol={row.original.symbol} className="font-mono">{row.original.symbol}</StockLink>,
       },
       { accessorKey: "name", header: "Name", cell: ({ row }) => row.original.name ?? "—" },
       {
@@ -90,9 +90,9 @@ export default function Watchlist() {
         header: "Stock",
         meta: { phone: "title" },
         cell: ({ row }) => (
-          <Link to={`/stock/${row.original.symbol}`} className="font-mono" onClick={(e) => e.stopPropagation()}>
+          <StockLink symbol={row.original.symbol} className="font-mono" onClick={(e) => e.stopPropagation()}>
             {row.original.symbol}
-          </Link>
+          </StockLink>
         ),
       },
       { accessorKey: "name", header: "Name", meta: { phone: "subtitle" }, cell: ({ row }) => row.original.name ?? "—" },

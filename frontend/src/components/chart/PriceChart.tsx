@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { chartColors, useThemeVersion, withAlpha } from "@/lib/chartTheme";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { chipLabel } from "./IndicatorPicker";
+import { TradeBoxesPrimitive } from "./tradeBoxes";
 
 const PALETTE = ["#e6a23c", "#7b61ff", "#16a085", "#d6336c", "#2a9df4", "#8d6e63"];
 
@@ -21,6 +22,8 @@ interface Props {
   catalogue: IndicatorDef[];
   smc?: SmcRead | null;
   trades?: StrategyTrade[];
+  /** The side panel's small chart: 6 months, short, no toolbar or key. */
+  mini?: boolean;
 }
 
 export const TIMEFRAMES: [string, number | null][] = [["1M", 30], ["3M", 91], ["6M", 182], ["1Y", 365], ["All", null]];
@@ -90,11 +93,11 @@ export function pickZones(zones: SmcZone[], close: number, detail: Detail): { zo
   ];
 }
 
-export default function PriceChart({ data, active, catalogue, smc, trades }: Props) {
+export default function PriceChart({ data, active, catalogue, smc, trades, mini }: Props) {
   const mainRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const [range, setRange] = useState("1Y");
+  const [range, setRange] = useState(mini ? "6M" : "1Y");
   const rangeRef = useRef(range);
   const [legend, setLegend] = useState<Legend | null>(null);
   const [detail, setDetail] = useState<Detail>(loadDetail);
@@ -126,7 +129,7 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
     const neg = c.down;
 
     // phone: height is max(220px, 60% of the width); lightweight-charts' own touch pan/zoom stays on
-    const mainH = () => (phone ? Math.max(220, Math.round(main.clientWidth * 0.6)) : 520);
+    const mainH = () => (mini ? 220 : phone ? Math.max(220, Math.round(main.clientWidth * 0.6)) : 520);
     const subH = phone ? 100 : 140;
     const chart: IChartApi = createChart(main, { ...opts, height: mainH(), width: main.clientWidth });
     const candles = chart.addSeries(CandlestickSeries, {
@@ -212,33 +215,26 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
         });
         markers.push({
           time: tr.exit_date as Time, position: "aboveBar", shape: "arrowDown", color: tr.pnl_pct >= 0 ? c.up : c.down,
-          text: `${simple ? "Sell " : ""}${tr.pnl_pct >= 0 ? "+" : ""}${tr.pnl_pct.toFixed(1)}%`,
+          text: "Sell",
         });
       }
-      // stop and target lines span a trade; simple mode draws them for the latest trade only
-      let withLines = false;
-      for (const tr of simple ? shown.slice(-1) : shown) {
-        const span = data.bars.filter((b) => b.t >= tr.entry_date && b.t <= tr.exit_date).map((b) => b.t);
-        for (const [level, color] of [[tr.stop, c.down], [tr.target, c.up]] as const) {
-          if (level === null || span.length < 2) continue;
-          withLines = true;
-          const line = chart.addSeries(LineSeries, {
-            color: withAlpha(color, 0.7), lineWidth: 1, lineStyle: 2 /* dashed */, lastValueVisible: false,
-            priceLineVisible: false, crosshairMarkerVisible: false,
-          });
-          line.setData(span.map((t) => ({ time: t as Time, value: level })));
-        }
-      }
+      // a green box (entry to target) and a red box (entry to stop) per trade; simple mode draws the latest trade only
+      const boxed = simple ? shown.slice(-1) : shown;
+      if (boxed.length)
+        candles.attachPrimitive(
+          new TradeBoxesPrimitive(
+            boxed, { up: c.up, down: c.down, upFill: withAlpha(c.up, 0.18), downFill: withAlpha(c.down, 0.18), text: c.text }, lastBar.t,
+          ),
+        );
+      const withLines = boxed.some((tr) => tr.stop !== null || tr.target !== null);
       if (shown.length) {
         key.push({ mark: "▲ Buy", color: c.accent, text: "the strategy would have bought here" });
         key.push({ mark: "▼ Sell", color: c.up, text: "it would have sold here; the % is the result (green = profit, red = loss)" });
       }
       if (withLines)
         key.push({
-          mark: "- - -", color: c.down,
-          text: simple
-            ? "dashed lines on the latest trade: red = stop-loss (sell to cap the loss), green = profit target"
-            : "dashed lines on each trade: red = stop-loss, green = profit target",
+          mark: "▮ Boxes", color: c.up,
+          text: `${simple ? "on the latest trade" : "on each trade"}: the green box runs from the buy price up to the profit target, the red box down to the stop-loss (sell to cap the loss); the % at the right edge is the result`,
         });
     }
     if (smc) {
@@ -336,7 +332,7 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
       subChart.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, active, catalogue, theme, phone, smc, trades, detail]);
+  }, [data, active, catalogue, theme, phone, smc, trades, detail, mini]);
 
   const pickRange = (key: string) => {
     setRange(key);
@@ -357,7 +353,7 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
   const actions = data.actions.filter((a, i, all) => all.findIndex((x) => x.ex_date === a.ex_date) === i);
   return (
     <div className="price-chart">
-      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1" hidden={mini}>
         <div className="flex gap-1" role="group" aria-label="Timeframe">
           {TIMEFRAMES.map(([k]) => (
             <Button key={k} variant={k === range ? "default" : "outline"} size="sm" aria-pressed={k === range} onClick={() => pickRange(k)}>
@@ -389,9 +385,9 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
           </div>
         )}
       </div>
-      <div ref={mainRef} data-testid="chart-main" style={phone ? { height: "max(220px, 60vw)" } : undefined} />
+      <div ref={mainRef} data-testid="chart-main" style={mini ? { height: 220 } : phone ? { height: "max(220px, 60vw)" } : undefined} />
       <div ref={subRef} style={{ display: "none" }} />
-      {keyItems.length > 0 && (
+      {!mini && keyItems.length > 0 && (
         <ul className="mt-2 grid gap-1 text-sm" aria-label="Chart key">
           {keyItems.map((k) => (
             <li key={k.mark} className="flex gap-2">
@@ -401,7 +397,7 @@ export default function PriceChart({ data, active, catalogue, smc, trades }: Pro
           ))}
         </ul>
       )}
-      {actions.length > 0 && (
+      {!mini && actions.length > 0 && (
         <p className="muted">
           Markers: {actions.map((a) => `${markerFor(a.subject).text} = ${a.subject} (${a.ex_date})`).join(" · ")}
         </p>

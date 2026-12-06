@@ -1,7 +1,8 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import { StockLink, usePeek } from "@/components/stock/peek";
 import { ChevronDown, ChevronUp, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ApiError, api } from "../api/client";
 import type { Alert, Dashboard as DashboardData, DashboardSince, Health, JobsStatus, ShortlistItem } from "../api/types";
 import Explain from "../components/Explain";
@@ -70,7 +71,7 @@ export function SinceStrip({ since }: { since: DashboardSince | null }) {
             <ul>
               {since.new_in_screens.map((s) => (
                 <li key={s.screen}>
-                  {s.screen}: {s.symbols.map((sym) => <Link key={sym} to={`/stock/${sym}`}>{sym} </Link>)}
+                  {s.screen}: {s.symbols.map((sym) => <StockLink key={sym} symbol={sym}>{sym} </StockLink>)}
                 </li>
               ))}
             </ul>
@@ -82,7 +83,7 @@ export function SinceStrip({ since }: { since: DashboardSince | null }) {
             <ul>
               {moves.map((p) => (
                 <li key={p.symbol}>
-                  <Link to={`/stock/${p.symbol}`}>{p.symbol}</Link> <Num value={p.change_pct_since_visit} kind="pct" colored />
+                  <StockLink symbol={p.symbol}>{p.symbol}</StockLink> <Num value={p.change_pct_since_visit} kind="pct" colored />
                 </li>
               ))}
             </ul>
@@ -94,7 +95,7 @@ export function SinceStrip({ since }: { since: DashboardSince | null }) {
             <ul>
               {since.announcements.map((a) => (
                 <li key={a.id}>
-                  <Link to={`/stock/${a.symbol}`}>{a.symbol}</Link>: {a.headline}
+                  <StockLink symbol={a.symbol}>{a.symbol}</StockLink>: {a.headline}
                 </li>
               ))}
             </ul>
@@ -183,7 +184,7 @@ const PHONE_SHORTLIST_COLUMNS: ColumnDef<ShortlistItem>[] = [
 ];
 
 export function ShortlistTable({ items, loading }: { items: ShortlistItem[]; loading: boolean }) {
-  const nav = useNavigate();
+  const { open } = usePeek();
   const phone = useIsPhone();
   const columns = useMemo<ColumnDef<ShortlistItem>[]>(
     () => [
@@ -193,9 +194,9 @@ export function ShortlistTable({ items, loading }: { items: ShortlistItem[]; loa
         header: "Stock",
         cell: ({ row }) => (
           <>
-            <Link to={`/stock/${row.original.symbol}`} onClick={(e) => e.stopPropagation()}>
+            <StockLink symbol={row.original.symbol} onClick={(e) => e.stopPropagation()}>
               <strong className="font-mono">{row.original.symbol}</strong>
-            </Link>{" "}
+            </StockLink>{" "}
             <span className="muted">{row.original.name}</span>{" "}
             <ResultsBadge next={row.original.next_results} />
           </>
@@ -227,7 +228,7 @@ export function ShortlistTable({ items, loading }: { items: ShortlistItem[]; loa
       data={items}
       loading={loading}
       showDensityToggle
-      onRowClick={(r) => nav(`/stock/${r.symbol}`)}
+      onRowClick={(r) => open(r.symbol)}
       getRowId={(r) => r.symbol}
       emptyTitle="No candidates yet"
       emptyHint="Run a screen on the Screener page to fill this list."

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { setPhone } from "./phone";
 
@@ -39,6 +39,10 @@ function mockApi(d: DashboardData) {
   return vi.spyOn(api, "post").mockResolvedValue({});
 }
 const page = () => render(<MemoryRouter><Dashboard /></MemoryRouter>);
+
+function PeekParam() {
+  return <span data-testid="peek-param">{useLocation().search}</span>;
+}
 
 test("formatDay", () => {
   expect(formatDay("2026-11-06")).toMatch(/Fri.*6.*Nov/);
@@ -168,8 +172,7 @@ test("phone: shortlist card shows symbol, company, score and top 2 reasons; +N m
   render(
     <MemoryRouter>
       <Routes>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/stock/:sym" element={<p>stock page</p>} />
+        <Route path="/" element={<><Dashboard /><PeekParam /></>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -182,9 +185,9 @@ test("phone: shortlist card shows symbol, company, score and top 2 reasons; +N m
   fireEvent.click(within(card).getByText("+2 more"));
   expect(within(card).getByText("Low debt")).toBeTruthy();
   expect(within(card).getByText("Uptrend leaders")).toBeTruthy();
-  expect(screen.queryByText("stock page")).toBeNull();
+  expect(screen.getByTestId("peek-param").textContent).toBe("");
   fireEvent.click(card);
-  expect(await screen.findByText("stock page")).toBeTruthy();
+  expect(await screen.findByText("?peek=AAA")).toBeTruthy(); // the side panel opens instead of leaving the page
 });
 
 test("laptop keeps the KPI strip and the text Refresh button", async () => {

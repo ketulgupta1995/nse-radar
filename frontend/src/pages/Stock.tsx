@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { keepPreviousData } from "@tanstack/react-query";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { ApiError, api } from "../api/client";
-import type { FundField, Fundamentals, IndicatorDef, Position, PriceSeries, SmcRead, SourceInfo, Strategy, StrategyTrades, SwingPreset, SymbolInfo } from "../api/types";
+import type { FundField, Fundamentals, IndicatorDef, Position, PriceSeries, SmcRead, SourceInfo, Strategy, StrategyTrades, SymbolInfo } from "../api/types";
 import IndicatorPicker, { loadSelection, saveSelection } from "../components/chart/IndicatorPicker";
 import PriceChart from "../components/chart/PriceChart";
 import AskClaude from "../components/ai/AskClaude";
@@ -17,6 +17,7 @@ import ClassificationChips from "../components/stock/ClassificationChips";
 import ResearchNote from "../components/stock/ResearchNote";
 import QuarterlyTable from "../components/stock/QuarterlyTable";
 import ShareholdingMini from "../components/stock/ShareholdingMini";
+import SummaryStrip, { DISCLAIMER } from "../components/stock/SummaryStrip";
 import WatchlistToggle from "../components/WatchlistToggle";
 import ResultsBadge from "../components/ResultsBadge";
 import { Badge } from "@/components/ui/badge";
@@ -24,10 +25,12 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/select";
+import { SidePanel } from "@/components/ui/side-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { invalidate, useApi } from "@/lib/query";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { ClipboardCheck, MoreHorizontal, Sparkles, XCircle } from "lucide-react";
+import { ClipboardCheck, MoreHorizontal, XCircle } from "lucide-react";
 
 // Fetch five years once; the chart's timeframe buttons only change what part of it is visible.
 const HISTORY_DAYS = 1826;
@@ -60,11 +63,10 @@ function loadStrategy(): string {
   }
 }
 
-const DISCLAIMER = "Educational, rules-based output from public data. Not investment advice.";
 const STRATEGY_HELP =
   "Pick a ready-made swing strategy to see every trade it would have taken on this stock in the past: a Buy arrow when it would have bought, " +
-  "a Sell arrow with the result when it would have sold, and dashed lines for its stop-loss (red) and profit target (green). " +
-  "Simple view shows those lines for the latest trade only; switch to Detailed to see them on every trade.";
+  "a Sell arrow when it would have sold, and for each trade a green box up to its profit target and a red box down to its stop-loss, with the result at the right edge. " +
+  "Simple view shows the boxes for the latest trade only; switch to Detailed to see them on every trade.";
 
 function startFor(days: number): string {
   const d = new Date();
@@ -119,121 +121,33 @@ function StrategySummary({ data }: { data: StrategyTrades }) {
 
 export default function Stock() {
   const { symbol = "" } = useParams();
-  const [info, setInfo] = useState<SymbolInfo | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [labels, setLabels] = useState<Record<string, string>>({});
-  const [catalogue, setCatalogue] = useState<IndicatorDef[]>([]);
+  const sym = encodeURIComponent(symbol);
   const [active, setActive] = useState<string[]>(loadSelection);
-  const [series, setSeries] = useState<PriceSeries | null>(null);
-  const [chartError, setChartError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"entry" | "exit" | null>(null);
-  const [position, setPosition] = useState<Position | null>(null);
-  const [reload, setReload] = useState(0);
-  const [fundFields, setFundFields] = useState<FundField[]>([]);
-  const [fund, setFund] = useState<Fundamentals | null>(null);
   const [tab, setTab] = useState<"announcements" | "news">("announcements");
-  const [past, setPast] = useState<PastAsk[]>([]);
-  const [askTick, setAskTick] = useState(0);
+  const [askOpen, setAskOpen] = useState(false);
   const [smcOn, setSmcOn] = useState(loadSmcOn);
-  const [smc, setSmc] = useState<SmcRead | null>(null);
-  const [presets, setPresets] = useState<SwingPreset[]>([]);
   const [strategy, setStrategy] = useState(loadStrategy);
-  const [strat, setStrat] = useState<StrategyTrades | null>(null);
   const phone = useIsPhone();
-  const [phoneTab, setPhoneTab] = useState("overview");
   const [menu, setMenu] = useState(false);
 
-  useEffect(() => {
-    api
-      .get<PastAsk[]>(`/ai/requests?symbol=${encodeURIComponent(symbol)}`)
-      .then((r) => setPast(r.filter((x) => x.status === "done" && x.response)))
-      .catch(() => undefined);
-  }, [symbol, askTick]);
-
-  useEffect(() => {
-    api.get<IndicatorDef[]>("/indicators").then(setCatalogue).catch(() => undefined);
-    api
-      .get<SourceInfo[]>("/sources")
-      .then((s) => setLabels(Object.fromEntries(s.map((x) => [x.name, x.label]))))
-      .catch(() => undefined);
-    api.get<FundField[]>("/fundamentals/fields").then(setFundFields).catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
-    setFund(null);
-    api
-      .get<Fundamentals>(`/fundamentals/${encodeURIComponent(symbol)}`)
-      .then(setFund)
-      .catch(() => undefined);
-  }, [symbol]);
-
-  useEffect(() => {
-    setInfo(null);
-    setError(null);
-    api
-      .get<SymbolInfo>(`/symbols/${encodeURIComponent(symbol)}`)
-      .then(setInfo)
-      .catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
-  }, [symbol, reload]);
-
-  useEffect(() => {
-    setPosition(null);
-    if (!info?.open_position_id) return;
-    api
-      .get<Position[]>("/positions?status=open")
-      .then((all) => setPosition(all.find((p) => p.id === info.open_position_id) ?? null))
-      .catch(() => undefined);
-  }, [info?.open_position_id]);
-
-  useEffect(() => {
-    const q = new URLSearchParams({ start: startFor(HISTORY_DAYS), indicators: active.join(",") });
-    let stale = false;
-    api
-      .get<PriceSeries>(`/prices/${encodeURIComponent(symbol)}?${q}`)
-      .then((s) => {
-        if (!stale) {
-          setSeries(s);
-          setChartError(null);
-        }
-      })
-      .catch((e) => !stale && setChartError(e instanceof ApiError ? e.message : String(e)));
-    return () => {
-      stale = true;
-    };
-  }, [symbol, active]);
-
-  useEffect(() => {
-    setSmc(null);
-    if (!smcOn) return;
-    let stale = false;
-    api
-      .get<SmcRead>(`/prices/${encodeURIComponent(symbol)}/smc`)
-      .then((r) => !stale && setSmc(r))
-      .catch(() => undefined);
-    return () => {
-      stale = true;
-    };
-  }, [symbol, smcOn]);
-
-  useEffect(() => {
-    api
-      .get<Strategy[]>("/strategies")
-      .then((list) => setPresets(list.filter((s) => s.origin === "swing")))
-      .catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
-    setStrat(null);
-    if (!strategy) return;
-    let stale = false;
-    api
-      .get<StrategyTrades>(`/prices/${encodeURIComponent(symbol)}/strategy-trades?preset=${encodeURIComponent(strategy)}`)
-      .then((r) => !stale && setStrat(r))
-      .catch(() => undefined);
-    return () => {
-      stale = true;
-    };
-  }, [symbol, strategy]);
+  const infoQ = useApi<SymbolInfo>(`/symbols/${sym}`);
+  const info = infoQ.data ?? null;
+  const past = useApi<PastAsk[]>(`/ai/requests?symbol=${sym}`).data?.filter((x) => x.status === "done" && x.response) ?? [];
+  const catalogue = useApi<IndicatorDef[]>("/indicators").data ?? [];
+  const sources = useApi<SourceInfo[]>("/sources").data;
+  const labels: Record<string, string> = Object.fromEntries((sources ?? []).map((x) => [x.name, x.label]));
+  const fundFields = useApi<FundField[]>("/fundamentals/fields").data ?? [];
+  const fund = useApi<Fundamentals>(`/fundamentals/${sym}`).data ?? null;
+  const positions = useApi<Position[]>("/positions?status=open", { enabled: Boolean(info?.open_position_id) }).data;
+  const position = info?.open_position_id ? (positions?.find((p) => p.id === info.open_position_id) ?? null) : null;
+  const q = new URLSearchParams({ start: startFor(HISTORY_DAYS), indicators: active.join(",") });
+  const seriesQ = useApi<PriceSeries>(`/prices/${sym}?${q}`, { placeholderData: keepPreviousData });
+  const series = seriesQ.data ?? null;
+  const chartError = seriesQ.error?.message ?? null;
+  const smc = useApi<SmcRead>(smcOn ? `/prices/${sym}/smc` : null).data ?? null;
+  const presets = (useApi<Strategy[]>("/strategies").data ?? []).filter((s) => s.origin === "swing");
+  const strat = useApi<StrategyTrades>(strategy ? `/prices/${sym}/strategy-trades?preset=${encodeURIComponent(strategy)}` : null).data ?? null;
 
   const pickStrategy = (key: string) => {
     setStrategy(key);
@@ -258,7 +172,9 @@ export default function Stock() {
     saveSelection(v);
   };
 
-  if (error) return <p className="neg">{error}</p>;
+  const reload = () => void invalidate(`/symbols/${sym}`);
+
+  if (infoQ.error) return <p className="neg">{infoQ.error.message}</p>;
   if (!info)
     return (
       <div className="flex flex-col gap-3" aria-label="Loading">
@@ -306,8 +222,8 @@ export default function Stock() {
   );
   const askPanel = (
     <section aria-label="Ask Claude">
-      <AskClaude kind="stock_brief" symbol={info.symbol} label="Brief" onDone={() => setAskTick((n) => n + 1)} />
-      <AskClaude kind="thesis_draft" symbol={info.symbol} label="Draft thesis" onDone={() => setAskTick((n) => n + 1)} />
+      <AskClaude kind="stock_brief" symbol={info.symbol} label="Brief" onDone={() => void invalidate("/ai/requests")} />
+      <AskClaude kind="thesis_draft" symbol={info.symbol} label="Draft thesis" onDone={() => void invalidate("/ai/requests")} />
       {past.length > 0 && (
         <>
           <h3>Past responses</h3>
@@ -350,9 +266,6 @@ export default function Stock() {
               <ClipboardCheck size={18} aria-hidden="true" />
             </Button>
           )}
-          <Button variant="outline" size="icon" className="h-10 w-10" aria-label="Ask Claude" title="Ask Claude" onClick={() => setPhoneTab("ai")}>
-            <Sparkles size={18} aria-hidden="true" />
-          </Button>
           <Button variant="outline" size="icon" className="h-10 w-10" aria-label="More" aria-expanded={menu} title="More" onClick={() => setMenu((m) => !m)}>
             <MoreHorizontal size={18} aria-hidden="true" />
           </Button>
@@ -367,31 +280,31 @@ export default function Stock() {
       )}
     </header>
   );
-  const phoneBody = (
-    <div className="flex min-w-0 flex-col gap-3">
-      {chartCard}
-      <Tabs value={phoneTab} onValueChange={setPhoneTab}>
+  const detailTabs = (
+    <Card className="min-w-0 p-3">
+      <Tabs defaultValue="fundamentals">
         <TabsList className="overflow-x-auto">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="fundamentals">Fundamentals</TabsTrigger>
           <TabsTrigger value="quarterly">Quarterly</TabsTrigger>
-          <TabsTrigger value="note">Note</TabsTrigger>
+          <TabsTrigger value="shareholding">Shareholding</TabsTrigger>
+          <TabsTrigger value="note">Research note</TabsTrigger>
           <TabsTrigger value="news">News</TabsTrigger>
-          <TabsTrigger value="ai">AI</TabsTrigger>
         </TabsList>
-        <TabsContent value="overview" className="flex flex-col gap-4">
+        <TabsContent value="fundamentals">
           <FundamentalsPanel fundamentals={fund} fields={fundFields} labels={labels} />
-          <ShareholdingMini fundamentals={fund} labels={labels} />
         </TabsContent>
         <TabsContent value="quarterly">
           <QuarterlyTable fundamentals={fund} labels={labels} />
+        </TabsContent>
+        <TabsContent value="shareholding">
+          <ShareholdingMini fundamentals={fund} labels={labels} />
         </TabsContent>
         <TabsContent value="note">
           <ResearchNote symbol={info.symbol} />
         </TabsContent>
         <TabsContent value="news">{newsPanel}</TabsContent>
-        <TabsContent value="ai">{askPanel}</TabsContent>
       </Tabs>
-    </div>
+    </Card>
   );
   return (
     <div>
@@ -452,7 +365,7 @@ export default function Stock() {
           onClose={() => setDialog(null)}
           onSaved={() => {
             setDialog(null);
-            setReload((n) => n + 1);
+            reload();
           }}
         />
       )}
@@ -462,45 +375,18 @@ export default function Stock() {
           onClose={() => setDialog(null)}
           onClosed={() => {
             setDialog(null);
-            setReload((n) => n + 1);
+            reload();
           }}
         />
       )}
-      {phone && phoneBody}
-      {!phone && <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4">
+        <SummaryStrip symbol={info.symbol} onAsk={() => setAskOpen(true)} />
         {chartCard}
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-        <div className="min-w-0">
-          <QuarterlyTable fundamentals={fund} labels={labels} />
-        </div>
-        <Card className="min-w-0 p-3">
-          <Tabs defaultValue="fundamentals">
-            <TabsList>
-              <TabsTrigger value="fundamentals">Fundamentals</TabsTrigger>
-              <TabsTrigger value="shareholding">Shareholding</TabsTrigger>
-              <TabsTrigger value="note">Note</TabsTrigger>
-              <TabsTrigger value="news">News</TabsTrigger>
-              <TabsTrigger value="ask">Ask Claude</TabsTrigger>
-            </TabsList>
-            <TabsContent value="fundamentals">
-              <FundamentalsPanel fundamentals={fund} fields={fundFields} labels={labels} />
-            </TabsContent>
-            <TabsContent value="shareholding">
-              <ShareholdingMini fundamentals={fund} labels={labels} />
-            </TabsContent>
-            <TabsContent value="note">
-              <ResearchNote symbol={info.symbol} />
-            </TabsContent>
-            <TabsContent value="news">
-              {newsPanel}
-            </TabsContent>
-            <TabsContent value="ask">
-              {askPanel}
-            </TabsContent>
-          </Tabs>
-        </Card>
-        </div>
-      </div>}
+        {detailTabs}
+      </div>
+      <SidePanel open={askOpen} onOpenChange={setAskOpen} title="Ask Claude">
+        {askPanel}
+      </SidePanel>
     </div>
   );
 }

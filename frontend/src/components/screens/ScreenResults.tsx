@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
+import { StockLink, usePeek } from "@/components/stock/peek";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
-import { Link, useNavigate } from "react-router-dom";
 import type { StrategyResult } from "../../api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -61,7 +61,7 @@ async function copy(text: string): Promise<boolean> {
 }
 
 export default function ScreenResults({ results }: { results: StrategyResult[] }) {
-  const nav = useNavigate();
+  const { open } = usePeek();
   const [sorting, setSorting] = useState<SortingState>([{ id: "symbol", desc: false }]);
   const [copied, setCopied] = useState<string | null>(null);
   const columns = useMemo(() => {
@@ -84,9 +84,9 @@ export default function ScreenResults({ results }: { results: StrategyResult[] }
         meta: { phone: "title" },
         accessorFn: (r) => r.symbol,
         cell: ({ row }) => (
-          <Link to={`/stock/${encodeURIComponent(row.original.symbol)}`} className="font-mono" onClick={(e) => e.stopPropagation()}>
+          <StockLink symbol={row.original.symbol} className="font-mono" onClick={(e) => e.stopPropagation()}>
             {row.original.symbol}
-          </Link>
+          </StockLink>
         ),
       },
       { id: "name", header: "Name", meta: { phone: "subtitle" }, accessorFn: (r) => r.name ?? "", cell: ({ row }) => row.original.name },
@@ -158,7 +158,7 @@ export default function ScreenResults({ results }: { results: StrategyResult[] }
         onSortingChange={setSorting}
         showDensityToggle
         getRowId={(r) => r.symbol}
-        onRowClick={(r) => nav(`/stock/${encodeURIComponent(r.symbol)}`)}
+        onRowClick={(r) => open(r.symbol)}
       />
     </div>
   );

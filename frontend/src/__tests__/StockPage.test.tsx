@@ -1,9 +1,11 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setPhone } from "./phone";
 
 import { api } from "../api/client";
+import { makeQueryClient } from "../lib/query";
 import Stock from "../pages/Stock";
 
 vi.mock("../components/chart/PriceChart", () => ({
@@ -21,6 +23,8 @@ beforeEach(() => {
   tft = {};
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.spyOn(api, "get").mockImplementation(async (p: string) => {
+    if (p === "/symbols/TCS/summary") return { symbol: "TCS", as_of: null, data: null, unseen_alerts: 0, watch: null, position: null } as never;
+    if (p.startsWith("/signals")) return { total: 0, rows: [] } as never;
     if (p.startsWith("/symbols/TCS"))
       return { symbol: "TCS", name: "Tata Consultancy", last_close: 4000, change_pct: -1.5, last_date: "2026-11-06", bars_source: "nse", in_watchlist: false, open_position_id: null, ...tft } as never;
     if (p === "/strategies") return [{ key: "breakout20", name: "Breakout 20", description: "d", entry_rule: {}, exits: [], origin: "swing" }] as never;
@@ -41,9 +45,11 @@ afterEach(() => {
 
 const page = () =>
   render(
-    <MemoryRouter initialEntries={["/stock/TCS"]}>
-      <Routes><Route path="/stock/:symbol" element={<Stock />} /></Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={makeQueryClient()}>
+      <MemoryRouter initialEntries={["/stock/TCS"]}>
+        <Routes><Route path="/stock/:symbol" element={<Stock />} /></Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 test("header shows symbol, price, change and the watchlist star", async () => {
@@ -113,29 +119,47 @@ test("trade-for-trade badge shows only for BE/BZ stocks", async () => {
   expect(await screen.findByText("Trade-for-trade")).toBeTruthy();
 });
 
-test("right-hand tabs switch content", async () => {
+test("tabs: Fundamentals, Quarterly, Shareholding, Research note, News", async () => {
   page();
   await screen.findByText("TCS");
+  for (const n of ["Fundamentals", "Quarterly", "Shareholding", "Research note", "News"]) expect(screen.getByRole("tab", { name: n })).toBeTruthy();
   expect(screen.getByRole("tab", { name: "Fundamentals", selected: true })).toBeTruthy();
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Ask Claude" }), { button: 0, ctrlKey: false });
-  expect(await screen.findByRole("tab", { name: "Ask Claude", selected: true })).toBeTruthy();
-  expect(screen.getByLabelText("Ask Claude", { selector: "section" })).toBeTruthy();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "News" }), { button: 0, ctrlKey: false });
+  expect(await screen.findByRole("tab", { name: "News", selected: true })).toBeTruthy();
+  expect(screen.queryByRole("tab", { name: "Ask Claude" })).toBeNull();
+});
+
+test("one Ask Claude button opens the panel with Brief and Draft thesis", async () => {
+  page();
+  await screen.findByText("TCS");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: /Ask Claude/ }));
+  const panel = await screen.findByRole("dialog");
+  expect(within(panel).getByLabelText("Ask Claude", { selector: "section" })).toBeTruthy();
+});
+
+test("the summary strip sits above the chart", async () => {
+  page();
+  expect(await screen.findByLabelText("Summary")).toBeTruthy();
+  expect(screen.getByText("Add to My trades")).toBeTruthy();
 });
 
 describe("on a phone", () => {
   beforeEach(() => act(() => setPhone(true)));
   afterEach(() => act(() => setPhone(false)));
 
-  test("tabs render and switch, actions are icon buttons", async () => {
+  test("tabs render and switch, actions are icon buttons, the strip is there", async () => {
     page();
     await screen.findByText("TCS");
-    for (const n of ["Overview", "Quarterly", "News", "AI"]) expect(screen.getByRole("tab", { name: n })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Overview", selected: true })).toBeTruthy();
+    for (const n of ["Fundamentals", "Quarterly", "News"]) expect(screen.getByRole("tab", { name: n })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Fundamentals", selected: true })).toBeTruthy();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Quarterly" }), { button: 0, ctrlKey: false });
     expect(await screen.findByRole("tab", { name: "Quarterly", selected: true })).toBeTruthy();
     expect(screen.getByLabelText("Quarterly results", { selector: "section" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Start checklist" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Ask Claude" }));
-    expect(await screen.findByRole("tab", { name: "AI", selected: true })).toBeTruthy();
+    expect(await screen.findByLabelText("Summary")).toBeTruthy();
+    // the only Ask Claude entry is the strip's button, which opens the bottom sheet
+    fireEvent.click(await screen.findByRole("button", { name: /Ask Claude/ }));
+    expect((await screen.findByRole("dialog")).getAttribute("data-variant")).toBe("sheet");
   });
 });

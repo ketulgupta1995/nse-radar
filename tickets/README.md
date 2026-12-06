@@ -54,7 +54,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N037 | Track record per strategy and swing signal replay | N036 | sonnet → opus review | done |
 | N038 | Fill the data gaps: NSE from the laptop, macro series | — | Opus + owner | todo |
 | N039 | Precomputed stock summaries, regime and home snapshot | N037, N038 | sonnet → opus review | done |
-| N040 | Stock decision page and side panel | N039 | sonnet → opus review | todo |
+| N040 | Stock decision page and side panel | N039 | sonnet → opus review | done |
 | N041 | Alert modes, per-stock alerts and mode comparison | N039 | sonnet → opus review | done |
 | N042 | Home: regime strip, plan and check, alert cards, leaders | N040, N041 | sonnet → opus review | todo |
 | N043 | Ideas page and New strategy | N040 | sonnet → opus review | todo |

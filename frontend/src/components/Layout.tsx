@@ -11,6 +11,7 @@ import { Toaster } from "@/components/ui/toaster";
 import CommandPalette from "./CommandPalette";
 import MoreSheet from "./MoreSheet";
 import StatusIndicator from "./StatusIndicator";
+import StockPeek from "./stock/peek";
 
 const KEY = "sidebar-collapsed";
 const THEMES: ThemeChoice[] = ["dark", "light", "system"];
@@ -85,6 +86,7 @@ function PhoneShell({ theme, onToggleTheme }: { theme: ThemeChoice; onToggleThem
       </nav>
       <MoreSheet open={moreOpen} onOpenChange={setMoreOpen} theme={theme} onToggleTheme={onToggleTheme} />
       <CommandPalette />
+      <StockPeek />
       <Toaster theme={theme} />
     </div>
   );
@@ -210,6 +212,7 @@ export default function Layout() {
         <Outlet />
       </main>
       <CommandPalette />
+      <StockPeek />
       <Toaster theme={theme} />
     </div>
   );

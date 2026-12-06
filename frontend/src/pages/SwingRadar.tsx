@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import { StockLink } from "@/components/stock/peek";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
 import { ApiError, api } from "../api/client";
 import type { Strategy, SwingRadar as Radar, SwingRadarRow } from "../api/types";
 import Explain from "../components/Explain";
@@ -67,9 +67,9 @@ export default function SwingRadar() {
         header: H("Stock", HELP.symbol),
         meta: { phone: "title" },
         cell: ({ row }) => (
-          <Link to={`/stock/${row.original.symbol}`} className="font-mono" onClick={(e) => e.stopPropagation()}>
+          <StockLink symbol={row.original.symbol} className="font-mono" onClick={(e) => e.stopPropagation()}>
             {row.original.symbol}
-          </Link>
+          </StockLink>
         ),
       },
       {

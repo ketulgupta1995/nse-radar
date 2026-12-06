@@ -1,4 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import { StockLink } from "@/components/stock/peek";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -185,7 +186,7 @@ function LoggedIdeas({ screens }: { screens: SignalGroup[] }) {
         accessorFn: (i) => i.symbol,
         cell: ({ row }) => (
           <div className="py-1.5">
-            <Link to={`/stock/${row.original.symbol}`} className="font-mono font-medium">{row.original.symbol}</Link>
+            <StockLink symbol={row.original.symbol} className="font-mono font-medium">{row.original.symbol}</StockLink>
             <div className="max-w-44 truncate text-xs text-muted-foreground">{row.original.name ?? ""}</div>
           </div>
         ),

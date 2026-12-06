@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
+import { StockLink } from "@/components/stock/peek";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { ApiError, api } from "../api/client";
 import type { Position } from "../api/types";
 import ExitChecklist from "../components/checklist/ExitChecklist";
@@ -89,7 +89,7 @@ export default function Portfolio() {
         meta: { phone: "title" },
         cell: ({ row }) => (
           <span className="inline-flex flex-wrap items-center gap-2">
-            <Link to={`/stock/${row.original.symbol}`} className="font-mono">{row.original.symbol}</Link>
+            <StockLink symbol={row.original.symbol} className="font-mono">{row.original.symbol}</StockLink>
             <ResultsBadge next={row.original.next_results} />
           </span>
         ),

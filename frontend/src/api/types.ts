@@ -1119,3 +1119,31 @@ export interface TrackBacktest {
   win_rate: number | null;
   trades: number;
 }
+
+/** `GET /api/symbols/{sym}/summary` (SPEC §19.4, N039): the nightly row nested under `data`, plus live parts. */
+export interface SummaryStrategy {
+  id: number;
+  name: string;
+  style: StrategyStyle;
+  plan: { entry: number; stop: number; target: number; rr: number | null };
+  live: { n: number; win_rate: number | null };
+}
+export interface SummaryData {
+  last_close: number | null;
+  change_pct: number | null;
+  strategies: SummaryStrategy[];
+  agree_count: number;
+  sector: { name: string; rs_1m: number | null; rank: number | null; of: number | null } | null;
+  broker: { n: number; avg_target: number | null; upside_pct: number | null; latest_date: string | null } | null;
+  next_results: NextResults | null;
+  leaders_rank: number | null;
+  regime_fit: boolean;
+}
+export interface SymbolSummary {
+  symbol: string;
+  as_of: string | null;
+  data: SummaryData | null;
+  unseen_alerts: number;
+  watch: { stage: "watching" | "ready" | "bought" | "sold"; plan: unknown; starred: boolean } | null;
+  position: { id: number; qty: number; entry_date: string; entry_price: number; stop: number | null; target: number | null } | null;
+}
