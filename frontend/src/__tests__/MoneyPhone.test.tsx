@@ -5,10 +5,9 @@ import { makeQueryClient } from "../lib/query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ApiError, api } from "../api/client";
-import type { ChecklistQuestions, Idea, IdeasPage, Position, SignalsSummary, Suggest } from "../api/types";
+import type { ChecklistQuestions, Idea, IdeasPage, Position, Suggest } from "../api/types";
 import EntryChecklist from "../components/checklist/EntryChecklist";
 import IdeasHistory from "../components/ideas/IdeasHistory";
-import TrackRecord from "../pages/TrackRecord";
 import { setPhone } from "./phone";
 
 beforeEach(() => {
@@ -21,8 +20,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-
-const wrap = (ui: React.ReactNode) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
 const pos = (over: Partial<Position> = {}): Position =>
   ({
@@ -80,15 +77,7 @@ test("add-position sheet is full screen with numeric input and posts the right b
   expect(body).toMatchObject({ symbol: "AAA", qty: 625, entry_date: "2026-11-11" });
 });
 
-test("Track record + Logged ideas phone: metrics are cards, ideas are cards with the plan inline", async () => {
-  const summary: SignalsSummary = {
-    groups: [
-      { key: "strategy:1", label: "Momentum", kind: "strategy", n_closed: 5, n_open: 2, n_pending: 0, hit_rate_pct: 60,
-        avg_return_pct: 3.2, avg_r: 1.4, avg_excess_pct: 1.1, avg_days: 12, enough: true },
-    ],
-    coverage: { first_day: "2026-01-01", last_day: "2026-02-01", days_logged: 20, trading_days: 22 },
-    min_closed: 30, n_signals: 9, n_ideas: 1,
-  };
+test("Logged ideas phone: ideas are cards with the plan inline", async () => {
   const idea = {
     id: 1, symbol: "TCS", name: "Tata", first_as_of: "2026-01-05", last_as_of: "2026-01-07", score: 74, reasons: [],
     planned_entry: 100, planned_stop: 95, planned_target: 110, current_price: 102,
@@ -97,16 +86,10 @@ test("Track record + Logged ideas phone: metrics are cards, ideas are cards with
       exit_reason: null, days_held: 3, return_pct: 2.5, r_multiple: 0.6, mfe_r: 1.2, mae_r: -0.3, excess_pct: null },
   } as Idea;
   vi.spyOn(api, "get").mockImplementation((path: string) => {
-    if (path === "/signals/summary") return Promise.resolve(summary);
     if (path === "/strategies") return Promise.resolve([]);
     const page: IdeasPage = { total: 1, counts: { open: 1, pending: 0, closed: 0, no_data: 0 }, rows: [idea] };
     return Promise.resolve(page);
   });
-  wrap(<TrackRecord />);
-  await waitFor(() => expect(screen.getByTestId("group-block")).toBeTruthy());
-  expect(screen.getByText("Win rate")).toBeTruthy();
-  expect(screen.getByText("+1.4R")).toBeTruthy();
-  cleanup();
   render(<QueryClientProvider client={makeQueryClient()}><MemoryRouter><IdeasHistory /></MemoryRouter></QueryClientProvider>);
   const card = await screen.findByTestId("phone-card");
   expect(card.textContent).toContain("Return");

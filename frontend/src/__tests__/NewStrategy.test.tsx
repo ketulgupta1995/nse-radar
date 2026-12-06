@@ -101,7 +101,7 @@ test("Save posts the strategy, then runs and shows the 4-year check", async () =
   expect(bt.body.config.exits).toEqual(EXIT_SETS[3].exits);
   expect(bt.body.config.end).toBeNull();
   expect(screen.getByText("+18.5%")).toBeTruthy();
-  expect(screen.getByRole("link", { name: /full backtest/ }).getAttribute("href")).toBe("/backtests/12");
+  expect(screen.getByRole("link", { name: /full backtest/ }).getAttribute("href")).toBe("/strategies/backtests/12");
 });
 
 test("the 4-year window ends today and the test period starts tomorrow", () => {

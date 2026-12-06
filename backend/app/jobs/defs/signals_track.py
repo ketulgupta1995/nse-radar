@@ -47,6 +47,6 @@ register(
         fn=run,
         default_schedule={"kind": "manual"},
         stage=7,
-        followups=("alerts_scan",),
+        followups=("alerts_scan", "model_portfolio"),
     )
 )

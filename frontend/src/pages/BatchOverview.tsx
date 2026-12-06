@@ -80,7 +80,7 @@ export default function BatchOverview() {
       },
     });
     return [
-      { id: "name", header: "Strategy", meta: { phone: "title" }, accessorFn: (r) => r.name, cell: ({ row }) => <Link to={`/backtests/${row.original.id}`}>{row.original.name}</Link> },
+      { id: "name", header: "Strategy", meta: { phone: "title" }, accessorFn: (r) => r.name, cell: ({ row }) => <Link to={`/strategies/backtests/${row.original.id}`}>{row.original.name}</Link> },
       { id: "status", header: "Status", meta: { phone: "subtitle" }, accessorFn: (r) => r.status, cell: ({ row }) => <StatusChip status={row.original.status} /> },
       metric("cagr", "Yearly return", METRIC_EXPLAIN.cagr, (v) => <Num value={v} kind="pct" colored />),
       metric("excess", "Beat the index by", METRIC_EXPLAIN.excess, (v) => <Num value={v} kind="pct" colored />),
@@ -93,7 +93,7 @@ export default function BatchOverview() {
       metric("profit_factor", "Profit factor", METRIC_EXPLAIN.profitFactor, (v) => <Num value={v} digits={2} />),
       {
         id: "final", header: "Final test", meta: { label: "Final test" }, enableSorting: false,
-        cell: ({ row }) => (row.original.final_id != null ? <Link to={`/backtests/${row.original.final_id}`}>See result</Link> : null),
+        cell: ({ row }) => (row.original.final_id != null ? <Link to={`/strategies/backtests/${row.original.final_id}`}>See result</Link> : null),
       },
     ];
   }, [best]);
@@ -104,8 +104,8 @@ export default function BatchOverview() {
   const done = data.status_counts.done ?? 0;
   return (
     <div className="backtests">
-      <p><Link to="/backtests/batches">← All batches</Link></p>
-      <h1>{data.name}</h1>
+      <p><Link to="/strategies/backtests/batches">← All batches</Link></p>
+      <h2>{data.name}</h2>
       <p className="text-muted-foreground">
         Started {data.created_at.slice(0, 16).replace("T", " ")} · <span role="status">{done}/{total} finished</span>
         {(data.status_counts.failed ?? 0) > 0 && ` · ${data.status_counts.failed} failed`}

@@ -33,13 +33,13 @@ def test_job_logs_and_updates_outcomes(world, monkeypatch):  # noqa: F811
 def test_chain_screens_signals_alerts(world, monkeypatch):  # noqa: F811
     monkeypatch.setattr(score, "score_candidates", lambda *a, **k: [])
     assert registry.get("strategies_run").followups == ("signals_track",)
-    assert registry.get("signals_track").followups == ("alerts_scan",)
+    assert registry.get("signals_track").followups == ("alerts_scan", "model_portfolio")
     runner.enqueue("strategies_run")
     runner.run_one()
     runner.run_one()
     names = [r["job"] for r in runs()]
     assert names[:2] == ["strategies_run", "signals_track"]
-    assert "alerts_scan" in names
+    assert "alerts_scan" in names and "model_portfolio" in names
 
 
 def test_logging_failure_still_runs_outcomes(world, monkeypatch):  # noqa: F811

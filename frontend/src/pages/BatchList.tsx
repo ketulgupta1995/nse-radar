@@ -17,7 +17,7 @@ export default function BatchList() {
   }, []);
   const columns = useMemo<ColumnDef<BatchSummary>[]>(
     () => [
-      { id: "name", header: "Batch", meta: { phone: "title" }, accessorFn: (b) => b.name, cell: ({ row }) => <Link to={`/backtests/batch/${row.original.run_id}`}>{row.original.name}</Link> },
+      { id: "name", header: "Batch", meta: { phone: "title" }, accessorFn: (b) => b.name, cell: ({ row }) => <Link to={`/strategies/backtests/batch/${row.original.run_id}`}>{row.original.name}</Link> },
       { id: "created_at", header: "Started", meta: { phone: "subtitle" }, accessorFn: (b) => b.created_at, cell: ({ row }) => row.original.created_at.slice(0, 16).replace("T", " ") },
       {
         id: "progress", meta: { right: true, label: "Finished" }, accessorFn: (b) => b.done / b.total,
@@ -27,7 +27,7 @@ export default function BatchList() {
       {
         id: "best", meta: { label: "Best strategy" }, accessorFn: (b) => b.best?.name ?? "",
         header: () => <>Best strategy<Explain text="The finished strategy with the highest yearly return over the training years. The best of many always looks better than it really is." /></>,
-        cell: ({ row }) => (row.original.best ? <Link to={`/backtests/${row.original.best.id}`}>{row.original.best.name}</Link> : null),
+        cell: ({ row }) => (row.original.best ? <Link to={`/strategies/backtests/${row.original.best.id}`}>{row.original.best.name}</Link> : null),
       },
       {
         id: "cagr", meta: { right: true, label: "Its yearly return" }, sortUndefined: "last", accessorFn: (b) => b.best?.cagr ?? undefined,
@@ -39,8 +39,8 @@ export default function BatchList() {
   );
   return (
     <div className="backtests">
-      <p><Link to="/backtests">← All backtests</Link></p>
-      <h1>Batches</h1>
+      <p><Link to="/strategies/backtests">← All backtests</Link></p>
+      <h2>Batches</h2>
       {error && <p className="neg" role="alert">{error}</p>}
       <DataTable
         columns={columns}

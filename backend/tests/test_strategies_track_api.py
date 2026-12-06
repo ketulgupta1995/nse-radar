@@ -94,3 +94,33 @@ def test_migration_019_matches_old_weekly_rows_and_clears_outcomes():
     assert [r[0] for r in conn.execute("SELECT strategy_id FROM backtests ORDER BY id")] == [7, 7, None, None]
     assert conn.execute("SELECT COUNT(*) FROM signal_outcomes").fetchone()[0] == 0
     assert any(r[1] == "signals_strategy" for r in conn.execute("PRAGMA index_list(signals)"))
+
+
+def test_list_and_patch_show_the_newest_signal_day(client):
+    with db.tx() as c:
+        sid = add_strategy(c, "Seen")
+        other = add_strategy(c, "Quiet")
+        add_signal(c, sid, "replay", "AAA", "2026-11-10")
+        add_signal(c, sid, "strategy", "BBB", "2026-11-12")
+        add_signal(c, sid, "shortlist", "CCC", "2026-11-20")  # not this strategy's own signal
+    rows = {r["id"]: r for r in client.get("/api/strategies").json()}
+    assert rows[sid]["last_signal"] == "2026-11-12" and rows[other]["last_signal"] is None
+    assert client.patch(f"/api/strategies/{sid}", json={"pinned": True}).json()["last_signal"] == "2026-11-12"
+
+
+def test_backtest_list_can_be_limited_to_one_strategy(client):
+    with db.tx() as c:
+        sid = add_strategy(c, "Weekly one")
+        for name, strategy in (
+            ("Weekly 12m: Weekly one", sid),
+            ("Weekly 4y: Weekly one", sid),
+            ("Other", None),
+        ):
+            c.execute(
+                "INSERT INTO backtests(name, config, status, kind, created_at, strategy_id) "
+                "VALUES (?,'{}','done','explore','2026-11-01T00:00:00',?)",
+                (name, strategy),
+            )
+    assert len(client.get("/api/backtests").json()) == 3
+    names = [b["name"] for b in client.get(f"/api/backtests?strategy_id={sid}").json()]
+    assert names == ["Weekly 4y: Weekly one", "Weekly 12m: Weekly one"]

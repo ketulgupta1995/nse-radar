@@ -6,7 +6,6 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Lightbulb,
-  LineChart,
   ListChecks,
   Settings as SettingsIcon,
   Wallet,
@@ -26,7 +25,10 @@ import Settings from "./pages/Settings";
 import Markets from "./pages/Markets";
 import Sources from "./pages/Sources";
 import Stock from "./pages/Stock";
-import TrackRecord from "./pages/TrackRecord";
+import ModelPortfolio from "./components/strategies/ModelPortfolio";
+import { inStrategies } from "./components/strategies/StrategyShell";
+import StrategyDetail from "./pages/StrategyDetail";
+import Strategies from "./pages/Strategies";
 
 export interface AppRoute {
   path: string;
@@ -49,15 +51,18 @@ export const routes: AppRoute[] = [
   { path: "/trades", label: "My trades", nav: true, group: "Money", icon: Wallet, phoneTab: 3, element: <MyTrades /> },
   { path: "/markets", label: "Markets", nav: true, group: "Research", icon: LayoutGrid, element: <Markets /> },
   { path: "/stock/:symbol", label: "Stock", nav: false, element: <Stock /> },
-  { path: "/backtests", label: "Backtests", nav: true, group: "Validate", icon: FlaskConical, element: <Backtests /> },
-  { path: "/backtests/new", label: "New backtest", nav: false, element: <Backtests /> },
-  // static paths outrank "/backtests/:id" in the router, and "batch/:runId" has an extra segment
-  { path: "/backtests/batches", label: "Batches", nav: false, element: <BatchList /> },
-  { path: "/backtests/batch/:runId", label: "Batch", nav: false, element: <BatchOverview /> },
-  { path: "/backtests/:id", label: "Backtest", nav: false, element: <Backtests /> },
-  { path: "/track-record", label: "Track record", nav: true, group: "Validate", icon: LineChart, element: <TrackRecord /> },
   { path: "/ideas", label: "Ideas", nav: true, group: "Research", icon: Lightbulb, phoneTab: 2, element: <Ideas /> },
+  { path: "/strategies", label: "Strategies", nav: true, group: "Validate", icon: FlaskConical, element: <Strategies /> },
   { path: "/strategies/new", label: "New strategy", nav: false, element: <NewStrategy /> },
+  { path: "/strategies/model", label: "Model portfolio", nav: false, element: inStrategies("model", <ModelPortfolio />) },
+  // The old Backtests pages live under /strategies/backtests. Static paths outrank "/strategies/:id" and
+  // "/strategies/backtests/:id" in the router, and "batch/:runId" has an extra segment.
+  { path: "/strategies/backtests", label: "Backtests", nav: false, element: inStrategies("backtests", <Backtests />) },
+  { path: "/strategies/backtests/new", label: "New backtest", nav: false, element: inStrategies("backtests", <Backtests />) },
+  { path: "/strategies/backtests/batches", label: "Batches", nav: false, element: inStrategies("batches", <BatchList />) },
+  { path: "/strategies/backtests/batch/:runId", label: "Batch", nav: false, element: inStrategies("batches", <BatchOverview />) },
+  { path: "/strategies/backtests/:id", label: "Backtest", nav: false, element: inStrategies("backtests", <Backtests />) },
+  { path: "/strategies/:id", label: "Strategy", nav: false, element: <StrategyDetail /> },
   { path: "/jobs", label: "Jobs", nav: true, group: "System", icon: ListChecks, element: <Jobs /> },
   { path: "/sources", label: "Sources", nav: true, group: "System", icon: Database, element: <Sources /> },
   { path: "/alerts", label: "Alerts", nav: true, group: "Money", icon: Bell, element: <Alerts /> },

@@ -493,7 +493,8 @@ export interface RuleOp {
 
 export type StrategyStyle = "quality" | "trend" | "breakout" | "pullback" | "dip" | "pattern" | "custom";
 
-/** SPEC §19.1: buy rule + sell plan + style. `describe`, `last_run_as_of` and `count` are extras for the Screener. */
+/** SPEC §19.1: buy rule + sell plan + style. `describe` is the rule in words, `count` the stocks matching in the
+ * latest run (`last_run_as_of`), `last_signal` the newest logged or replayed signal day, `record` the §19.2 track record. */
 export interface Strategy {
   id: number;
   key: string;
@@ -509,6 +510,8 @@ export interface Strategy {
   describe: string;
   last_run_as_of: string | null;
   count: number;
+  last_signal?: string | null;
+  record?: StrategyRecord | null;
 }
 
 export interface StrategyResult {
@@ -1262,4 +1265,64 @@ export interface IdeaRow {
 export interface IdeasList {
   as_of: string | null;
   rows: IdeaRow[];
+}
+
+/** `record` on `GET /api/strategies` (SPEC §19.2); null before the first nightly run. */
+export interface StrategyRecord {
+  live: TrackLive | null;
+  bt12: TrackBacktest | null;
+  bt4y: TrackBacktest | null;
+  wf: { passes: boolean; months: number; as_of: string | null } | null;
+}
+
+/** `GET /api/strategies/{id}/signals`: the rows are the `/api/signals` rows. */
+export interface StrategySignals {
+  rows: Signal[];
+  next_cursor: string | null;
+}
+
+/** Model portfolio (SPEC §19.7, N046). */
+export interface ModelTrade {
+  id: number;
+  strategy_id: number;
+  strategy_name: string | null;
+  symbol: string;
+  name: string | null;
+  entry_date: string;
+  entry_price: number;
+  qty: number;
+  /** Entered before the deploy date: a replay of past prices, not a live paper trade. */
+  replayed: boolean;
+  exit_date?: string;
+  exit_price?: number;
+  exit_reason?: string | null;
+  pnl_inr?: number;
+  return_pct?: number | null;
+}
+export interface ModelOpen extends ModelTrade {
+  current_price: number | null;
+  stop: number | null;
+  target: number | null;
+}
+export interface ModelSummary {
+  capital: number;
+  started: string | null;
+  as_of: string | null;
+  /** Both lines start at the capital. */
+  equity: { day: string; equity: number; nifty: number | null }[];
+  open: ModelOpen[];
+  stats: {
+    value: number;
+    return_pct: number;
+    nifty_return_pct: number | null;
+    vs_nifty_pct: number | null;
+    max_drawdown_pct: number | null;
+    win_rate: number | null;
+    trades: number;
+    open_n: number;
+  };
+}
+export interface ModelTrades {
+  rows: ModelTrade[];
+  next_cursor: string | null;
 }

@@ -60,7 +60,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N043 | Ideas page and New strategy | N040 | sonnet → opus review | done |
 | N044 | My trades pipeline and "I bought" | N040 | sonnet → opus review | done |
 | N045 | Markets page | N039 | sonnet → opus review | done |
-| N046 | Strategies page and model portfolio | N037, N043 | sonnet → opus review | todo |
+| N046 | Strategies page and model portfolio | N037, N043 | sonnet → opus review | done |
 | N047 | Six-page navigation and cleanup | N042–N046 | sonnet → opus review | todo |
 | N048 | Pre-deploy check on a local Turso, then deploy | N047 | Opus + owner | todo |
 

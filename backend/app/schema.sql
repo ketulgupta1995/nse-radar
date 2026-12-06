@@ -227,3 +227,11 @@ CREATE INDEX IF NOT EXISTS classification_basic ON classification(basic_industry
 CREATE INDEX IF NOT EXISTS classification_sector ON classification(sector);        -- 017
 CREATE TABLE IF NOT EXISTS symbol_summary (                                         -- 020, N039
   symbol TEXT PRIMARY KEY, as_of TEXT NOT NULL, data TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS model_trades (                                           -- 022, N046 (SPEC §19.7)
+  id INTEGER PRIMARY KEY, strategy_id INTEGER NOT NULL, symbol TEXT NOT NULL,
+  entry_date TEXT NOT NULL, entry_price REAL NOT NULL, qty INTEGER NOT NULL,        -- entry_price/exit_price include slippage
+  exit_date TEXT, exit_price REAL, exit_reason TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')));
+CREATE INDEX IF NOT EXISTS model_trades_status ON model_trades(status, exit_date);
+CREATE TABLE IF NOT EXISTS model_equity (
+  day TEXT PRIMARY KEY, equity REAL NOT NULL, nifty REAL) WITHOUT ROWID;               -- nifty = benchmark level that day

@@ -72,7 +72,7 @@ test("phone list shows cards, with the cloud wait text on a queued run", async (
         metrics: null },
     ]);
   });
-  render(<MemoryRouter initialEntries={["/backtests"]}><Routes><Route path="/backtests" element={<Backtests />} /></Routes></MemoryRouter>);
+  render(<MemoryRouter initialEntries={["/strategies/backtests"]}><Routes><Route path="/strategies/backtests" element={<Backtests />} /></Routes></MemoryRouter>);
   await screen.findByText("Leaders");
   expect(screen.getAllByTestId("phone-card")).toHaveLength(2);
   expect(screen.getAllByText("Worst fall").length).toBeGreaterThan(0);
@@ -88,8 +88,8 @@ test("phone detail puts the metrics in a 2-column grid and keeps the warnings bo
   vi.spyOn(api, "get").mockImplementation((path: string) =>
     path === "/backtests/6" ? Promise.resolve(bt) : Promise.reject(new Error(path)));
   render(
-    <MemoryRouter initialEntries={["/backtests/6"]}>
-      <Routes><Route path="/backtests/:id" element={<Backtests />} /></Routes>
+    <MemoryRouter initialEntries={["/strategies/backtests/6"]}>
+      <Routes><Route path="/strategies/backtests/:id" element={<Backtests />} /></Routes>
     </MemoryRouter>,
   );
   const grid = await screen.findByTestId("metric-grid");

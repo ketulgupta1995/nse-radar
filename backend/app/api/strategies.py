@@ -44,7 +44,11 @@ def _describe(rule: dict) -> str:
 
 
 def _strategy(
-    row: sqlite3.Row, last_run: str | None = None, count: int = 0, record: dict | None = None
+    row: sqlite3.Row,
+    last_run: str | None = None,
+    count: int = 0,
+    record: dict | None = None,
+    last_signal: str | None = None,
 ) -> dict:
     rule = json.loads(row["entry_rule"])
     return {
@@ -59,9 +63,10 @@ def _strategy(
         "is_preset": bool(row["is_preset"]),
         "entry_rule": rule,
         "exits": json.loads(row["exits"]),
-        "describe": _describe(rule),  # extras for the Screener page until N043 replaces it
-        "last_run_as_of": last_run,
-        "count": count,
+        "describe": _describe(rule),  # the rule in words
+        "last_run_as_of": last_run,  # "as of" date of the latest run
+        "count": count,  # stocks matching in the latest run
+        "last_signal": last_signal,  # newest logged or replayed signal day
         "record": record,  # §19.2 {live, bt12, bt4y, wf}, precomputed by the jobs; None before the first run
     }
 
@@ -83,7 +88,22 @@ def _full(c: sqlite3.Connection, strategy_id: int) -> dict:
         "SELECT MAX(as_of), COUNT(*) FROM strategy_results WHERE strategy_id=?", (strategy_id,)
     ).fetchone()
     record = track.load_records(c).get(str(strategy_id))
-    return _strategy(row, _latest(last, strategies.last_runs(c).get(str(strategy_id))), n, record)
+    sig = _last_signals(c, strategy_id).get(strategy_id)
+    return _strategy(row, _latest(last, strategies.last_runs(c).get(str(strategy_id))), n, record, sig)
+
+
+def _last_signals(c: sqlite3.Connection, strategy_id: int | None = None) -> dict[int, str]:
+    """{strategy id: newest signal day} in one grouped read of the `signals_strategy` index."""
+    where, args = "source IN ('screen','strategy','replay')", []
+    if strategy_id is not None:
+        where += " AND strategy_id=?"
+        args.append(strategy_id)
+    return {
+        r["strategy_id"]: r["last"]
+        for r in c.execute(
+            f"SELECT strategy_id, MAX(as_of) AS last FROM signals WHERE {where} GROUP BY strategy_id", args
+        )
+    }
 
 
 def _check(body: StrategyIn) -> list[dict]:
@@ -112,10 +132,19 @@ def list_strategies() -> list[dict]:
         rows = c.execute("SELECT * FROM strategies ORDER BY is_preset DESC, id").fetchall()
         ran = strategies.last_runs(c)
         records = track.load_records(c)
+        signals_last = _last_signals(c)
     out = []
     for r in rows:
         last, n = stats.get(r["id"], (None, 0))
-        out.append(_strategy(r, _latest(last, ran.get(str(r["id"]))), n, records.get(str(r["id"]))))
+        out.append(
+            _strategy(
+                r,
+                _latest(last, ran.get(str(r["id"]))),
+                n,
+                records.get(str(r["id"])),
+                signals_last.get(r["id"]),
+            )
+        )
     return out
 
 

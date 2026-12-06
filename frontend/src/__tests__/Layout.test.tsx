@@ -45,7 +45,7 @@ test("sidebar shows the four groups with their links", () => {
   renderShell();
   for (const g of ["Research", "Money", "Validate", "System"]) expect(screen.getByText(g)).toBeTruthy();
   expect(screen.getByRole("link", { name: "Ideas" })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Track record" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Strategies" })).toBeTruthy();
 });
 
 test("collapse hides group headings and is remembered", () => {
@@ -95,7 +95,7 @@ test("phone: More lists the other pages; tapping one navigates and closes the sh
   renderShell();
   fireEvent.click(screen.getByRole("button", { name: "More" }));
   const sheet = await screen.findByRole("dialog");
-  for (const name of ["Alerts", "Backtests", "Jobs", "Sources", "Settings", "Track record"])
+  for (const name of ["Alerts", "Jobs", "Sources", "Settings", "Strategies"])
     expect(within(sheet).getByRole("link", { name })).toBeTruthy();
   expect(within(sheet).queryByRole("link", { name: "Ideas" })).toBeNull();
   expect(within(sheet).getByRole("button", { name: /Theme/ })).toBeTruthy();

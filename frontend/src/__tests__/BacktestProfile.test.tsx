@@ -52,8 +52,8 @@ const base = {
 function show(bt: Backtest) {
   vi.spyOn(api, "get").mockResolvedValue(bt);
   render(
-    <MemoryRouter initialEntries={["/backtests/5"]}>
-      <Routes><Route path="/backtests/:id" element={<Backtests />} /></Routes>
+    <MemoryRouter initialEntries={["/strategies/backtests/5"]}>
+      <Routes><Route path="/strategies/backtests/:id" element={<Backtests />} /></Routes>
     </MemoryRouter>,
   );
 }

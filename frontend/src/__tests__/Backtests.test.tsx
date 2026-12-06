@@ -227,8 +227,8 @@ test("result page shows warnings, metrics and trades, and a Stop button while ru
   } as unknown as Backtest;
   vi.spyOn(api, "get").mockResolvedValue(done);
   render(
-    <MemoryRouter initialEntries={["/backtests/5"]}>
-      <Routes><Route path="/backtests/:id" element={<Backtests />} /></Routes>
+    <MemoryRouter initialEntries={["/strategies/backtests/5"]}>
+      <Routes><Route path="/strategies/backtests/:id" element={<Backtests />} /></Routes>
     </MemoryRouter>,
   );
   expect(await screen.findByText("Past results do not guarantee future returns.")).toBeTruthy();
@@ -243,8 +243,8 @@ test("result page shows warnings, metrics and trades, and a Stop button while ru
   );
   const post = vi.spyOn(api, "post").mockResolvedValue({});
   render(
-    <MemoryRouter initialEntries={["/backtests/5"]}>
-      <Routes><Route path="/backtests/:id" element={<Backtests />} /></Routes>
+    <MemoryRouter initialEntries={["/strategies/backtests/5"]}>
+      <Routes><Route path="/strategies/backtests/:id" element={<Backtests />} /></Routes>
     </MemoryRouter>,
   );
   fireEvent.click(await screen.findByText("Stop"));
@@ -260,14 +260,14 @@ function LocationProbe() {
 function formAt(url: string) {
   render(
     <MemoryRouter initialEntries={[url]}>
-      <Routes><Route path="/backtests/new" element={<Backtests />} /></Routes>
+      <Routes><Route path="/strategies/backtests/new" element={<Backtests />} /></Routes>
     </MemoryRouter>,
   );
 }
 
 test("?screen= preselects the screen and Test from defaults to the holdout setting", async () => {
   installGets();
-  formAt("/backtests/new?screen=3");
+  formAt("/strategies/backtests/new?screen=3");
   await screen.findByText("Leaders");
   expect((screen.getByDisplayValue("Leaders") as HTMLSelectElement).value).toBe("3");
   expect((screen.getByLabelText("Test from") as HTMLInputElement).value).toBe("2022-01-01");
@@ -277,7 +277,7 @@ test("?screen= preselects the screen and Test from defaults to the holdout setti
 
 test("?from= fills the form from an earlier backtest and bumps the name", async () => {
   installGets();
-  formAt("/backtests/new?from=4");
+  formAt("/strategies/backtests/new?from=4");
   await screen.findByDisplayValue("Leaders v2");
   expect((screen.getByLabelText("Train from") as HTMLInputElement).value).toBe("2014-01-01");
   expect((screen.getByLabelText("Test from") as HTMLInputElement).value).toBe("2020-01-01");
@@ -289,7 +289,7 @@ test("?from= fills the form from an earlier backtest and bumps the name", async 
 
 test("Train from on or after Test from shows a message and disables submit", async () => {
   installGets();
-  formAt("/backtests/new?screen=3");
+  formAt("/strategies/backtests/new?screen=3");
   await screen.findByText("Leaders");
   fireEvent.change(screen.getByLabelText("Train from"), { target: { value: "2023-01-01" } });
   expect(screen.getByRole("alert").textContent).toMatch(/Train from must be earlier/);
@@ -299,10 +299,10 @@ test("Train from on or after Test from shows a message and disables submit", asy
 function resultAt(bt: Backtest) {
   vi.spyOn(api, "get").mockResolvedValue(bt);
   render(
-    <MemoryRouter initialEntries={[`/backtests/${bt.id}`]}>
+    <MemoryRouter initialEntries={[`/strategies/backtests/${bt.id}`]}>
       <Routes>
-        <Route path="/backtests/:id" element={<Backtests />} />
-        <Route path="/backtests/new" element={<LocationProbe />} />
+        <Route path="/strategies/backtests/:id" element={<Backtests />} />
+        <Route path="/strategies/backtests/new" element={<LocationProbe />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -331,7 +331,7 @@ test("explore result: one column, locked card, final test needs a confirm then P
 test("Tweak and rerun goes to the form with ?from=", async () => {
   resultAt(exploreBt);
   fireEvent.click(await screen.findByText("Tweak and rerun"));
-  expect((await screen.findByTestId("loc")).textContent).toBe("/backtests/new?from=6");
+  expect((await screen.findByTestId("loc")).textContent).toBe("/strategies/backtests/new?from=6");
 });
 
 test("final result shows three columns and the attempt badge", async () => {
@@ -354,7 +354,7 @@ test("the list marks explore rows as training", async () => {
     { id: 2, name: "B", status: "done", kind: "final", parent_id: 1, created_at: "2026-11-09T10:00:00", finished_at: null,
       metrics: { is: { cagr: 12, excess: 2 }, oos: { cagr: 5, excess: 1 } } },
   ]);
-  render(<MemoryRouter initialEntries={["/backtests"]}><Routes><Route path="/backtests" element={<Backtests />} /></Routes></MemoryRouter>);
+  render(<MemoryRouter initialEntries={["/strategies/backtests"]}><Routes><Route path="/strategies/backtests" element={<Backtests />} /></Routes></MemoryRouter>);
   await screen.findByText("A");
   expect(screen.getAllByText("(training)")).toHaveLength(2);
   expect(screen.getByText("Training")).toBeTruthy();
@@ -427,8 +427,8 @@ test("a running backtest's poll uses the run it carries, without a second reques
   } as unknown as Backtest;
   const get = vi.spyOn(api, "get").mockResolvedValue(running);
   render(
-    <MemoryRouter initialEntries={["/backtests/6"]}>
-      <Routes><Route path="/backtests/:id" element={<Backtests />} /></Routes>
+    <MemoryRouter initialEntries={["/strategies/backtests/6"]}>
+      <Routes><Route path="/strategies/backtests/:id" element={<Backtests />} /></Routes>
     </MemoryRouter>,
   );
   expect(await screen.findByText(/day 25 of 100/)).toBeTruthy();
@@ -440,7 +440,7 @@ test("the list offers older backtests only when the first page is full", async (
     created_at: "2026-11-09T10:00:00", finished_at: null, metrics: null });
   const get = vi.spyOn(api, "get").mockImplementation((p: string) =>
     Promise.resolve(p.includes("limit=") ? [...Array(101)].map((_, i) => row(i + 1)) : [...Array(100)].map((_, i) => row(i + 1))));
-  render(<MemoryRouter initialEntries={["/backtests"]}><Routes><Route path="/backtests" element={<Backtests />} /></Routes></MemoryRouter>);
+  render(<MemoryRouter initialEntries={["/strategies/backtests"]}><Routes><Route path="/strategies/backtests" element={<Backtests />} /></Routes></MemoryRouter>);
   fireEvent.click(await screen.findByText("Show older backtests"));
   await waitFor(() => expect(get).toHaveBeenCalledWith("/backtests?limit=5000"));
   await waitFor(() => expect(screen.queryByText("Show older backtests")).toBeNull());

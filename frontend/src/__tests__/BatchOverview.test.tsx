@@ -38,7 +38,7 @@ const wf = { run_id: 7, look: 6, top: 3, configs: 3, months: [{ month: "2025-07"
   cagr_pct: 12, win_months_pct: 100, vs_best_single: null, vs_average: 4 };
 
 function mount(path: string) {
-  const router = createMemoryRouter(routes.filter((r) => r.path.startsWith("/backtests")).map((r) => ({ path: r.path, element: r.element })),
+  const router = createMemoryRouter(routes.filter((r) => r.path.startsWith("/strategies")).map((r) => ({ path: r.path, element: r.element })),
     { initialEntries: [path] });
   render(<RouterProvider router={router} />);
   return router;
@@ -49,21 +49,21 @@ function gets(map: Record<string, unknown>) {
     p in map ? Promise.resolve(map[p]) : Promise.reject(new Error(`unexpected ${p}`)));
 }
 
-test("batch list renders and links; the Batches button leads to it", async () => {
+test("batch list renders and links; the Batches tab leads to it", async () => {
   gets({ "/backtests/batches": summaries, "/backtests": [], "/cloud/status": { runtime: "local" } });
-  const router = mount("/backtests");
-  fireEvent.click(await screen.findByText("Batches"));
+  const router = mount("/strategies/backtests");
+  fireEvent.click(await screen.findByRole("link", { name: "Batches" }));
   const link = await screen.findByRole("link", { name: "Swing" });
-  expect(link.getAttribute("href")).toBe("/backtests/batch/7");
+  expect(link.getAttribute("href")).toBe("/strategies/backtests/batch/7");
   expect(screen.getByText("4/5")).toBeTruthy();
   expect(screen.getByText("Batch of 2 backtests")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Strat 3" }).getAttribute("href")).toBe("/backtests/3");
-  expect(router.state.location.pathname).toBe("/backtests/batches");
+  expect(screen.getByRole("link", { name: "Strat 3" }).getAttribute("href")).toBe("/strategies/backtests/3");
+  expect(router.state.location.pathname).toBe("/strategies/backtests/batches");
 });
 
 test("batch paths are not taken by /backtests/:id", async () => {
   gets({ "/backtests/batch/7": detail([row(1)]), "/backtests/batch/7/walk-forward?look=6&top=3": wf });
-  mount("/backtests/batch/7");
+  mount("/strategies/backtests/batch/7");
   expect(await screen.findByRole("heading", { name: "Swing" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Strat 1" })).toBeTruthy();
 });
@@ -71,10 +71,10 @@ test("batch paths are not taken by /backtests/:id", async () => {
 test("detail sorts by a column, links rows, highlights the best value, and has the walk-forward panel", async () => {
   const rows = [row(1, { cagr: 5 }), row(2, { cagr: 20, final_id: 9 }), row(3, { cagr: 12 })];
   gets({ "/backtests/batch/7": detail(rows), "/backtests/batch/7/walk-forward?look=6&top=3": wf });
-  mount("/backtests/batch/7");
+  mount("/strategies/backtests/batch/7");
   await screen.findByText("Strat 2");
-  expect(screen.getByRole("link", { name: "Strat 2" }).getAttribute("href")).toBe("/backtests/2");
-  expect(screen.getByRole("link", { name: "See result" }).getAttribute("href")).toBe("/backtests/9");
+  expect(screen.getByRole("link", { name: "Strat 2" }).getAttribute("href")).toBe("/strategies/backtests/2");
+  expect(screen.getByRole("link", { name: "See result" }).getAttribute("href")).toBe("/strategies/backtests/9");
   expect(await screen.findByTestId("walk-forward")).toBeTruthy();
   expect(screen.getAllByText(/Not investment advice/).length).toBeGreaterThan(0);
   const names = () => within(screen.getAllByRole("table")[0]).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("link")[0].textContent);
@@ -93,7 +93,7 @@ test("detail polls every 10 seconds while a row is still running", async () => {
     "/backtests/batch/7": detail([row(1), row(2, { status: "running", cagr: null })], { done: 1, running: 1 }),
     "/backtests/batch/7/walk-forward?look=6&top=3": wf,
   });
-  mount("/backtests/batch/7");
+  mount("/strategies/backtests/batch/7");
   await screen.findByText("1/2 finished");
   const n = () => get.mock.calls.filter((c) => c[0] === "/backtests/batch/7").length;
   expect(n()).toBe(1);
@@ -108,9 +108,9 @@ test("a result page has no walk-forward panel but links to its batch", async () 
     config: { oos_start: "2020-01-01", end: null },
   };
   const g = gets({ "/backtests/3": bt, "/backtests/batch/7": detail([row(3)]), "/backtests/batch/7/walk-forward?look=6&top=3": wf });
-  mount("/backtests/3");
+  mount("/strategies/backtests/3");
   const link = await screen.findByRole("link", { name: "Swing" });
-  expect(link.getAttribute("href")).toBe("/backtests/batch/7");
+  expect(link.getAttribute("href")).toBe("/strategies/backtests/batch/7");
   expect(screen.getByText(/Part of batch/)).toBeTruthy();
   expect(screen.queryByTestId("walk-forward")).toBeNull();
   expect(g.mock.calls.some((c) => String(c[0]).includes("walk-forward"))).toBe(false);
@@ -126,15 +126,15 @@ test("Run all 23 goes to the batch page", async () => {
     "/backtests/batch/42": detail([row(1)]), "/backtests/batch/42/walk-forward?look=6&top=3": wf,
   });
   vi.spyOn(api, "post").mockResolvedValue({ ids: [1], run_id: 42 });
-  const router = mount("/backtests/new");
+  const router = mount("/strategies/backtests/new");
   fireEvent.click(await screen.findByText("Run all 23"));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/backtests/batch/42"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/strategies/backtests/batch/42"));
 });
 
 test("phone shows a card per row", async () => {
   act(() => setPhone(true));
   gets({ "/backtests/batch/7": detail([row(1), row(2)]), "/backtests/batch/7/walk-forward?look=6&top=3": wf });
-  mount("/backtests/batch/7");
+  mount("/strategies/backtests/batch/7");
   await screen.findByText("Strat 2");
   expect(screen.getAllByTestId("phone-card")).toHaveLength(2);
 });

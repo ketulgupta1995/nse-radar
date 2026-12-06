@@ -51,6 +51,8 @@ never appear in `GET /api/settings`.
 | `/api/strategies` | strategies (one table, N036), result counts, last-run setting | 6 | light | as local |
 | `/api/strategies/{id}/results` | the strategy's results + the shortlist score | 15 | light (was 168: one frame per candidate) | score from the snapshot (below) |
 | `/api/strategies/{id}/signals` | one strategy's logged and replayed signals with outcomes, paged by cursor (N037); `GET /api/strategies` also reads the `strategy_records` setting | 6 | light | as local; uses `signals_strategy` index |
+| `/api/model/summary` | `model_equity` (one row per day, about 250 a year), open `model_trades` joined to strategy and symbol names, closed trades (for win rate), the `model_portfolio` and `cost_model` settings, latest closes of the open stocks (batched key seeks) (N046) | ~7 | light | as local; empty until the first `model_portfolio` run |
+| `/api/model/trades` | closed `model_trades` joined to names, paged by cursor `"<exit_date>|<id>"` (N046) | 3 | light | as local; uses `model_trades_status` |
 | `/api/shortlist` | screen results, backtest excess, candidates' fundamentals and names, next results | 14 | light (was 108) | price columns come from the snapshot `score_prices`, which `strategies_run` saves after every run. Weights, enabled strategies, fundamentals and backtest excess are read live. Empty until the first `strategies_run` in the cloud. Fundamentals and names are now read for candidates only (both modes) |
 | `/api/score/components` | settings | 4 | light | as local |
 | `/api/watchlist` | watchlist rows (plan, star, stage) + latest close + close on the day added | 10 | light (was 65: one frame per stock) | `frames.latest_closes` / `frames.closes_on`: one key-seek statement for all stocks and all bars sources, adjusted for later splits |
@@ -111,5 +113,6 @@ never appear in `GET /api/settings`.
 | `score_prices` | `strategies_run`, after every run (`score.save_prices`) | shortlist, dashboard, strategy results | `{"at", "prices": {symbol: {close, rs63, rs126, sma50, sma200, sma_slope, pct_from_high}}}` |
 | `strategy_records` | `signals_track`, `backtests_weekly`, `signals_replay` (`signals.track.save_records`) | `GET /api/strategies` (`record`) | `{"at", "records": {strategy_id: {live, bt12, bt4y, wf}}}` (SPEC §19.2) |
 | `home_snapshot` | `summaries_build` (`analytics.summaries.save`, together with the `symbol_summary` table) | `GET /api/home` | `{at, as_of, regime, plan, leaders, laggards, sectors, changed_overnight}` (SPEC §19.4, §19.5) |
+| `model_portfolio` | `model_portfolio` job (`signals_track` follow-up) | `GET /api/model/summary`, `/api/model/trades` | `{started, levels: {"SYMBOL|entry_date": {stop, target}}}` (SPEC §19.7); `started` = day of the first run, earlier trades read as replayed |
 | `markets_macro` | `summaries_build` (`analytics.summaries.save`) | `GET /api/markets/macro` | `{at, as_of, tiles:[{key, label, last, change_1m_pct, spark, as_of}]}` for NIFTY 50, INDIA VIX, BRENT, USDINR (SPEC §19.8) |
 | `bars_coverage` | `housekeeping`, daily (`bardb.COVERAGE_SQL`) | `/api/sources/coverage?capability=bars` | `{"at", "rows": {source: bar count}}` |

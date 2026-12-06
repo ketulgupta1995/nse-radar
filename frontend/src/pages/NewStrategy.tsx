@@ -83,7 +83,7 @@ function Result({ id, m }: { id: number; m: MetricSet }) {
           </div>
         ))}
       </dl>
-      <Link to={`/backtests/${id}`}>Open the full backtest</Link>
+      <Link to={`/strategies/backtests/${id}`}>Open the full backtest</Link>
     </Card>
   );
 }

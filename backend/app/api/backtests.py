@@ -216,7 +216,8 @@ def _brief(r: sqlite3.Row, part: str) -> dict | None:
 
 
 @router.get("/backtests")
-def list_backtests(limit: int = Query(MAX_LIST, ge=1, le=5000)) -> list[dict]:
+def list_backtests(limit: int = Query(MAX_LIST, ge=1, le=5000), strategy_id: int | None = None) -> list[dict]:
+    """`strategy_id` keeps only that strategy's weekly rows (N046: the strategy page)."""
     # Only the summary numbers leave the DB (json_extract), not the whole metrics JSON with its profile.
     with db.tx() as c:
         rows = c.execute(
@@ -224,13 +225,19 @@ def list_backtests(limit: int = Query(MAX_LIST, ge=1, le=5000)) -> list[dict]:
             "COALESCE(metrics, '') NOT IN ('', '{}', 'null') AS has_m, "
             "COALESCE(json_type(metrics, '$.is'), 'null') <> 'null' AS has_is, "
             "COALESCE(json_type(metrics, '$.oos'), 'null') <> 'null' AS has_oos, "
-            f"{_brief_sql('is')}, {_brief_sql('oos')} FROM backtests ORDER BY id DESC LIMIT ?",
-            (limit,),
+            f"{_brief_sql('is')}, {_brief_sql('oos')} FROM backtests "
+            f"{'' if strategy_id is None else 'WHERE strategy_id = ?'} ORDER BY id DESC LIMIT ?",
+            (limit,) if strategy_id is None else (strategy_id, limit),
         ).fetchall()
     return [
         {
-            "id": r["id"], "name": r["name"], "status": r["status"], "kind": r["kind"],
-            "parent_id": r["parent_id"], "created_at": r["created_at"], "finished_at": r["finished_at"],
+            "id": r["id"],
+            "name": r["name"],
+            "status": r["status"],
+            "kind": r["kind"],
+            "parent_id": r["parent_id"],
+            "created_at": r["created_at"],
+            "finished_at": r["finished_at"],
             "metrics": {"is": _brief(r, "is"), "oos": _brief(r, "oos")} if r["has_m"] else None,
         }  # fmt: skip
         for r in rows

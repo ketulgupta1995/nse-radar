@@ -33,7 +33,7 @@ const shown = (b: BacktestListItem) => (b.kind === "explore" ? b.metrics?.is : b
 const suffix = (b: BacktestListItem) =>
   b.kind === "explore" ? <span className="text-muted-foreground"> (training)</span> : null;
 
-function List({ onNew, onBatches }: { onNew: () => void; onBatches: () => void }) {
+function List({ onNew }: { onNew: () => void }) {
   const [items, setItems] = useState<BacktestListItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [all, setAll] = useState(false);
@@ -44,7 +44,7 @@ function List({ onNew, onBatches }: { onNew: () => void; onBatches: () => void }
   const { runtime } = useCloud();
   const columns = useMemo<ColumnDef<BacktestListItem>[]>(
     () => [
-      { id: "name", header: "Name", meta: { phone: "title" }, accessorFn: (b) => b.name || `Backtest ${b.id}`, cell: ({ row }) => <Link to={`/backtests/${row.original.id}`}>{row.original.name || `Backtest ${row.original.id}`}</Link> },
+      { id: "name", header: "Name", meta: { phone: "title" }, accessorFn: (b) => b.name || `Backtest ${b.id}`, cell: ({ row }) => <Link to={`/strategies/backtests/${row.original.id}`}>{row.original.name || `Backtest ${row.original.id}`}</Link> },
       {
         accessorKey: "status", header: "Status",
         cell: ({ row }) => {
@@ -81,8 +81,7 @@ function List({ onNew, onBatches }: { onNew: () => void; onBatches: () => void }
   return (
     <>
       <p>
-        <Button onClick={onNew}>New backtest</Button>{" "}
-        <Button variant="outline" onClick={onBatches}>Batches</Button>
+        <Button onClick={onNew}>New backtest</Button>
       </p>
       {error && <p className="neg" role="alert">{error}</p>}
       <DataTable
@@ -175,7 +174,7 @@ function Result({ id }: { id: number }) {
   const runFinal = async () => {
     try {
       const made = await api.post<{ id: number }>(`/backtests/${id}/final`);
-      navigate(`/backtests/${made.id}`);
+      navigate(`/strategies/backtests/${made.id}`);
     } catch (e) {
       setConfirmFinal(false);
       setError(msg(e));
@@ -185,7 +184,7 @@ function Result({ id }: { id: number }) {
     try {
       await api.del(`/backtests/${id}`);
       toast.success("Backtest deleted.");
-      navigate("/backtests");
+      navigate("/strategies/backtests");
     } catch (e) {
       setError(msg(e));
     }
@@ -196,13 +195,13 @@ function Result({ id }: { id: number }) {
   const running = bt.status === "queued" || bt.status === "running";
   return (
     <>
-      <p><Link to="/backtests">← All backtests</Link></p>
+      <p><Link to="/strategies/backtests">← All backtests</Link></p>
       <h2>{bt.name || `Backtest ${bt.id}`}</h2>
-      {batch && <p>Part of batch: <Link to={`/backtests/batch/${batch.run_id}`}>{batch.name}</Link></p>}
+      {batch && <p>Part of batch: <Link to={`/strategies/backtests/batch/${batch.run_id}`}>{batch.name}</Link></p>}
       {bt.kind === "final" && (
         <p>
           <Badge variant="info">Final test · attempt {bt.attempt ?? 1}</Badge>
-          {parentOk && bt.parent_id != null && <> <Link to={`/backtests/${bt.parent_id}`}>← training run #{bt.parent_id}</Link></>}
+          {parentOk && bt.parent_id != null && <> <Link to={`/strategies/backtests/${bt.parent_id}`}>← training run #{bt.parent_id}</Link></>}
         </p>
       )}
       {bt.kind === "legacy" && (
@@ -249,14 +248,14 @@ function Result({ id }: { id: number }) {
               ) : (
                 <p>
                   <Button onClick={() => setConfirmFinal(true)}>Run final test</Button>{" "}
-                  <Button variant="outline" onClick={() => navigate(`/backtests/new?from=${bt.id}`)}>Tweak and rerun</Button>
+                  <Button variant="outline" onClick={() => navigate(`/strategies/backtests/new?from=${bt.id}`)}>Tweak and rerun</Button>
                 </p>
               )}
             </Card>
           )}
           {bt.kind !== "explore" && (
             <p>
-              <Button variant="outline" onClick={() => navigate(`/backtests/new?from=${bt.id}`)}>Tweak and rerun</Button>
+              <Button variant="outline" onClick={() => navigate(`/strategies/backtests/new?from=${bt.id}`)}>Tweak and rerun</Button>
             </p>
           )}
         </>
@@ -284,19 +283,19 @@ function Result({ id }: { id: number }) {
 export default function Backtests() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const isNew = useMatch("/backtests/new") !== null;
+  const isNew = useMatch("/strategies/backtests/new") !== null;
   return (
     <div className="backtests">
-      <h1>Backtests</h1>
+      <h2>Backtests</h2>
       {isNew ? (
         <BacktestForm
-          onStarted={(n) => navigate(`/backtests/${n}`)}
-          onBatchStarted={(_ids, runId) => navigate(`/backtests/batch/${runId}`)}
-          onCancel={() => navigate("/backtests")} />
+          onStarted={(n) => navigate(`/strategies/backtests/${n}`)}
+          onBatchStarted={(_ids, runId) => navigate(`/strategies/backtests/batch/${runId}`)}
+          onCancel={() => navigate("/strategies/backtests")} />
       ) : id ? (
         <Result key={id} id={Number(id)} />
       ) : (
-        <List onNew={() => navigate("/backtests/new")} onBatches={() => navigate("/backtests/batches")} />
+        <List onNew={() => navigate("/strategies/backtests/new")} />
       )}
     </div>
   );
