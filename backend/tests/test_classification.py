@@ -6,10 +6,10 @@ import pytest
 from app import config, db
 from app.analytics import frames
 from app.sources import store
-from app.sources.adapters.nse_api import NseApi, parse_quote_equity
+from app.sources.adapters.nse_api import NseApi, parse_symbol_data
 from app.sources.base import Classification, NotFound, SourceError
 
-FIXTURE = Path(__file__).parent / "fixtures" / "nse_quote_equity.json"
+FIXTURE = Path(__file__).parent / "fixtures" / "nse_symbol_data.json"
 
 
 def _data() -> dict:
@@ -17,7 +17,7 @@ def _data() -> dict:
 
 
 def test_parse_fixture():
-    c = parse_quote_equity(_data(), "tcs")
+    c = parse_symbol_data(_data(), "tcs")
     assert c == Classification(
         "TCS", "Information Technology", "Information Technology", "IT - Software",
         "Computers - Software & Consulting", 27.8, 24.35, 4592.25, 2866.6,
@@ -26,17 +26,19 @@ def test_parse_fixture():
 
 def test_parse_missing_bits():
     d = _data()
-    d["metadata"]["pdSymbolPe"] = "-"
-    del d["priceInfo"]["weekHighLow"]
-    c = parse_quote_equity(d, "TCS")
+    d["equityResponse"][0]["secInfo"]["pdSymbolPe"] = "-"
+    del d["equityResponse"][0]["priceInfo"]["yearHigh"]
+    c = parse_symbol_data(d, "TCS")
     assert c.pe is None and c.high52 is None and c.sector == "Information Technology"
 
 
 def test_parse_no_classification_is_not_found():
     with pytest.raises(NotFound):
-        parse_quote_equity({"industryInfo": {"macro": "-"}, "metadata": {}}, "X")
+        parse_symbol_data({"equityResponse": [{"secInfo": {"macro": "-"}}]}, "X")
+    with pytest.raises(NotFound):
+        parse_symbol_data({"equityResponse": []}, "X")
     with pytest.raises(SourceError):
-        parse_quote_equity([], "X")
+        parse_symbol_data([], "X")
 
 
 def test_registry_lists_capability():
@@ -51,11 +53,11 @@ def test_registry_lists_capability():
 def test_saver_upserts():
     db.init_db()
     with db.tx() as c:
-        one = [parse_quote_equity(_data(), "TCS")]
+        one = [parse_symbol_data(_data(), "TCS")]
         assert store.save("classification", "nse_api", one, key="TCS", conn=c) == 1
         d = _data()
-        d["industryInfo"]["industry"] = "Software"
-        store.save("classification", "nse_api", [parse_quote_equity(d, "TCS")], key="TCS", conn=c)
+        d["equityResponse"][0]["secInfo"]["industryInfo"] = "Software"
+        store.save("classification", "nse_api", [parse_symbol_data(d, "TCS")], key="TCS", conn=c)
         rows = c.execute("SELECT * FROM classification").fetchall()
     assert len(rows) == 1 and rows[0]["industry"] == "Software" and rows[0]["source"] == "nse_api"
 
@@ -77,7 +79,7 @@ def _seed() -> None:
     db.init_db()
     with db.tx() as c:
         c.execute("INSERT INTO symbols(symbol, name, in_universe) VALUES ('TCS','Tata',1)")
-        store.save("classification", "nse_api", [parse_quote_equity(_data(), "TCS")], key="TCS", conn=c)
+        store.save("classification", "nse_api", [parse_symbol_data(_data(), "TCS")], key="TCS", conn=c)
 
 
 def test_symbols_route_includes_classification(client):

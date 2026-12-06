@@ -3,7 +3,7 @@ import json
 import re
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -89,8 +89,9 @@ def connect() -> sqlite3.Connection:
 
 
 @contextmanager
-def tx() -> Iterator[sqlite3.Connection]:
-    conn = connect()
+def tx(connect_fn: Callable[[], sqlite3.Connection] | None = None) -> Iterator[sqlite3.Connection]:
+    """One transaction on `connect()`, or on `connect_fn()` (the NSE relay writes to two databases)."""
+    conn = (connect_fn or connect)()
     stack = _pending_stack()
     stack.append([])
     try:

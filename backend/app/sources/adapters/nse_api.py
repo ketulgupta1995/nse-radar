@@ -78,24 +78,34 @@ def _text(v: object) -> str | None:
     return s if s and s != "-" else None
 
 
-def parse_quote_equity(data: object, symbol: str) -> Classification:
-    """NSE `api/quote-equity` JSON -> Classification. NotFound if it has no classification at all."""
-    if not isinstance(data, dict):
-        raise SourceError("quote-equity response was not an object")
-    ind = data.get("industryInfo") if isinstance(data.get("industryInfo"), dict) else {}
-    meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
-    price = data.get("priceInfo") if isinstance(data.get("priceInfo"), dict) else {}
-    wk = price.get("weekHighLow") if isinstance(price.get("weekHighLow"), dict) else {}
+QUOTE_API = f"{API}/NextApi/apiClient/GetQuoteApi"
+NSE_HEADERS = {"Referer": "https://www.nseindia.com/", "Origin": "https://www.nseindia.com"}
+
+
+def _obj(d: object, key: str) -> dict:
+    v = d.get(key) if isinstance(d, dict) else None
+    return v if isinstance(v, dict) else {}
+
+
+def parse_symbol_data(data: object, symbol: str) -> Classification:
+    """NSE `GetQuoteApi?functionName=getSymbolData` JSON -> Classification (same fields market-lab reads).
+    NotFound if it has no classification at all."""
+    rows = data.get("equityResponse") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise SourceError("getSymbolData response had no equityResponse list")
+    if not rows or not isinstance(rows[0], dict):
+        raise NotFound(f"no quote for {symbol.upper()}")
+    si, pi = _obj(rows[0], "secInfo"), _obj(rows[0], "priceInfo")
     out = Classification(
         symbol=symbol.upper(),
-        macro=_text(ind.get("macro")),
-        sector=_text(ind.get("sector")),
-        industry=_text(ind.get("industry")),
-        basic_industry=_text(ind.get("basicIndustry")),
-        pe=_num(meta.get("pdSymbolPe")),
-        sector_pe=_num(meta.get("pdSectorPe")),
-        high52=_num(wk.get("max")),
-        low52=_num(wk.get("min")),
+        macro=_text(si.get("macro")),
+        sector=_text(si.get("sector")),
+        industry=_text(si.get("industryInfo")) or _text(si.get("industry")),
+        basic_industry=_text(si.get("basicIndustry")),
+        pe=_num(si.get("pdSymbolPe")),
+        sector_pe=_num(si.get("pdSectorPe")),
+        high52=_num(pi.get("yearHigh")),
+        low52=_num(pi.get("yearLow")),
     )
     if not any((out.macro, out.sector, out.industry, out.basic_industry)):
         raise NotFound(f"no classification for {out.symbol}")
@@ -182,12 +192,28 @@ class NseApi(BaseSource):
         ),
     )
 
-    def classification(self, symbol: str) -> Classification:
+    _warmed = False
+
+    def _warm_up(self) -> None:
+        """Open the home page once per process so NSE sets its session cookie (kept by `http`).
+        Best effort: if it fails, the API call itself reports the problem."""
+        if NseApi._warmed:
+            return
+        NseApi._warmed = True
         try:
-            data = http.get_json(f"{API}/quote-equity", params={"symbol": symbol.upper()})
+            http.get(self.homepage + "/", accept="text/html", headers=NSE_HEADERS)
+        except FetchError:
+            pass
+
+    def classification(self, symbol: str) -> Classification:
+        self._warm_up()
+        sym = symbol.upper()
+        params = {"functionName": "getSymbolData", "marketType": "N", "series": "EQ", "symbol": sym}
+        try:
+            data = http.get_json(QUOTE_API, params=params, headers=NSE_HEADERS)
         except FetchError as e:
             raise from_fetch_error(e) from e
-        return parse_quote_equity(data, symbol)
+        return parse_symbol_data(data, symbol)
 
     def events(self) -> list[Event]:
         try:

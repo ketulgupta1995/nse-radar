@@ -94,3 +94,13 @@ test("Cloud section shows only on vercel, with counts and the missing-token warn
   await waitFor(() => expect(screen.getByText("Money & risk")).toBeTruthy());
   expect(screen.queryByText("Cloud")).toBeNull();
 });
+
+test("a source fed by the laptop relay shows when it last ran", async () => {
+  gets({ runtime: "local" }, {
+    "/sources": [{ ...source, enabled: false, relay: { at: "2026-12-06T20:15:00+05:30", ok: 498, failed: 2, error: null } }],
+  });
+  render(<MemoryRouter><Sources /></MemoryRouter>);
+  const line = await screen.findByTestId("relay-line");
+  expect(line.textContent).toMatch(/Laptop relay: last run 2026-12-06 20:15/);
+  expect(line.textContent).toMatch(/498 ok · 2 failed/);
+});

@@ -32,8 +32,9 @@ def test_list_shape(api):
     a = rows["alpha"]
     assert set(a) == {
         "name", "label", "description", "homepage", "enabled", "paused_reason", "last_ok_at",
-        "last_error_at", "last_error", "capabilities", "secrets", "stats",
+        "last_error_at", "last_error", "capabilities", "secrets", "stats", "relay",
     }  # fmt: skip
+    assert a["relay"] is None
     assert a["enabled"] is True and a["stats"] == {"ok_7d": 0, "failed_7d": 0, "not_found_7d": 0}
     assert a["capabilities"] == [
         {"capability": "bars", "mode": "by_symbol", "adjusted": False, "jobs": ["bars.alpha.daily"]}

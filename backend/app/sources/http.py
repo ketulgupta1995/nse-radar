@@ -53,10 +53,15 @@ def _policy(host: str) -> HttpPolicy:
     return POLICIES.get(host, POLICIES["*"])
 
 
+# Kept for the process: a site that sets a session cookie on its home page (NSE) gets it back.
+_cookies = httpx.Cookies()
+
+
 def _default_transport(timeout: float, proxy: str | None = None) -> Transport:
     def send(url: str, params: dict | None, headers: dict) -> tuple[int, bytes]:
-        with httpx.Client(follow_redirects=True, timeout=timeout, proxy=proxy) as client:
+        with httpx.Client(follow_redirects=True, timeout=timeout, proxy=proxy, cookies=_cookies) as client:
             r = client.get(url, params=params, headers=headers)
+            _cookies.update(client.cookies)
             return r.status_code, r.content
 
     return send

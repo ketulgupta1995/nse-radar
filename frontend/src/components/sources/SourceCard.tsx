@@ -62,6 +62,13 @@ export default function SourceCard({ source: s, onToggle, onSecrets }: Props) {
         Last 7 days: {s.stats.ok_7d} ok · {s.stats.failed_7d} failed · {s.stats.not_found_7d} not found
         {s.last_ok_at && <> · last success {s.last_ok_at.slice(0, 16).replace("T", " ")}</>}
       </p>
+      {s.relay && (
+        <p className="muted" data-testid="relay-line">
+          Laptop relay: last run {s.relay.at ? s.relay.at.slice(0, 16).replace("T", " ") : "unknown"} ·{" "}
+          {s.relay.ok} ok · {s.relay.failed} failed
+          {s.relay.error && <> · stopped: {s.relay.error}</>}
+        </p>
+      )}
       {s.last_error && (
         <details>
           <summary>Last error{s.last_error_at ? ` (${s.last_error_at.slice(0, 16).replace("T", " ")})` : ""}</summary>

@@ -121,7 +121,31 @@ Every week the cloud worker saves an encrypted copy of the database as a GitHub 
    ```
    (`turso db import nse-radar-YYYY-MM-DD.db` does the same as `create --from-file`, naming the new database after the file.) Then put the new URL and token into the GitHub secrets (step 3), the Vercel variables (step 5) and `.env.local`, and redeploy on Vercel. For a mistake made in the last day, Turso's own point-in-time restore (in the Turso dashboard) is quicker.
 
-## 8. Keep private things private
+## 8. NSE data from the laptop (the relay)
+
+Since 2026-12-03 NSE's website refuses GitHub's computers (HTTP 403), so the cloud keeps the source "NSE website data" switched off. Your laptop still gets through from home, so it fetches that data instead and writes it to Turso: quarterly results, company announcements, the board-meeting calendar, splits and bonuses, and NSE's four-level company classification.
+
+Run it from the repo folder (it reads the Turso URL and token from `.env.local`):
+
+```bash
+backend/.venv/bin/python scripts/nse_relay.py
+```
+
+- It fetches only what is due, using the same timing as the old cloud jobs: announcements daily, the calendar daily, results and classification weekly, splits and bonuses weekly. A run when nothing is due takes seconds and writes nothing.
+- It writes only rows Turso doesn't already have, or has with different values, and the same rows to your local `data/stock.db`.
+- `--local-only` skips Turso. `--only quarters --limit 20` runs one kind of data for 20 stocks. `--force` fetches again even if it isn't due yet.
+- **Settings → Sources** shows "Laptop relay: last run …" on the NSE website data card.
+- If NSE refuses the laptop as well, the run stops and logs "refused". Wait a few hours and run it again.
+
+**Run it every day.** Open the WSL terminal and run `crontab -e`, then add a line like this (every day at 21:00):
+
+```
+0 21 * * * cd ~/ketul/claude_projects/nse-radar && backend/.venv/bin/python scripts/nse_relay.py >> data/logs/nse_relay.log 2>&1
+```
+
+WSL runs cron only while Ubuntu is open. You can also run it by hand when you sit down at the laptop: it catches up on whatever is due.
+
+## 9. Keep private things private
 
 - **Never commit `.env.local`** (or any `.env*` file other than `.env.example`) or anything in `data/`. `git status` should never list them.
 - **Everything in the repo and in the Actions logs and artifacts is public.** Secrets belong only in GitHub secrets, Vercel environment variables and `.env.local`. Don't paste a token, password, or your positions or journal into an issue, a commit message or a workflow file.

@@ -24,9 +24,9 @@
       "status": 200,
       "file": "xbrl_sample.xml"
     },
-    "https://www.nseindia.com/api/quote-equity?symbol=TCS": {
+    "https://www.nseindia.com/api/NextApi/apiClient/GetQuoteApi?functionName=getSymbolData&marketType=N&series=EQ&symbol=TCS": {
       "status": 200,
-      "file": "../../nse_quote_equity.json"
+      "file": "../../nse_symbol_data.json"
     },
     "https://www.nseindia.com/api/event-calendar": {
       "status": 200,

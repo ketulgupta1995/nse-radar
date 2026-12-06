@@ -121,6 +121,15 @@ export interface SourceInfo {
   capabilities: SourceCapability[];
   secrets: Record<string, boolean>;
   stats: { ok_7d: number; failed_7d: number; not_found_7d: number };
+  /** Last laptop relay run for this source (N038), or null if it never ran. */
+  relay?: SourceRelay | null;
+}
+
+export interface SourceRelay {
+  at: string | null;
+  ok: number;
+  failed: number;
+  error: string | null;
 }
 
 /** source_priority setting (capability -> ordered names) plus every source that has each capability. */

@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 
 from app import bardb, config, db, timeutil
 from app.analytics import frames
-from app.sources import registry, secrets
+from app.sources import registry, relay, secrets
 from app.sources.base import BaseSource
 from app.sources.jobs import job_name
 
@@ -36,7 +36,29 @@ def _stats(c, name: str) -> dict:
     }
 
 
-def _source(c, src: BaseSource) -> dict:
+def _relay_runs(c) -> dict:
+    """Laptop relay runs by source (N038): one settings row, read once per request."""
+    try:
+        runs = db.get_setting(relay.SETTING, c)
+    except KeyError:
+        return {}
+    return runs if isinstance(runs, dict) else {}
+
+
+def _relay_view(run: dict | None) -> dict | None:
+    """When the relay last ran and how it went: counts only."""
+    if not run:
+        return None
+    caps = run.get("capabilities") or {}
+    return {
+        "at": run.get("at"),
+        "ok": sum(int(v.get("ok", 0)) for v in caps.values()),
+        "failed": sum(int(v.get("failed", 0)) for v in caps.values()),
+        "error": run.get("error"),
+    }
+
+
+def _source(c, src: BaseSource, runs: dict | None = None) -> dict:
     enabled = registry.is_enabled(src.name, c)
     row = c.execute("SELECT * FROM source_state WHERE source=?", (src.name,)).fetchone()
     return {
@@ -61,6 +83,7 @@ def _source(c, src: BaseSource) -> dict:
         # only sources that declare secrets can have stored ones; the lookup costs a connection each
         "secrets": secrets.status(src.name) if src.secrets else {},
         "stats": _stats(c, src.name),
+        "relay": _relay_view((runs if runs is not None else _relay_runs(c)).get(src.name)),
     }
 
 
@@ -75,7 +98,8 @@ def _priority(c) -> dict:
 @router.get("/sources")
 def list_sources() -> list[dict]:
     with db.tx() as c:
-        return [_source(c, s) for s in registry.all_sources()]
+        runs = _relay_runs(c)
+        return [_source(c, s, runs) for s in registry.all_sources()]
 
 
 @router.get("/sources/priority")

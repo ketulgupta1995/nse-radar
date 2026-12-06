@@ -1,0 +1,18 @@
+{
+  "equityResponse": [
+    {
+      "metaData": {"symbol": "TCS", "companyName": "Tata Consultancy Services Limited", "series": "EQ", "lastPrice": 3150.4, "pChange": 0.62},
+      "secInfo": {
+        "macro": "Information Technology",
+        "sector": "Information Technology",
+        "industryInfo": "IT - Software",
+        "basicIndustry": "Computers - Software & Consulting",
+        "index": "NIFTY 50",
+        "pdSymbolPe": "27.8",
+        "pdSectorPe": "24.35"
+      },
+      "tradeInfo": {"totalMarketCap": 1139870.5, "ffmc": 318532.1, "deliveryToTradedQuantity": 58.2, "totalTradedVolume": 2154321},
+      "priceInfo": {"yearHigh": 4592.25, "yearLow": 2866.6}
+    }
+  ]
+}

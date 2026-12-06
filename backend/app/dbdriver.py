@@ -461,7 +461,7 @@ class TursoConnection:
         self.close()
 
 
-def connect_turso() -> TursoConnection:
+def connect_turso(url: str | None = None, token: str | None = None) -> TursoConnection:
     """Remote Turso, or an embedded replica when `REPLICA_PATH` is set (SPEC §17.2).
 
     No PRAGMAs: Turso refuses the file ones, and it enforces foreign keys (and ON DELETE CASCADE) without
@@ -469,7 +469,7 @@ def connect_turso() -> TursoConnection:
     """
     import libsql  # local mode never needs the package
 
-    if config.REPLICA_PATH:
+    if config.REPLICA_PATH and url is None:  # an explicit URL (the NSE relay) is always remote
         Path(config.REPLICA_PATH).parent.mkdir(parents=True, exist_ok=True)
 
         def open_replica() -> Any:
@@ -482,7 +482,9 @@ def connect_turso() -> TursoConnection:
 
         return TursoConnection(open_replica(), replica=True, reopen=open_replica)
 
+    url, token = url or config.TURSO_URL, token or config.TURSO_TOKEN
+
     def open_remote() -> Any:
-        return libsql.connect(config.TURSO_URL, auth_token=config.TURSO_TOKEN, isolation_level=None)
+        return libsql.connect(url, auth_token=token, isolation_level=None)
 
     return TursoConnection(open_remote(), reopen=open_remote)
