@@ -329,7 +329,7 @@ def _pause_refused(source: str, label: str, detail: str) -> str:
     _note_error(source, msg)
     db.insert_alert(
         "job_refused",
-        f"{msg}. The source is paused: re-enable it on the Sources page.",
+        f"{msg}. The source is paused: re-enable it in Settings, Sources tab.",
         dedupe_key=f"refused:{source}:{timeutil.today().isoformat()}",
         severity="warn",
     )

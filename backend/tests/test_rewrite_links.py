@@ -34,11 +34,13 @@ CASES = [
     ("/backtests/new?screen=3", "/strategies/backtests/new?strategy=3"),
     ("/backtests/batches", "/strategies/backtests/batches"),
     ("/track-record", "/strategies"),
-    ("/ideas", "/ideas?view=history"),  # the old Logged ideas page
     ("/jobs", "/settings?tab=jobs"),
     ("/sources", "/settings?tab=sources"),
     # already right: left alone
     ("/", "/"),
+    ("/ideas", "/ideas"),  # no alert ever linked to the old Logged ideas page; keeping it makes reruns safe
+    ("/ideas?view=history", "/ideas?view=history"),
+    ("/?peek=TCS", "/?peek=TCS"),
     ("/stock/TCS", "/stock/TCS"),
     ("/trades", "/trades"),
     ("/ideas?strategy=3", "/ideas?strategy=3"),
@@ -65,6 +67,22 @@ def test_migrate_rewrites_rows_and_leaves_unknown():
     got = [r[0] for r in conn.execute("SELECT link FROM alerts ORDER BY id")]
     want = [old if new is None else new for old, new in CASES] + [None]
     assert got == want
+
+
+@pytest.mark.parametrize(("old", "new"), [c for c in CASES if c[1] is not None])
+def test_rewrite_is_idempotent(old, new):
+    assert _migration().rewrite(new) == new
+
+
+def test_migrate_twice_changes_nothing_more():
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE alerts (id INTEGER PRIMARY KEY, link TEXT)")
+    conn.executemany("INSERT INTO alerts(link) VALUES (?)", [(old,) for old, _ in CASES])
+    m = _migration()
+    m.migrate(conn)
+    once = conn.execute("SELECT link FROM alerts ORDER BY id").fetchall()
+    m.migrate(conn)
+    assert conn.execute("SELECT link FROM alerts ORDER BY id").fetchall() == once
 
 
 def test_data_stale_alert_links_to_the_jobs_tab():

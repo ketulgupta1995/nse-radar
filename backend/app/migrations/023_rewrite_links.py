@@ -1,9 +1,11 @@
 """N047 (SPEC §19.8): stored links to pages that no longer exist now point at their new page.
 
 The six-page menu replaced the old routes, and the owner chose no redirects: an old path shows the
-NotFound page. Links stored in the database (`alerts.link`) are rewritten once, here. Unknown paths are
-left alone and logged. Nothing else stores a path: `settings` values and `job_runs.message` were checked
-on the restored database and hold none.
+NotFound page. Links stored in the database (`alerts.link`) are rewritten here. Unknown paths are
+left alone and logged. Every new form is one `rewrite` keeps as it is, so a rerun (after a failed start
+left the schema version behind) changes nothing. A bare `/ideas` stays `/ideas`: no alert scanner ever
+linked to the old Logged ideas page, and `/ideas` is a live page today. Nothing else stores a path:
+`settings` values and `job_runs.message` were checked on the restored database and hold none.
 """
 
 import logging
@@ -23,8 +25,6 @@ def rewrite(link: str) -> str | None:
     tail = f"{sep}{query}" if query else ""
     if path.startswith("/stock/"):
         return link
-    if path == "/ideas" and not query:
-        return "/ideas?view=history"  # before N043 `/ideas` was the Logged ideas page
     if path in KEEP or path.startswith(("/ideas/", "/strategies/", "/settings/")):
         return link
     if path == "/screener" or path.startswith("/screener/") or path == "/swing-radar":

@@ -26,7 +26,7 @@ register(
     JobDef(
         name="noop",
         title="No-op (test job)",
-        description="Does nothing useful. For tests and checking the Jobs page.",
+        description="Does nothing useful. For tests and checking the Jobs tab.",
         fn=run,
         default_schedule={"kind": "manual"},
     )

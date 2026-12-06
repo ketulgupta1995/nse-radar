@@ -317,9 +317,16 @@ def test_cloud_routes_doc_matches_light():
     def norm(path: str) -> str:
         return re.sub(r"\{[^}]*\}", "{}", path.split("?")[0])
 
-    first = {norm(re.findall(r"`(/api/[^`\\]*)", cell)[0]) for cell in rows}
     listed = {norm(p) for p in LIGHT}
-    assert first - listed == set(), "documented routes that no longer exist"
+    missing = set()
+    for cell in rows:
+        paths = re.findall(r"`(/[^`\\]*)", cell)
+        head = "/api/" + paths[0].split("/")[2]  # later paths in a row may drop "/api" or "/api/<group>"
+        for p in paths:
+            forms = {norm(p)} if p.startswith("/api/") else {norm("/api" + p), norm(head + p)}
+            if not forms & listed:
+                missing.add(p)
+    assert missing == set(), "documented routes that no longer exist"
 
 
 def test_price_store_is_off_on_vercel(monkeypatch):

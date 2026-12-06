@@ -54,7 +54,7 @@ register(
         name="housekeeping",
         title="Housekeeping",
         description="Deletes job history, old failed-fetch records and seen alerts older than 90 days, "
-        "and counts the price rows per source for the Sources page.",
+        "and counts the price rows per source for Settings, Sources tab.",
         fn=run,
         default_schedule={"kind": "daily", "at_time": "03:00"},
         stage=9,

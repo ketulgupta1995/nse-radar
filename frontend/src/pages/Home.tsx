@@ -444,7 +444,7 @@ function FreshnessLine({ data, updating }: { data: HomeData | undefined; updatin
       </span>
       {updating && <span role="status">Updating…</span>}
       {!!data?.data.checks_open && (
-        <Link to="/jobs">{data.data.checks_open} price check{data.data.checks_open === 1 ? "" : "s"} need a look</Link>
+        <Link to="/settings?tab=jobs">{data.data.checks_open} price check{data.data.checks_open === 1 ? "" : "s"} need a look</Link>
       )}
     </>
   );
