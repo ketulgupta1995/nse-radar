@@ -4,6 +4,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from app import db, timeutil
+from app.alerts import compare, modes
 from app.alerts.base import all_scanners
 
 router = APIRouter()
@@ -18,6 +19,13 @@ class SeenIn(BaseModel):
 @router.get("/alerts/kinds")
 def kinds() -> list[dict]:
     return [{"kind": s.kind, "label": s.label} for s in all_scanners()] + [JOB_REFUSED]
+
+
+@router.get("/alerts/modes")
+def alert_modes() -> dict:
+    """The chosen alert mode and the last 14-day comparison (one setting read each; SPEC §19.3)."""
+    with db.tx() as c:
+        return {"mode": modes.load_mode(c), "compare": compare.load(c)}
 
 
 @router.get("/alerts/count")

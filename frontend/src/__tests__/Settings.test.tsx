@@ -5,6 +5,14 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ApiError, api } from "../api/client";
 import type { Settings as S } from "../api/types";
 import Settings from "../pages/Settings";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { makeQueryClient } from "../lib/query";
+
+const Wrapped = () => (
+  <QueryClientProvider client={makeQueryClient()}>
+    <MemoryRouter><Settings /></MemoryRouter>
+  </QueryClientProvider>
+);
 
 afterEach(() => {
   cleanup();
@@ -16,7 +24,7 @@ const settings: S = {
   position_exit_sma: 100, trail_atr_multiple: 5,
   source_priority: {}, fundamentals_field_priority: {}, ai_provider: "claude_cli", ai_model: "sonnet",
   ai_timeout_s: 240, score_weights: { rs: 30, trend: 25, fundamentals: 30, backtest: 15 }, rss_feeds: [],
-  jobs_paused: false, last_visit_at: null, holdout_start: "2022-01-01",
+  jobs_paused: false, alert_mode: "combined", last_visit_at: null, holdout_start: "2022-01-01",
   cost_model: { brokerage_pct: 0.03, brokerage_cap_inr: 20, stt_pct: 0.1, exchange_pct: 0.003, sebi_pct: 0.0001,
     stamp_buy_pct: 0.015, gst_pct: 18, dp_charge_inr: 15.93, slippage_pct: 0.1 },
 };
@@ -26,7 +34,7 @@ test("shows normalised weights and the server's validation message", async () =>
     path === "/settings" ? Promise.resolve(settings) : Promise.reject(new ApiError(404, "nope")),
   );
   const put = vi.spyOn(api, "put").mockRejectedValue(new ApiError(400, "risk_per_trade_pct: too big"));
-  render(<MemoryRouter><Settings /></MemoryRouter>);
+  render(<Wrapped />);
   await waitFor(() => expect(screen.getByText("Money & risk")).toBeTruthy());
   expect(screen.getByText("25%")).toBeTruthy(); // 25 of 100
   await waitFor(() => expect(screen.getByText("AI is not set up yet.")).toBeTruthy());
@@ -40,7 +48,7 @@ test("test period start renders and saves", async () => {
     path === "/settings" ? Promise.resolve(settings) : Promise.reject(new ApiError(404, "nope")),
   );
   const put = vi.spyOn(api, "put").mockResolvedValue(settings);
-  render(<MemoryRouter><Settings /></MemoryRouter>);
+  render(<Wrapped />);
   await waitFor(() => expect(screen.getByText("Backtest periods")).toBeTruthy());
   const input = screen.getByText("Test period starts").closest("label")?.querySelector("input") as HTMLInputElement;
   expect(input.value).toBe("2022-01-01");
@@ -56,7 +64,7 @@ test("trend-exit inputs render and save", async () => {
     path === "/settings" ? Promise.resolve(settings) : Promise.reject(new ApiError(404, "nope")),
   );
   const put = vi.spyOn(api, "put").mockResolvedValue(settings);
-  render(<MemoryRouter><Settings /></MemoryRouter>);
+  render(<Wrapped />);
   await waitFor(() => expect(screen.getByText("Money & risk")).toBeTruthy());
   // the Explain button is the label's first labelable child, so go to the input directly
   const inputIn = (text: RegExp) =>
@@ -77,12 +85,12 @@ test("log out button shows only when the password gate is on", async () => {
   vi.spyOn(api, "get").mockImplementation((path: string) =>
     path === "/settings" ? Promise.resolve(settings) : path === "/me" ? Promise.resolve(me) : Promise.reject(new ApiError(404, "nope")),
   );
-  render(<MemoryRouter><Settings /></MemoryRouter>);
+  render(<Wrapped />);
   await waitFor(() => expect(screen.getByText("Money & risk")).toBeTruthy());
   expect(screen.queryByText("Log out")).toBeNull();
   cleanup();
   me.auth_required = true;
-  render(<MemoryRouter><Settings /></MemoryRouter>);
+  render(<Wrapped />);
   await waitFor(() => expect(screen.getByText("Log out")).toBeTruthy());
 });
 
@@ -91,7 +99,31 @@ test("on Vercel 'Back up now' says backups run in the cloud worker (409)", async
     path === "/settings" ? Promise.resolve(settings) : Promise.reject(new ApiError(404, "nope")),
   );
   vi.spyOn(api, "post").mockRejectedValue(new ApiError(409, "Backups run weekly in the cloud worker"));
-  render(<MemoryRouter><Settings /></MemoryRouter>);
+  render(<Wrapped />);
   fireEvent.click(await screen.findByText("Back up now"));
   expect((await screen.findByRole("status")).textContent).toBe("Backups run weekly in the cloud worker");
+});
+
+test("alerts card: picking a mode PUTs alert_mode and the comparison table renders", async () => {
+  const stats = (alerts: number, avg: number | null) => ({ alerts, stocks: alerts, avg_return_pct: avg, hit_target_pct: avg === null ? null : 50 });
+  const compare = {
+    at: "2026-12-06T21:00:00+05:30", days: 14,
+    modes: { backtest: stats(6, 1.5), agreement: stats(4, 2.5), top5: stats(8, 0.5), walkforward: stats(5, 3), watchlist: stats(0, null), combined: stats(5, 3) },
+  };
+  vi.spyOn(api, "get").mockImplementation((path: string) =>
+    path === "/settings" ? Promise.resolve(settings)
+      : path === "/alerts/modes" ? Promise.resolve({ mode: "combined", compare })
+        : Promise.reject(new ApiError(404, "nope")),
+  );
+  const put = vi.spyOn(api, "put").mockResolvedValue(settings);
+  render(<Wrapped />);
+  await waitFor(() => expect(screen.getByRole("table", { name: "Alert mode comparison" })).toBeTruthy());
+  const table = screen.getByRole("table", { name: "Alert mode comparison" });
+  expect(table.querySelectorAll("tbody tr").length).toBe(6);
+  expect(screen.getByText(/always on, in every mode/)).toBeTruthy();
+  const radio = screen.getByRole("radio", { name: /Strategies agree/ }) as HTMLInputElement;
+  fireEvent.click(radio);
+  const card = radio.closest(".settings-section") as HTMLElement;
+  fireEvent.click(Array.from(card.querySelectorAll("button")).find((b) => b.textContent === "Save") as HTMLButtonElement);
+  await waitFor(() => expect(put).toHaveBeenCalledWith("/settings", { alert_mode: "agreement" }));
 });

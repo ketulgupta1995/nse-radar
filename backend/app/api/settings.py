@@ -58,6 +58,7 @@ Simple: dict[str, Any] = {
     "score_weights": Weights,
     "rss_feeds": list[Feed],
     "jobs_paused": bool,
+    "alert_mode": Literal["backtest", "agreement", "top5", "walkforward", "watchlist", "combined"],
     "last_visit_at": str | None,
     "cost_model": CostModel,
 }

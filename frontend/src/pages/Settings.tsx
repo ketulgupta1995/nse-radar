@@ -6,6 +6,7 @@ import type { AiStatus, CostModel, CustomIndicator, Feed, Me, Settings as S } fr
 import Explain from "../components/Explain";
 import CustomIndicatorReview from "../components/screens/CustomIndicatorReview";
 import SettingsSection from "../components/SettingsSection";
+import AlertModesCard from "../components/settings/AlertModesCard";
 import { useTheme } from "../lib/theme";
 import type { ThemeChoice } from "../lib/theme";
 import { Button } from "@/components/ui/button";
@@ -180,6 +181,8 @@ export default function Settings() {
           <Input type="number" value={s.default_time_stop_weeks} onChange={(e) => set("default_time_stop_weeks", num(e.target.value))} />
         </Field>
       </SettingsSection>
+
+      <AlertModesCard />
 
       <SettingsSection title="Ranking weights" onSave={save(["score_weights"])}>
         <p className="muted">How much each factor counts when the shortlist is ranked. Only the proportions matter.</p>

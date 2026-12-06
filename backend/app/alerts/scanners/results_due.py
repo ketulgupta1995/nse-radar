@@ -8,7 +8,7 @@ from datetime import datetime
 from app.alerts.base import AlertDraft, AlertScanner, day_name, register
 from app.analytics import calendar
 
-RESULTS_DUE_DAYS = 7
+RESULTS_DUE_DAYS = 3
 
 
 def _followed(conn: sqlite3.Connection) -> tuple[set[str], set[str]]:

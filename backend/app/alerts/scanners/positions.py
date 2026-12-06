@@ -10,7 +10,7 @@ import pandas as pd
 from app.alerts.base import AlertDraft, AlertScanner, day_name, inr, register
 from app.analytics import frames
 
-NEAR_PCT = 3.0
+NEAR_PCT = 2.0
 
 
 def _open_positions(conn: sqlite3.Connection) -> list[sqlite3.Row]:

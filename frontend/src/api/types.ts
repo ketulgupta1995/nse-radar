@@ -262,6 +262,7 @@ export interface Settings {
   score_weights: Record<string, number>;
   rss_feeds: Feed[];
   jobs_paused: boolean;
+  alert_mode: AlertMode;
   last_visit_at: string | null;
   holdout_start: string;
   cost_model: CostModel;
@@ -566,6 +567,21 @@ export interface Alert {
   dedupe_key: string;
   created_at: string;
   seen_at: string | null;
+}
+
+export type AlertMode = "backtest" | "agreement" | "top5" | "walkforward" | "watchlist" | "combined";
+
+export interface AlertModeStats {
+  alerts: number;
+  stocks: number;
+  avg_return_pct: number | null;
+  hit_target_pct: number | null;
+}
+
+/** GET /api/alerts/modes: the chosen mode and last night's 14-day replay of every mode. */
+export interface AlertModes {
+  mode: AlertMode;
+  compare: { at: string; days: number; modes: Record<AlertMode, AlertModeStats> } | null;
 }
 
 export interface AlertKind {

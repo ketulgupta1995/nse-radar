@@ -61,7 +61,7 @@ never appear in `GET /api/settings`.
 | `/api/positions/suggest` | one stock's frame (ATR), settings, next results | 28 | light (one frame) | as local |
 | `/api/positions/{pid}/checklists` | that position's checklists | 5 | light | as local |
 | `/api/journal/stats` | closed positions + their checklists | 4 | light | checklists read in one query (was three per position) |
-| `/api/alerts`, `/alerts/count`, `/alerts/kinds` | `alerts` | 0–4 | light | as local |
+| `/api/alerts`, `/alerts/count`, `/alerts/kinds`, `/alerts/modes` | `alerts` | 0–4 | light | as local |
 | `/api/news/categories`, `/news/announcements` | categories file, `announcements` | 0–4 | light | as local |
 | `/api/news/items` | `news_items` + their symbols; with `?symbol=` also one stock's frame (`move_pct`) | 5 / 26 | light (one frame) | symbols for all items in one query; tags computed at read time; the move uses one `load_frame` per request, not per item |
 | `/api/research/reports` | `research_reports` + `symbols` | 2 | light | one indexed read, at most 2,000 rows |

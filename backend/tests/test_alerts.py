@@ -2,13 +2,11 @@ from datetime import date, datetime
 
 import pandas as pd
 import pytest
-from strategy_util import add_strategy
 
 from app import db, timeutil
 from app.alerts import base
 from app.alerts.base import AlertDraft, AlertScanner
 from app.alerts.scanners import announcements, data_stale, positions
-from app.alerts.scanners import strategies as strategy_scanner
 from app.analytics import frames
 from app.jobs import runner
 from app.sources import registry
@@ -92,14 +90,14 @@ def test_entry_day_bar_does_not_count(world):
     assert read(positions.stop_hit) == []
 
 
-def test_stop_near_within_three_percent_above(world):
+def test_stop_near_within_two_percent_above(world):
     with db.tx() as c:
-        near = add_position(c, "BBB", stop=98.0)  # close 100 is 2.0% above
+        near = add_position(c, "BBB", stop=98.5)  # close 100 is 1.5% above
         add_position(c, "DDD", stop=90.0)  # 11% above: not near
         add_position(c, "EEE", stop=100.5)  # close below the stop: that's a hit, not "near"
     drafts = read(positions.stop_near)
     assert [d.dedupe_key for d in drafts] == [f"stop_near:{near}:{DAYS[-1]}"]
-    assert drafts[0].message == "BBB closed at ₹100, 2.0% above your stop ₹98"
+    assert drafts[0].message == "BBB closed at ₹100, 1.5% above your stop ₹98.50"
     assert drafts[0].severity == "warn"
 
 
@@ -149,20 +147,6 @@ def base_ann(sym, ts, head, body):
     from app.sources.base import Announcement
 
     return Announcement(sym, ts, head, body)
-
-
-def test_screen_new(world):
-    with db.tx() as c:
-        sid = add_strategy(c, "Mine")
-        for sym, seen in (("AAA", "2026-11-09"), ("BBB", "2026-11-09"), ("CCC", "2026-11-01")):
-            c.execute("INSERT INTO strategy_results VALUES (?,?,?,?,?)", (sid, sym, "2026-11-06", "{}", seen))
-    drafts = [d for d in read(strategy_scanner.scan) if "Mine" in d.message]
-    assert len(drafts) == 1
-    d = drafts[0]
-    assert d.message == "2 new stocks in 'Mine': AAA, BBB"
-    assert d.dedupe_key == f"screen_new:{sid}:2026-11-09" and d.link == f"/screener?screen={sid}"
-    next_day = datetime.fromisoformat("2026-11-10T10:00:00+05:30")
-    assert read(strategy_scanner.scan, next_day) == []  # nothing is new on the next day
 
 
 def test_data_stale_and_suppressed_while_updating(world, monkeypatch):
@@ -235,7 +219,7 @@ def test_api_count_seen_kinds_and_filters(world, client):
     assert len(client.get("/api/alerts").json()) == 3  # seen alerts are kept
 
     kinds = {k["kind"] for k in client.get("/api/alerts/kinds").json()}
-    assert {"stop_near", "stop_hit", "target_hit", "time_stop", "announcement", "screen_new",
+    assert {"stop_near", "stop_hit", "target_hit", "time_stop", "announcement", "discover",
             "data_stale", "job_refused"} <= kinds  # fmt: skip
 
 

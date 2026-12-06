@@ -75,6 +75,7 @@ LIGHT = [
     "/api/alerts",
     "/api/alerts/count",
     "/api/alerts/kinds",
+    "/api/alerts/modes",
     "/api/news/categories",
     "/api/news/announcements",
     "/api/news/items",

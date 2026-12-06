@@ -3,6 +3,7 @@
 import logging
 
 from app import db, timeutil
+from app.alerts import compare
 from app.alerts.base import all_scanners
 from app.jobs.context import JobContext
 from app.jobs.registry import JobDef, register
@@ -37,6 +38,7 @@ def run(ctx: JobContext) -> str | None:
             continue
         total += new
         ctx.item(s.kind, "ok", f"{new} new")
+    compare.save()
     return f"{total} new alerts from {len(scanners)} scanners"
 
 
@@ -44,8 +46,8 @@ register(
     JobDef(
         name="alerts_scan",
         title="Check for alerts",
-        description="Looks for stops and targets hit, new announcements, new strategy matches and "
-        "stale data.",
+        description="Looks for stops and targets hit, new announcements, new stock ideas (by your alert "
+        "mode) and stale data.",
         fn=run,
         default_schedule={"kind": "interval", "interval_min": 60},
         stage=8,

@@ -8,6 +8,14 @@ import Jobs from "../pages/Jobs";
 import Settings from "../pages/Settings";
 import Sources from "../pages/Sources";
 import { setPhone } from "./phone";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { makeQueryClient } from "../lib/query";
+
+const Wrapped = () => (
+  <QueryClientProvider client={makeQueryClient()}>
+    <MemoryRouter><Settings /></MemoryRouter>
+  </QueryClientProvider>
+);
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -25,7 +33,7 @@ const settings = {
   capital_inr: 1, risk_per_trade_pct: 1, default_time_stop_weeks: 8, atr_stop_multiple: 2, signal_target_atr_multiple: 4,
   position_exit_sma: 100, trail_atr_multiple: 5, source_priority: {}, fundamentals_field_priority: {}, ai_provider: "x",
   ai_model: "m", ai_timeout_s: 1, score_weights: { rs: 30, trend: 25, fundamentals: 30, backtest: 15 }, rss_feeds: [],
-  jobs_paused: false, last_visit_at: null, holdout_start: "2022-01-01",
+  jobs_paused: false, alert_mode: "combined", last_visit_at: null, holdout_start: "2022-01-01",
   cost_model: { brokerage_pct: 0, brokerage_cap_inr: 0, stt_pct: 0, exchange_pct: 0, sebi_pct: 0, stamp_buy_pct: 0, gst_pct: 0, dp_charge_inr: 0, slippage_pct: 0 },
 } as unknown as S;
 const source = {
@@ -78,19 +86,19 @@ test("phone sources show a card with up/down buttons", async () => {
 test("Cloud section shows only on vercel, with counts and the missing-token warning", async () => {
   const ago = new Date(Date.now() - 3 * 60000).toISOString();
   gets({ runtime: "vercel", dispatch_configured: false, last_dispatch_at: null, queued: 2, running: 1, oldest_queued_at: ago });
-  render(<MemoryRouter><Settings /></MemoryRouter>);
+  render(<Wrapped />);
   expect(await screen.findByText("Cloud", { selector: "h3, h2, div" })).toBeTruthy();
   expect(screen.getByText("(waiting 3 min)")).toBeTruthy();
   expect(screen.getByText(/dispatch token is missing/)).toBeTruthy();
   expect(screen.getAllByText("Log out")).toHaveLength(1);
   cleanup();
   gets({ runtime: "vercel", dispatch_configured: true, queued: 0, running: 0 });
-  render(<MemoryRouter><Settings /></MemoryRouter>);
+  render(<Wrapped />);
   await screen.findByText("Cloud", { selector: "h3, h2, div" });
   expect(screen.queryByText(/dispatch token is missing/)).toBeNull();
   cleanup();
   gets({ runtime: "local" });
-  render(<MemoryRouter><Settings /></MemoryRouter>);
+  render(<Wrapped />);
   await waitFor(() => expect(screen.getByText("Money & risk")).toBeTruthy());
   expect(screen.queryByText("Cloud")).toBeNull();
 });

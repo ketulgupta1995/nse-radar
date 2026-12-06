@@ -1,0 +1,185 @@
+"""Alert modes, per-stock discovery alerts, watchlist events and the 14-day comparison (SPEC §19.3)."""
+
+import json
+
+import pytest
+from strategy_util import add_strategy
+from test_alerts import NOW, add_position, read, world  # noqa: F401
+
+from app import db
+from app.alerts import compare, modes
+from app.alerts.scanners import announcements, discover, positions, results_due, watchlist_events
+from app.jobs.defs import alerts_scan
+
+C = modes.Candidate
+
+
+def cand(sym, n=1, bt=False, wf=False, top=False, sector=0.0, win=0.0):
+    return C(sym, tuple(f"S{i}" for i in range(n)), bt, wf, top, sector, win)
+
+
+CANDS = [
+    cand("A", n=1, bt=True),
+    cand("B", n=2),
+    cand("C", n=1, top=True, sector=1.0),
+    cand("D", n=1, wf=True, win=0.6),
+    cand("E", n=3, wf=True, sector=0.5),
+    *[cand(f"F{i}", n=1, wf=True, win=0.1 * i) for i in range(1, 6)],
+]
+
+
+def test_each_mode_selects():
+    assert modes.select("backtest", CANDS) == ["A"]
+    assert modes.select("agreement", CANDS) == ["E", "B", "C"]  # 2+ strategies, or 1 in a top-third sector
+    assert modes.select("top5", CANDS)[:2] == ["E", "B"] and len(modes.select("top5", CANDS)) == 5
+    assert set(modes.select("walkforward", CANDS)) == {"D", "E", *[f"F{i}" for i in range(1, 6)]}
+    assert modes.select("watchlist", CANDS) == []
+    combined = modes.select("combined", CANDS)  # D's gate, then at most 5 by score
+    assert combined == ["E", "D", "F5", "F4", "F3"]
+    with pytest.raises(ValueError):
+        modes.select("nope", CANDS)
+
+
+def test_pinned_strategies_pass_both_gates():
+    row = {"id": 1, "name": "P", "pinned": 1}
+    c = modes.build("X", [row], {}, None)
+    assert c.backtest_ok and c.walkforward_ok
+    bad = {"1": {"bt12": {"excess": -1}, "wf": {"passes": False}}}
+    plain = modes.build("X", [{**row, "pinned": 0}], bad, None)
+    assert not plain.backtest_ok and not plain.walkforward_ok
+    rec = {"1": {"bt12": {"excess": 2}, "wf": {"passes": True}, "live": {"n": 5, "win_rate": 60}}}
+    good = modes.build("X", [{**row, "pinned": 0}], rec, None)
+    assert good.backtest_ok and good.walkforward_ok and good.win_rate == 0.6
+
+
+def summary(sym, name="Retail", rank=1, of=9, entry=100.0, close=102.0):
+    data = {"last_close": close, "sector": {"name": name, "rank": rank, "of": of},
+            "strategies": [{"plan": {"entry": entry}}]}  # fmt: skip
+    with db.tx() as c:
+        c.execute(
+            "INSERT OR REPLACE INTO symbol_summary VALUES (?,?,?)", (sym, "2026-11-06", json.dumps(data))
+        )
+
+
+def result(c, sid, sym, first_seen="2026-11-06"):
+    c.execute("INSERT INTO strategy_results VALUES (?,?,?,?,?)", (sid, sym, "2026-11-06", "{}", first_seen))
+
+
+def set_mode(mode):
+    with db.tx() as c:
+        db.set_setting("alert_mode", mode, c)
+
+
+def test_discover_one_alert_per_symbol_and_never_watchlisted(world):  # noqa: F811
+    with db.tx() as c:
+        s1 = add_strategy(c, "Quality riders")
+        s2 = add_strategy(c, "Breakout")
+        for sid in (s1, s2):
+            result(c, sid, "AAA")
+        result(c, s1, "BBB")
+        result(c, s1, "CCC")
+        c.execute("INSERT INTO watchlist(symbol, added_at) VALUES ('CCC','2026-10-01T09:00:00+05:30')")
+        c.execute("UPDATE strategies SET pinned=1")
+    summary("AAA")
+    set_mode("backtest")
+    drafts = {d.symbol: d for d in read(discover.scan)}
+    assert set(drafts) == {"AAA", "BBB"}  # CCC is watchlisted
+    a = drafts["AAA"]
+    assert a.kind == "discover" and a.dedupe_key == "discover:AAA:2026-11-06" and a.link == "/?peek=AAA"
+    assert a.message == "AAA: 2 strategies (Quality riders, Breakout) · Retail leading · 2% from entry"
+    assert drafts["BBB"].message == "BBB: 1 strategy (Quality riders)"
+    set_mode("watchlist")
+    assert read(discover.scan) == []  # mode E sends no discovery alerts
+
+
+def test_discover_only_new_today_and_dedupe_across_scans(world):  # noqa: F811
+    with db.tx() as c:
+        sid = add_strategy(c, "Mine")
+        result(c, sid, "AAA")
+        result(c, sid, "BBB", first_seen="2026-11-02")  # old news
+        c.execute("UPDATE strategies SET pinned=1")
+    set_mode("walkforward")
+    assert [d.symbol for d in read(discover.scan)] == ["AAA"]
+    job_ctx = type("Ctx", (), {"set_total": lambda s, n: None, "check_stop": lambda s: None,
+                               "log": lambda s, *a: None, "item": lambda s, *a: None})()  # fmt: skip
+    alerts_scan.run(job_ctx)
+    alerts_scan.run(job_ctx)
+    with db.tx() as c:
+        rows = c.execute("SELECT dedupe_key FROM alerts WHERE kind='discover'").fetchall()
+    assert [r[0] for r in rows] == ["discover:AAA:2026-11-06"]
+
+
+def test_watchlist_events_fire_in_watchlist_mode(world):  # noqa: F811
+    set_mode("watchlist")
+    with db.tx() as c:
+        add_position(c, "BBB", stop=98.5, time_stop_date="2026-11-01")  # close 100 is 1.5% above stop
+        c.execute("INSERT INTO watchlist(symbol, added_at) VALUES ('DDD','2026-10-01T09:00:00+05:30')")
+        c.execute(
+            "INSERT INTO events(source, symbol, date, purpose, fetched_at) "
+            "VALUES ('x','DDD','2026-11-11','Financial Results','2026-11-06T09:00:00+05:30')"
+        )
+    assert [d.kind for d in read(positions.stop_near)] == ["stop_near"]
+    assert [d.kind for d in read(positions.time_stop)] == ["time_stop"]
+    assert [d.symbol for d in read(results_due.scan)] == ["DDD"]
+    assert read(announcements.scan) == [] and read(discover.scan) == []
+
+
+def test_buy_level_waits_for_plan_columns_then_fires(world):  # noqa: F811
+    assert read(watchlist_events.scan) == []  # no plan columns yet: quiet
+    with db.tx() as c:
+        for col in ("strategy_id INTEGER", "plan_entry REAL", "plan_stop REAL"):
+            c.execute(f"ALTER TABLE watchlist ADD COLUMN {col}")
+        sid = add_strategy(c, "Dip", style="dip")
+        c.execute("INSERT INTO watchlist(symbol, added_at, strategy_id, plan_entry, plan_stop) "
+                  "VALUES ('DDD','2026-10-01T09:00:00+05:30',?,99.5,90)", (sid,))  # close 100: within 1%
+        c.execute("INSERT INTO watchlist(symbol, added_at, strategy_id, plan_entry, plan_stop) "
+                  "VALUES ('EEE','2026-10-01T09:00:00+05:30',?,80,70)", (sid,))  # a dip buy far below
+    assert [(d.kind, d.symbol) for d in read(watchlist_events.scan)] == [("buy_level", "DDD")]
+    assert watchlist_events.reached(95, 100, 96, "breakout") is False  # at/under the stop
+    assert watchlist_events.reached(101, 100, 96, "breakout")
+    assert not watchlist_events.reached(97, 100, 96, "trend")
+
+
+def test_comparison_from_fixture_signals(world):  # noqa: F811
+    with db.tx() as c:
+        s1 = add_strategy(c, "One")
+        s2 = add_strategy(c, "Two")
+        db.set_setting("strategy_records", {"at": "x", "records": {
+            str(s1): {"bt12": {"excess": 5}, "wf": {"passes": True}},
+            str(s2): {"bt12": {"excess": -5}, "wf": {"passes": False}}}}, c)  # fmt: skip
+
+        def sig(sid, sym, day, status, ret, reason=None):
+            cur = c.execute(
+                "INSERT INTO signals(source, strategy_id, symbol, as_of, reasons, planned_entry, atr14, "
+                "planned_stop, planned_target, exit_config, score_weights, app_version, bars_as_of, "
+                "created_at) VALUES ('strategy',?,?,?,'[]',100,2,96,108,'{}','{}','x',?,'t')",
+                (sid, sym, day, day),
+            )
+            c.execute("INSERT INTO signal_outcomes(signal_id, status, return_pct, exit_reason, updated_at) "
+                      "VALUES (?,?,?,?,'t')", (cur.lastrowid, status, ret, reason))  # fmt: skip
+
+        sig(s1, "AAA", "2026-11-04", "closed", 8.0, "target")
+        sig(s2, "AAA", "2026-11-04", "closed", 4.0, "target")
+        sig(s2, "BBB", "2026-11-05", "closed", -4.0, "stop")
+        sig(s1, "CCC", "2026-11-05", "open", 2.0)
+        sig(s1, "DDD", "2026-09-01", "closed", 50.0, "target")  # outside the 14 days
+    out = compare.compute(db.connect())
+    assert out["days"] == 14 and set(out["modes"]) == set(modes.MODES)
+    m = out["modes"]
+    assert m["watchlist"] == {"alerts": 0, "stocks": 0, "avg_return_pct": None, "hit_target_pct": None}
+    assert m["backtest"] == {"alerts": 2, "stocks": 2, "avg_return_pct": 4.0, "hit_target_pct": 50.0}
+    assert m["walkforward"] == m["combined"] == m["backtest"]
+    assert m["agreement"] == {"alerts": 1, "stocks": 1, "avg_return_pct": 6.0, "hit_target_pct": 100.0}
+    assert m["top5"] == {"alerts": 3, "stocks": 3, "avg_return_pct": 1.33, "hit_target_pct": 33.3}
+
+
+def test_alerts_scan_stores_comparison_and_route_reads_it(world, client):  # noqa: F811
+    job_ctx = type("Ctx", (), {"set_total": lambda s, n: None, "check_stop": lambda s: None,
+                               "log": lambda s, *a: None, "item": lambda s, *a: None})()  # fmt: skip
+    assert client.get("/api/alerts/modes").json() == {"mode": "combined", "compare": None}
+    alerts_scan.run(job_ctx)
+    body = client.get("/api/alerts/modes").json()
+    assert set(body["compare"]["modes"]) == set(modes.MODES)
+    assert client.put("/api/settings", json={"alert_mode": "top5"}).json()["alert_mode"] == "top5"
+    assert client.put("/api/settings", json={"alert_mode": "loud"}).status_code == 400
+    assert client.get("/api/alerts/modes").json()["mode"] == "top5"

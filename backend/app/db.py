@@ -57,6 +57,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         {"name": "Business Standard", "url": "https://www.business-standard.com/rss/markets-106.rss"},
     ],
     "jobs_paused": False,
+    "alert_mode": "combined",
     "last_visit_at": None,
     "cost_model": {
         "brokerage_pct": 0.03,
