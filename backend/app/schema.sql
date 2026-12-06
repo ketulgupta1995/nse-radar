@@ -223,3 +223,5 @@ CREATE TABLE IF NOT EXISTS classification (          -- NSE's four-level groupin
   source TEXT NOT NULL, fetched_at TEXT NOT NULL) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS classification_basic ON classification(basic_industry); -- 017: research-note peers
 CREATE INDEX IF NOT EXISTS classification_sector ON classification(sector);        -- 017
+CREATE TABLE IF NOT EXISTS symbol_summary (                                         -- 020, N039
+  symbol TEXT PRIMARY KEY, as_of TEXT NOT NULL, data TEXT NOT NULL) WITHOUT ROWID;

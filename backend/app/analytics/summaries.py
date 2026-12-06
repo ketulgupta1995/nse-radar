@@ -1,0 +1,304 @@
+"""Precomputed stock summaries, market regime and the Home snapshot (SPEC §19.4, §19.5, N039).
+
+`build()` is read-only (frames and queries); `save()` writes `symbol_summary` with one `executemany` and
+the `home_snapshot` setting. The routes in `api/summaries.py` only read what these wrote (§17.5).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from datetime import timedelta
+
+import pandas as pd
+
+from app import db, timeutil
+from app.analytics import calendar, frames, indicators, sectors
+from app.signals import log as signal_log
+from app.signals import track
+
+HOME_KEY = (
+    "home_snapshot"  # internal setting: {at, regime, plan, leaders, laggards, sectors, changed_overnight}
+)
+HISTORY_DAYS = 200  # calendar days of bars per stock: ATR(14) plus 63 sessions with slack
+WINDOWS = {"rs_5": 5, "rs_21": 21, "rs_63": 63}  # sessions, relative strength vs the Nifty 500
+BOARD = 15  # leaders / laggards listed
+PLAN_MAX = 10  # symbols in "Plan for tomorrow"
+BROKER_DAYS = 180
+BIG_MOVE_PCT = 3.0
+TREND_MIN = 0.3  # trendiness (efficiency ratio) at or above this counts as trending
+VIX_HIGH = 20.0
+ER_DAYS = 20
+SMA_DAYS = 200
+SUITS = {
+    "trending up": ["breakout", "trend"],
+    "choppy": ["pullback", "dip", "quality"],
+    "falling": ["quality"],
+}
+
+
+def _r(v, digits: int = 2) -> float | None:
+    return None if v is None or pd.isna(v) else round(float(v), digits)
+
+
+# ---- regime (§19.5) ----------------------------------------------------------------------------
+
+
+def classify(nifty_vs_200dma_pct: float | None, trendiness: float | None, vix: float | None) -> dict:
+    """{label, suits, high_fear} from the three readings. No Nifty reading gives label None."""
+    high_fear = vix is not None and vix >= VIX_HIGH
+    if nifty_vs_200dma_pct is None:
+        return {"label": None, "suits": [], "high_fear": high_fear}
+    if nifty_vs_200dma_pct < 0:
+        label = "falling"
+    elif trendiness is not None and trendiness >= TREND_MIN:
+        label = "trending up"
+    else:
+        label = "choppy"
+    return {"label": label, "suits": list(SUITS[label]), "high_fear": high_fear}
+
+
+def efficiency_ratio(close: pd.Series, n: int = ER_DAYS) -> float | None:
+    """Net move over n days divided by the total path travelled: 1 = straight line, 0 = going nowhere."""
+    s = close.dropna()
+    if len(s) <= n:
+        return None
+    path = float(s.diff().abs().iloc[-n:].sum())
+    return abs(float(s.iloc[-1] - s.iloc[-1 - n])) / path if path else 0.0
+
+
+def regime() -> dict:
+    nifty = frames.load_index("NIFTY 50", 400)
+    if nifty.empty:
+        nifty = frames.load_benchmark()  # no NIFTY 50 stored yet: the Nifty 500 says nearly the same
+    vs200 = trend = None
+    if len(nifty) >= SMA_DAYS:
+        vs200 = (float(nifty.iloc[-1]) / float(nifty.iloc[-SMA_DAYS:].mean()) - 1) * 100
+    if len(nifty) > ER_DAYS:
+        trend = efficiency_ratio(nifty)
+    vix_s = frames.load_index("INDIA VIX", 60).dropna()
+    vix = float(vix_s.iloc[-1]) if len(vix_s) else None
+    breadth = frames.load_breadth(SMA_DAYS).dropna()
+    return {
+        "nifty_vs_200dma_pct": _r(vs200), "trendiness": _r(trend), "vix": _r(vix),
+        "breadth_pct": _r(breadth.iloc[-1], 1) if len(breadth) else None,
+        **classify(vs200, trend, vix),
+    }  # fmt: skip
+
+
+# ---- inputs ------------------------------------------------------------------------------------
+
+
+def _read(conn, symbols: list[str]) -> dict:
+    """Everything the build needs from tables, in a handful of queries."""
+    firing: dict[str, list[dict]] = {}
+    for r in conn.execute(
+        "SELECT r.symbol, s.id, s.name, s.style, s.exits FROM strategy_results r "
+        "JOIN strategies s ON s.id=r.strategy_id WHERE s.enabled=1 ORDER BY s.id"
+    ):
+        firing.setdefault(r["symbol"], []).append(dict(r))
+    since = (timeutil.today() - timedelta(days=BROKER_DAYS)).isoformat()
+    broker: dict[str, list] = {}
+    for r in conn.execute(
+        "SELECT symbol, target, date FROM research_reports "
+        "WHERE symbol IS NOT NULL AND target IS NOT NULL AND date >= ?",
+        (since,),
+    ):
+        broker.setdefault(r["symbol"], []).append((float(r["target"]), r["date"]))
+    previous = {
+        r["symbol"]: json.loads(r["data"]) for r in conn.execute("SELECT symbol, data FROM symbol_summary")
+    }
+    return {
+        "firing": firing, "broker": broker, "previous": previous,
+        "results": calendar.next_results(conn, symbols),
+        "records": track.load_records(conn),
+        "fallback": (
+            db.get_setting("atr_stop_multiple", conn),
+            db.get_setting("signal_target_atr_multiple", conn),
+        ),
+        "watch": {r["symbol"] for r in conn.execute("SELECT symbol FROM watchlist")},
+    }  # fmt: skip
+
+
+def _plan(frame: pd.DataFrame, bench: pd.Series, exits: list[dict], fallback: tuple) -> dict | None:
+    """Planned entry (last close), stop and target from the strategy's own ATR exits, else the globals."""
+    atr = float(indicators.compute("atr", frame, bench, n=14).iloc[-1])
+    if math.isnan(atr):
+        return None
+    close = float(frame["close"].iloc[-1])
+    stop = close - signal_log._atr_k(exits, "stop_atr", fallback[0]) * atr
+    target = close + signal_log._atr_k(exits, "target_atr", fallback[1]) * atr
+    risk = close - stop
+    return {"entry": _r(close), "stop": _r(stop), "target": _r(target),
+            "rr": _r((target - close) / risk) if risk > 0 else None}  # fmt: skip
+
+
+def _broker(items: list | None, close: float | None) -> dict | None:
+    if not items:
+        return None
+    avg = sum(t for t, _ in items) / len(items)
+    return {"n": len(items), "avg_target": _r(avg),
+            "upside_pct": _r((avg / close - 1) * 100) if close else None,
+            "latest_date": max(d for _, d in items)}  # fmt: skip
+
+
+def _rs(frame: pd.DataFrame, bench: pd.Series) -> dict[str, float | None]:
+    """Stock return minus Nifty 500 return (percentage points) over each window, on the stock's own dates."""
+    close = frame["close"].astype(float)
+    ref = bench.reindex(close.index, method="ffill")
+    out: dict[str, float | None] = {}
+    for key, n in WINDOWS.items():
+        if len(close) <= n or pd.isna(ref.iloc[-1]) or pd.isna(ref.iloc[-1 - n]):
+            out[key] = None
+            continue
+        out[key] = _r(((close.iloc[-1] / close.iloc[-1 - n]) - (ref.iloc[-1] / ref.iloc[-1 - n])) * 100)
+    return out
+
+
+def _sector_info(sector: str | None, snap: dict | None) -> dict | None:
+    if not sector:
+        return None
+    by_name = {s["name"]: s for s in (snap or {}).get("sectors", [])}
+    s = by_name.get(sector)
+    if s is None:
+        return {"name": sector, "rs_1m": None, "rank": None, "of": None}
+    return {
+        "name": sector,
+        "rs_1m": s["vs_market"].get("m1"),
+        "rank": s["rank"].get("m1"),
+        "of": len(by_name),
+    }
+
+
+# ---- build -------------------------------------------------------------------------------------
+
+
+def build(symbols: list[str], names: dict[str, str | None], ctx=None) -> dict:
+    """{"as_of", "rows": {symbol: data}, "regime", "board": [...]} for `symbols`. Not inside a write tx."""
+    with db.tx() as c:
+        inp = _read(c, symbols)
+    snap = frames.setting("sector_snapshot")
+    classes = frames.classification_map()
+    start = (timeutil.today() - timedelta(days=HISTORY_DAYS)).isoformat()
+    bench = frames.load_benchmark(start)
+    reg = regime()
+    suits = set(reg["suits"])
+    as_of = frames.last_trading_date() or timeutil.today().isoformat()
+
+    rows: dict[str, dict] = {}
+    board: list[dict] = []
+    for sym in symbols:
+        if ctx is not None:
+            ctx.check_stop()
+        frame = frames.load_frame(sym, start)
+        close = change = None
+        rs: dict[str, float | None] = dict.fromkeys(WINDOWS)
+        if len(frame):
+            close = float(frame["close"].iloc[-1])
+            if len(frame) > 1 and frame["close"].iloc[-2]:
+                change = _r((close / float(frame["close"].iloc[-2]) - 1) * 100)
+            rs = _rs(frame, bench) if len(bench) else rs
+        strategies = []
+        for f in inp["firing"].get(sym, []):
+            rec = (inp["records"].get(str(f["id"])) or {}).get("live") or {}
+            plan = _plan(frame, bench, json.loads(f["exits"]), inp["fallback"]) if len(frame) else None
+            strategies.append({"id": f["id"], "name": f["name"], "style": f["style"], "plan": plan,
+                               "live": {"n": rec.get("n", 0), "win_rate": rec.get("win_rate")}})  # fmt: skip
+        sector_name = sectors._group_of(sym, classes)[0]
+        rows[sym] = {
+            "last_close": _r(close), "change_pct": change,
+            "strategies": strategies, "agree_count": len(strategies),
+            "sector": _sector_info(sector_name, snap),
+            "broker": _broker(inp["broker"].get(sym), close),
+            "next_results": inp["results"].get(sym),
+            "leaders_rank": None,
+            "regime_fit": any(s["style"] in suits for s in strategies),
+        }  # fmt: skip
+        if rs["rs_21"] is not None:
+            board.append({"symbol": sym, "name": names.get(sym) or sym, "sector": sector_name,
+                          "change_pct": change, **rs})  # fmt: skip
+    board.sort(key=lambda b: (-b["rs_21"], b["symbol"]))
+    for i, b in enumerate(board, 1):
+        rows[b["symbol"]]["leaders_rank"] = i
+    return {"as_of": as_of, "rows": rows, "regime": reg, "board": board, "inputs": inp, "sectors": snap}
+
+
+def _changed(rows: dict, previous: dict, followed: set[str]) -> list[dict]:
+    """Followed stocks whose firing strategies changed since the last build, or that moved a lot."""
+    out = []
+    for sym in sorted(followed & rows.keys()):
+        now = {s["id"] for s in rows[sym]["strategies"]}
+        before = (
+            {s["id"] for s in (previous.get(sym) or {}).get("strategies", [])} if sym in previous else None
+        )
+        move = rows[sym]["change_pct"]
+        if before is not None and now - before:
+            out.append({"symbol": sym, "reason": "new strategy match"})
+        elif before is not None and before - now:
+            out.append({"symbol": sym, "reason": "strategy no longer matches"})
+        elif move is not None and abs(move) >= BIG_MOVE_PCT:
+            out.append({"symbol": sym, "reason": f"moved {move:+.1f}%"})
+    return out
+
+
+def home_snapshot(result: dict, followed: set[str]) -> dict:
+    rows, board, inp = result["rows"], result["board"], result["inputs"]
+    flagged = [s for s, d in rows.items() if d["agree_count"] > 0]
+    ranked = sorted(
+        flagged,
+        key=lambda s: (s not in inp["watch"], -rows[s]["agree_count"], not rows[s]["regime_fit"], s),
+    )
+    snap = result["sectors"] or {"sectors": []}
+    sector_rows = sorted(
+        ({"name": s["name"], "rank": s["rank"].get("m1"), "rs_1m": s["vs_market"].get("m1")}
+         for s in snap["sectors"]),
+        key=lambda s: (s["rank"] is None, s["rank"] or 0, s["name"]),
+    )  # fmt: skip
+
+    def leader(b: dict) -> dict:
+        return {k: b[k] for k in ("symbol", "name", "sector", "rs_5", "rs_21", "rs_63", "change_pct")}
+
+    return {
+        "at": timeutil.now_iso(), "as_of": result["as_of"], "regime": result["regime"],
+        "plan": ranked[:PLAN_MAX],
+        "leaders": [leader(b) for b in board[:BOARD]],
+        "laggards": [leader(b) for b in reversed(board[-BOARD:])] if len(board) > BOARD else
+                    [leader(b) for b in reversed(board)],
+        "sectors": sector_rows,
+        "changed_overnight": _changed(rows, inp["previous"], followed),
+    }  # fmt: skip
+
+
+def save(result: dict, followed: set[str]) -> int:
+    """Replace `symbol_summary` with `result` (one executemany) and write `home_snapshot`."""
+    home = home_snapshot(result, followed)
+    batch = [(sym, result["as_of"], json.dumps(data)) for sym, data in sorted(result["rows"].items())]
+    with db.tx() as c:
+        c.execute("DELETE FROM symbol_summary")
+        c.executemany("INSERT INTO symbol_summary(symbol, as_of, data) VALUES (?,?,?)", batch)
+        db.set_setting(HOME_KEY, home, c)
+    frames.invalidate()  # the settings row is memoised
+    return len(batch)
+
+
+# ---- stages (§19.6, until N044 adds the plan columns) -------------------------------------------
+
+SOLD_DAYS = 30
+STAGES = ("watching", "ready", "bought", "sold")
+
+
+def stages(conn, symbols: list[str]) -> dict[str, str]:
+    """{symbol: stage}: bought (open position), sold (closed within 30 days), else watching.
+    `ready` needs the watchlist plan columns that N044 adds."""
+    if not symbols:
+        return {}
+    marks = ",".join("?" * len(symbols))
+    held = {r["symbol"] for r in conn.execute(
+        f"SELECT DISTINCT symbol FROM positions WHERE status='open' AND symbol IN ({marks})",
+        symbols,
+    )}  # fmt: skip
+    since = (timeutil.today() - timedelta(days=SOLD_DAYS)).isoformat()
+    sold = {r["symbol"] for r in conn.execute(
+        f"SELECT DISTINCT symbol FROM positions WHERE status='closed' AND exit_date >= ? "
+        f"AND symbol IN ({marks})", [since, *symbols])}  # fmt: skip
+    return {s: "bought" if s in held else "sold" if s in sold else "watching" for s in symbols}

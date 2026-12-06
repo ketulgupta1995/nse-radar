@@ -49,6 +49,8 @@ LIGHT = [
     "/api/sources/coverage?capability=quarters",
     "/api/symbols/search?q=S0",
     "/api/symbols/{sym}",
+    "/api/symbols/{sym}/summary",
+    "/api/home",
     "/api/prices/{sym}?indicators=sma:50,rel_strength:63",
     "/api/prices/{sym}/smc",
     "/api/prices/{sym}/strategy-trades?preset=breakout20",
