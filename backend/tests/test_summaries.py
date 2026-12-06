@@ -253,3 +253,33 @@ def test_routes_read_the_row_and_live_parts(client):
                                          "changed_overnight": []}, c)  # fmt: skip
     frames.invalidate()
     assert client.get("/api/home").json()["plan"] == ["X1"]
+
+
+def test_macro_tiles_and_route(uni, client):
+    empty = client.get("/api/markets/macro").json()  # before the first build: four tiles, no data
+    assert [t["key"] for t in empty["tiles"]] == ["NIFTY 50", "INDIA VIX", "BRENT", "USDINR"]
+    assert all(t["last"] is None and t["spark"] == [] for t in empty["tiles"])
+    _index("NIFTY 50", 1000 * 1.004 ** np.arange(N))
+    _index("INDIA VIX", [13.0] * N)  # BRENT and USDINR are left out on purpose
+    runner.enqueue("summaries_build")
+    runner.run_one()
+    tiles = {t["key"]: t for t in client.get("/api/markets/macro").json()["tiles"]}
+    nifty = 1000 * 1.004 ** (N - 1)
+    assert tiles["NIFTY 50"]["last"] == pytest.approx(nifty, abs=0.01)
+    assert tiles["NIFTY 50"]["change_1m_pct"] > 0
+    assert len(tiles["NIFTY 50"]["spark"]) == summaries.SPARK_POINTS
+    assert tiles["INDIA VIX"]["change_1m_pct"] == 0.0
+    assert tiles["BRENT"]["last"] is None and tiles["USDINR"]["change_1m_pct"] is None
+
+
+def test_reports_filter_by_sector(uni, client):
+    with db.tx() as c:
+        c.executemany(
+            "INSERT INTO research_reports(source, report_id, date, symbol, stock, author, type, "
+            "first_seen_at, fetched_at) VALUES ('t',?,'2026-11-06',?,'n','a','Buy','x','x')",
+            [("1", "A1"), ("2", "B1")],
+        )
+    assert {r["symbol"]: r["sector"] for r in client.get("/api/research/reports").json()} == {
+        "A1": "Alpha", "B1": "Beta"}  # fmt: skip
+    only = client.get("/api/research/reports", params={"sector": "Beta"}).json()
+    assert [r["symbol"] for r in only] == ["B1"]

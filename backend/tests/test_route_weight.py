@@ -81,6 +81,8 @@ LIGHT = [
     "/api/news/items",
     "/api/news/items?symbol=S01",
     "/api/research/reports",
+    "/api/research/reports?sector=Alpha",
+    "/api/markets/macro",
     "/api/data/health",
     "/api/data/checks",
     "/api/data/unparsed-actions",

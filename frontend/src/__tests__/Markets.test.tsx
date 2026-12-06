@@ -1,0 +1,175 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { api } from "../api/client";
+import type { MarketsMacro, ResearchReport, SectorDetail, SectorList, SectorRange, SectorRow } from "../api/types";
+import { makeQueryClient } from "@/lib/query";
+import Markets from "../pages/Markets";
+import { setPhone } from "./phone";
+
+vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+
+beforeEach(() => act(() => setPhone(false)));
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const NAME = "Oil Gas & Consumable Fuels";
+
+function sector(name: string, d1: number, m1: number, traded: number): SectorRow {
+  const r = (a: number, b: number) => ({ d1: a, w1: a, m1: b, m3: b }) as Record<SectorRange, number | null>;
+  return { name, n: 7, ret: r(d1, m1), vs_market: r(d1, m1), rank: r(1, 1), breadth: 60, rank_history: [], traded };
+}
+const sectors = [sector("Banks", 4.5, -0.5, 900), sector(NAME, -1, 2, 300)];
+
+const board = (symbol: string, sec: string) => ({
+  symbol, name: symbol, sector: sec, rs_5: 1, rs_21: 2, rs_63: 3, change_pct: 0.5,
+});
+const report = (id: string, stock: string, sec: string): ResearchReport => ({
+  source: "s", report_id: id, date: "2026-11-27", symbol: stock.toUpperCase(), stock, author: "North Broker", type: "Buy",
+  ltp: 1020, target: 1300, reco_price: 1000, change_pct: 2, upside_pct: 27.45, url: null,
+  fetched_at: "2026-11-27T21:30:00+05:30", tracked: true, sector: sec,
+});
+const macro: MarketsMacro = {
+  at: "x", as_of: "2026-11-27",
+  tiles: [
+    { key: "NIFTY 50", label: "NIFTY 50", last: 24000, change_1m_pct: 2.5, spark: [1, 2, 3], as_of: "2026-11-27" },
+    { key: "INDIA VIX", label: "India VIX", last: null, change_1m_pct: null, spark: [], as_of: null },
+    { key: "BRENT", label: "Brent crude", last: 80, change_1m_pct: -1, spark: [3, 2, 1], as_of: "2026-11-27" },
+    { key: "USDINR", label: "USD/INR", last: null, change_1m_pct: null, spark: [], as_of: null },
+  ],
+};
+
+function mock() {
+  return vi.spyOn(api, "get").mockImplementation((path: string) => {
+    if (path.startsWith("/sectors?range=")) {
+      const range = path.split("=")[1] as SectorRange;
+      const out: SectorList = {
+        at: "x", as_of: "2026-11-27", range, market: { n: 50, ret: { d1: 0.5, w1: 0, m1: 1, m3: 0 } },
+        sectors: sectors.map((s) => ({ ...s })), themes: [],
+      };
+      return Promise.resolve(out);
+    }
+    if (path === `/sectors/${encodeURIComponent(NAME)}`) {
+      const out: SectorDetail = {
+        at: "x", as_of: "2026-11-27", market: { n: 50, ret: { d1: 0.5, w1: 0, m1: 1, m3: 0 } }, sector: sectors[1],
+        members: [
+          { symbol: "ONGC", name: "Oil", ret1: 4.5, ret5: 2, ret21: 3, ret63: 4, rs63: 1, above50: true, pe: 8, traded: 100 },
+          { symbol: "BPCL", name: "Bharat", ret1: -3.5, ret5: 2, ret21: 3, ret63: 4, rs63: 1, above50: true, pe: 8, traded: 50 },
+        ],
+      };
+      return Promise.resolve(out);
+    }
+    if (path === "/home")
+      return Promise.resolve({
+        leaders: [board("AAA", "Banks"), board("OIL1", NAME)], laggards: [board("ZZZ", "Banks")],
+      });
+    if (path.startsWith("/research/reports")) return Promise.resolve([report("1", "Alpha", "Banks"), report("2", "Beta", NAME)]);
+    if (path === "/markets/macro") return Promise.resolve(macro);
+    return Promise.reject(new Error(`unexpected ${path}`));
+  });
+}
+
+function Where() {
+  const l = useLocation();
+  return <span data-testid="where">{l.pathname + l.search}</span>;
+}
+
+function page(url = "/markets") {
+  render(
+    <QueryClientProvider client={makeQueryClient()}>
+      <MemoryRouter initialEntries={[url]}>
+        <Markets />
+        <Where />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const box = (title: string) => document.querySelector<HTMLElement>(`[title^="${title}:"]`);
+
+test("treemap boxes take size from traded value and colour from the snapshot", async () => {
+  mock();
+  page();
+  await waitFor(() => expect(box("Banks")).not.toBeNull());
+  expect(box("Banks")?.dataset.heat).toBe("pos-5"); // +4.5 on a 3-point scale: the strongest step
+  expect(box(NAME)?.dataset.heat).toBe("neg-2"); // -1 on the same scale
+  const w = (el: HTMLElement | null) => parseFloat(el?.style.width ?? "0") * parseFloat(el?.style.height ?? "0");
+  expect(w(box("Banks"))).toBeGreaterThan(w(box(NAME)) * 2); // 900 vs 300 traded
+});
+
+test("window switch asks for that window", async () => {
+  const spy = mock();
+  page();
+  await waitFor(() => expect(box("Banks")).not.toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "1m" }));
+  await waitFor(() => expect(spy).toHaveBeenCalledWith("/sectors?range=m1"));
+  await waitFor(() => expect(box("Banks")?.dataset.heat).toBe("neg-1")); // -0.5 on the 8-point scale
+});
+
+test("clicking a sector drills down through ?sector= and a stock opens the peek", async () => {
+  mock();
+  page();
+  await waitFor(() => expect(box(NAME)).not.toBeNull());
+  fireEvent.click(box(NAME) as HTMLElement);
+  await waitFor(() => expect(box("ONGC")).not.toBeNull());
+  expect(new URLSearchParams(screen.getByTestId("where").textContent?.split("?")[1]).get("sector")).toBe(NAME);
+  expect(box("ONGC")?.dataset.heat).toBe("pos-5"); // 4.5 - market 0.5 = +4 on the 3-point scale
+  fireEvent.click(box("ONGC") as HTMLElement);
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("peek=ONGC"));
+  fireEvent.click(screen.getByRole("button", { name: "← All sectors" }));
+  await waitFor(() => expect(box("Banks")).not.toBeNull());
+  expect(screen.getByTestId("where").textContent).not.toContain("sector=");
+});
+
+test("the drill-down comes from the URL (N040's strip links)", async () => {
+  mock();
+  page(`/markets?sector=${encodeURIComponent(NAME)}`);
+  await waitFor(() => expect(box("BPCL")).not.toBeNull());
+  expect(screen.getByRole("heading", { name: new RegExp(NAME) })).toBeTruthy();
+});
+
+test("leaders can be filtered by sector chip", async () => {
+  mock();
+  page();
+  await waitFor(() => expect(screen.getAllByRole("link", { name: "AAA" }).length).toBeGreaterThan(0));
+  expect(screen.getAllByRole("link", { name: "OIL1" }).length).toBeGreaterThan(0);
+  const chips = within(screen.getAllByRole("group", { name: "Sector filter" })[0]);
+  fireEvent.click(chips.getByRole("button", { name: "Banks" }));
+  expect(screen.queryByRole("link", { name: "OIL1" })).toBeNull();
+  expect(screen.getAllByRole("link", { name: "ZZZ" }).length).toBeGreaterThan(0);
+});
+
+test("broker feed filters by sector and a stock opens the peek", async () => {
+  mock();
+  page();
+  await waitFor(() => expect(screen.getAllByRole("link", { name: "Alpha" }).length).toBeGreaterThan(0));
+  expect(screen.getAllByRole("link", { name: "Beta" }).length).toBeGreaterThan(0);
+  const chips = within(screen.getAllByRole("group", { name: "Sector filter" })[1]);
+  fireEvent.click(chips.getByRole("button", { name: NAME }));
+  expect(screen.queryByRole("link", { name: "Alpha" })).toBeNull();
+  fireEvent.click(screen.getAllByRole("link", { name: "Beta" })[0]);
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("peek=BETA"));
+});
+
+test("macro tiles show a change and a missing series says no data", async () => {
+  mock();
+  page();
+  await waitFor(() => expect(screen.getByText("NIFTY 50")).toBeTruthy());
+  expect(screen.getByText("+2.5%")).toBeTruthy();
+  expect(screen.getAllByText("no data")).toHaveLength(2); // India VIX and USD/INR
+});
+
+test("phone: four tabs, one section at a time", async () => {
+  act(() => setPhone(true));
+  mock();
+  page();
+  for (const name of ["Sectors", "Leaders", "Brokers", "Macro"]) expect(screen.getByRole("tab", { name })).toBeTruthy();
+  await waitFor(() => expect(box("Banks")).not.toBeNull());
+  expect(screen.queryByText("NIFTY 50")).toBeNull();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Macro" }));
+  await waitFor(() => expect(screen.getByText("NIFTY 50")).toBeTruthy());
+});

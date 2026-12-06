@@ -96,7 +96,10 @@ def test_themes_and_members(sector_world):
     assert [r["symbol"] for r in rows][0] in ("G4", "G3") and len(rows) == 4
     g1 = next(r for r in rows if r["symbol"] == "G1")
     assert g1["above50"] is False and g1["pe"] == 20.0 and g1["ret63"] < 0
-    assert set(g1) == {"symbol", "name", "ret1", "ret5", "ret21", "ret63", "rs63", "above50", "pe"}
+    assert set(g1) == {"symbol", "name", "ret1", "ret5", "ret21", "ret63", "rs63", "above50", "pe", "traded"}
+    assert g1["traded"] > 0  # average close x volume, in rupees crore
+    gamma = _by_name(snap)["Gamma"]
+    assert gamma["traded"] == pytest.approx(sum(r["traded"] for r in rows), abs=0.01)
 
 
 def test_small_groups_are_dropped(sector_world):

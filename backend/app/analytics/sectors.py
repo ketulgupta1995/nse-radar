@@ -22,29 +22,36 @@ HORIZONS = {"d1": 1, "w1": 5, "m1": 21, "m3": 63}  # key -> trading days
 RANK_WEEKS = 10
 RANK_DAYS = 21
 BREADTH_DAYS = 50
+TRADED_DAYS = 20  # bars averaged for the value traded (the size of a box on the heat map)
+CRORE = 1e7
 
 
 def _num(v: Any, digits: int = 2) -> float | None:
     return None if v is None or pd.isna(v) else round(float(v), digits)
 
 
-def _closes(symbols: list[str], ctx) -> pd.DataFrame:
-    """One DataFrame of adjusted closes (dates x symbols), forward-filled, stale symbols dropped."""
+def _closes(symbols: list[str], ctx) -> tuple[pd.DataFrame, dict[str, float]]:
+    """(adjusted closes as dates x symbols, forward-filled with stale symbols dropped;
+    average daily value traded in rupees crore over the last TRADED_DAYS bars per symbol)."""
     start = (timeutil.today() - timedelta(days=HISTORY_DAYS)).isoformat()
     cols: dict[str, pd.Series] = {}
+    traded: dict[str, float] = {}
     for sym in symbols:
         if ctx is not None:
             ctx.check_stop()
         frame = frames.load_frame(sym, start)
         if len(frame) > 0:
             cols[sym] = frame["close"].astype(float)
+            value = (frame["close"] * frame["volume"]).iloc[-TRADED_DAYS:].mean() / CRORE
+            if not pd.isna(value):
+                traded[sym] = float(value)
     if not cols:
-        return pd.DataFrame()
+        return pd.DataFrame(), traded
     df = pd.concat(cols, axis=1).sort_index()
     newest = df.index[-1]
     last_seen = df.apply(lambda s: s.last_valid_index())
     keep = [c for c in df.columns if (newest - last_seen[c]).days <= STALE_DAYS]
-    return df[keep].ffill()
+    return df[keep].ffill(), traded
 
 
 def _returns(df: pd.DataFrame, n: int, end: int = -1) -> pd.Series:
@@ -81,13 +88,14 @@ def _rank_history(df: pd.DataFrame, sector_of: pd.Series, names: list[str]) -> d
 
 
 def _members(syms: list[str], rets: dict[str, pd.Series], rs63: pd.Series, above: pd.Series,
-             names: dict, classes: dict) -> list[dict]:  # fmt: skip
+             names: dict, classes: dict, traded: dict[str, float]) -> list[dict]:  # fmt: skip
     rows = [
         {
             "symbol": s, "name": names.get(s) or s,
             **{f"ret{n}": _num(rets[k][s]) for k, n in (("d1", 1), ("w1", 5), ("m1", 21), ("m3", 63))},
             "rs63": _num(rs63[s], 1), "above50": bool(above[s]),
             "pe": _num((classes.get(s) or {}).get("pe")),
+            "traded": _num(traded.get(s), 3),
         }
         for s in syms
     ]  # fmt: skip
@@ -109,7 +117,7 @@ def _themes(basic_of: pd.Series, sector_of: pd.Series, ret1: pd.Series, market1:
 
 def snapshot(symbols: list[str], ctx=None) -> dict:
     """Sector medians vs the market, ranks, breadth, history, themes, members. Not inside a write tx."""
-    df = _closes(symbols, ctx)
+    df, traded = _closes(symbols, ctx)
     now = timeutil.now_iso()
     if df.empty:
         return {"at": now, "as_of": None, "market": None, "sectors": [], "themes": [], "members": {}}
@@ -139,9 +147,10 @@ def snapshot(symbols: list[str], ctx=None) -> dict:
             "vs_market": {k: _num(med[k][name] - market[k]) for k in HORIZONS},
             "rank": {k: ranks[k].get(name) for k in HORIZONS},
             "breadth": _num(above[syms].mean() * 100, 1),
+            "traded": _num(sum(traded.get(s, 0.0) for s in syms), 3),
             "rank_history": history[name],
         })  # fmt: skip
-        members[name] = _members(syms, rets, rs63, above, names, classes)
+        members[name] = _members(syms, rets, rs63, above, names, classes, traded)
     return {
         "at": now, "as_of": df.index[-1].date().isoformat(),
         "market": {"n": len(df.columns), "ret": {k: _num(v) for k, v in market.items()}},

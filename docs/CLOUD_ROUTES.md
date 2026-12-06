@@ -64,7 +64,8 @@ never appear in `GET /api/settings`.
 | `/api/alerts`, `/alerts/count`, `/alerts/kinds`, `/alerts/modes` | `alerts` | 0–4 | light | as local |
 | `/api/news/categories`, `/news/announcements` | categories file, `announcements` | 0–4 | light | as local |
 | `/api/news/items` | `news_items` + their symbols; with `?symbol=` also one stock's frame (`move_pct`) | 5 / 26 | light (one frame) | symbols for all items in one query; tags computed at read time; the move uses one `load_frame` per request, not per item |
-| `/api/research/reports` | `research_reports` + `symbols` | 2 | light | one indexed read, at most 2,000 rows |
+| `/api/research/reports` | `research_reports` + `symbols` + `classification` (sector, optional `?sector=`) | 2 | light | one indexed read, at most 2,000 rows |
+| `/api/markets/macro` | one `settings` row (`markets_macro`, written by `summaries_build`; N045) | 1 | light | four tiles, empty (`last: null`) before the first build |
 | `/api/data/health` | counts of small tables; per source: symbols with bars, newest day | 14 | light (was a scan of every bar) | the bars part is one key seek per (source, symbol) instead of a scan (same answer, both modes); the whole answer is reused for 5 min on Vercel |
 | `/api/data/checks`, `/data/unparsed-actions`, `/data/event-factors`, `/data/symbol-changes` | small tables | 4–5 | light | as local |
 | `/api/backtests`, `/backtests/exits`, `/backtests/{id}` | `backtests` rows (equity/trades only for one) | 0–5 | light | as local |
@@ -109,4 +110,5 @@ never appear in `GET /api/settings`.
 | `score_prices` | `strategies_run`, after every run (`score.save_prices`) | shortlist, dashboard, strategy results | `{"at", "prices": {symbol: {close, rs63, rs126, sma50, sma200, sma_slope, pct_from_high}}}` |
 | `strategy_records` | `signals_track`, `backtests_weekly`, `signals_replay` (`signals.track.save_records`) | `GET /api/strategies` (`record`) | `{"at", "records": {strategy_id: {live, bt12, bt4y, wf}}}` (SPEC §19.2) |
 | `home_snapshot` | `summaries_build` (`analytics.summaries.save`, together with the `symbol_summary` table) | `GET /api/home` | `{at, as_of, regime, plan, leaders, laggards, sectors, changed_overnight}` (SPEC §19.4, §19.5) |
+| `markets_macro` | `summaries_build` (`analytics.summaries.save`) | `GET /api/markets/macro` | `{at, as_of, tiles:[{key, label, last, change_1m_pct, spark, as_of}]}` for NIFTY 50, INDIA VIX, BRENT, USDINR (SPEC §19.8) |
 | `bars_coverage` | `housekeeping`, daily (`bardb.COVERAGE_SQL`) | `/api/sources/coverage?capability=bars` | `{"at", "rows": {source: bar count}}` |

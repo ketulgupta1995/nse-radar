@@ -20,3 +20,11 @@ SPEC §18 (N030 sector map, N031 macro), §19.4, §19.8. nse-radar: `frontend/sr
 - All checks pass.
 
 ## Notes for the planner
+
+### Notes from the N045 implementation (Sonnet)
+- **Box size** is the average daily value traded (close x volume, last 20 bars, rupees crore): `sector_snapshot` now has `traded` on every sector and member (`analytics/sectors._closes` returns it next to the closes; needs one more sector-map run to appear, until then boxes fall back to the stock count). Colour = `vs_market` for sectors; for stocks the window's return minus the market's middle stock. Windows are 1d / 1w / 1m (the 3m figure stays in the data and in the leaders board).
+- **Macro:** `summaries.macro()` reads NIFTY 50, INDIA VIX, BRENT, USDINR (`frames.load_index`) and `summaries.save` writes setting `markets_macro`; `GET /api/markets/macro` (new `api/markets.py`) reads it, four empty tiles before the first build. Added to `LIGHT`, CLOUD_ROUTES.
+- **Brokers:** `/research/reports` got a `sector` field (join on `classification`) and an optional `?sector=` filter; the page filters client-side on the latest 200.
+- **Leaders** come from `GET /home` (`leaders`/`laggards`, vs the Nifty 500; labelled "vs Nifty"), so they share the cache with Home.
+- Deleted `Sectors.tsx`, `Research.tsx` and their tests; routes `/sectors*` and `/research` are gone (no redirects). `/markets` sits in the Research sidebar group until N047 reshuffles it. Old `Sectors.test` "rank chart" coverage is gone with the page: the per-sector rank-history chart is no longer shown anywhere (the data stays in the snapshot).
+- Files outside the list: `api/types.ts`, `routes.tsx`, `test_route_weight.py`, `docs/CLOUD_ROUTES.md`, `test_summaries.py`/`test_sectors.py` (tests for the above).

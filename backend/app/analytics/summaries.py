@@ -86,6 +86,38 @@ def regime() -> dict:
     }  # fmt: skip
 
 
+# ---- macro strip (§19.8, N045) ------------------------------------------------------------------
+
+MACRO_KEY = "markets_macro"  # internal setting: {at, as_of, tiles:[{key, label, last, change_1m_pct, spark}]}
+MACRO_TILES = (("NIFTY 50", "NIFTY 50"), ("INDIA VIX", "India VIX"), ("BRENT", "Brent crude"),
+               ("USDINR", "USD/INR"))  # fmt: skip
+SPARK_POINTS = 30
+
+
+def macro_tile(key: str, label: str, series: pd.Series | None) -> dict:
+    """One tile; a missing or empty series gives `last: None` so the page can say "no data"."""
+    s = series.dropna() if series is not None else pd.Series(dtype=float)
+    if s.empty:
+        return {"key": key, "label": label, "last": None, "change_1m_pct": None, "spark": [], "as_of": None}
+    month = s[s.index <= s.index[-1] - pd.Timedelta(days=30)]
+    base = float(month.iloc[-1]) if len(month) else None
+    change = (float(s.iloc[-1]) / base - 1) * 100 if base else None
+    spark = [_r(v, 2) for v in s.iloc[-SPARK_POINTS:]]
+    return {"key": key, "label": label, "last": _r(s.iloc[-1], 2), "change_1m_pct": _r(change),
+            "spark": spark, "as_of": s.index[-1].date().isoformat()}  # fmt: skip
+
+
+def macro() -> dict:
+    """The four macro tiles from the stored index series. Read-only; written by `save`."""
+    tiles = [macro_tile(k, label, frames.load_index(k, 120)) for k, label in MACRO_TILES]
+    dates = [t["as_of"] for t in tiles if t["as_of"]]
+    return {"at": timeutil.now_iso(), "as_of": max(dates) if dates else None, "tiles": tiles}
+
+
+def empty_macro() -> dict:
+    return {"at": None, "as_of": None, "tiles": [macro_tile(k, label, None) for k, label in MACRO_TILES]}
+
+
 # ---- inputs ------------------------------------------------------------------------------------
 
 
@@ -220,7 +252,8 @@ def build(symbols: list[str], names: dict[str, str | None], ctx=None) -> dict:
     board.sort(key=lambda b: (-b["rs_21"], b["symbol"]))
     for i, b in enumerate(board, 1):
         rows[b["symbol"]]["leaders_rank"] = i
-    return {"as_of": as_of, "rows": rows, "regime": reg, "board": board, "inputs": inp, "sectors": snap}
+    return {"as_of": as_of, "rows": rows, "regime": reg, "board": board, "inputs": inp, "sectors": snap,
+            "macro": macro()}  # fmt: skip
 
 
 def _changed(rows: dict, previous: dict, followed: set[str]) -> list[dict]:
@@ -277,6 +310,8 @@ def save(result: dict, followed: set[str]) -> int:
         c.execute("DELETE FROM symbol_summary")
         c.executemany("INSERT INTO symbol_summary(symbol, as_of, data) VALUES (?,?,?)", batch)
         db.set_setting(HOME_KEY, home, c)
+        if result.get("macro"):
+            db.set_setting(MACRO_KEY, result["macro"], c)
     frames.invalidate()  # the settings row is memoised
     return len(batch)
 

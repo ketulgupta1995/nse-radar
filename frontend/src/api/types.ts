@@ -919,6 +919,40 @@ export interface ResearchReport {
   fetched_at: string;
   /** The stock has its own page in this app. */
   tracked: boolean;
+  /** NSE sector of the stock (null when not classified). */
+  sector?: string | null;
+}
+
+/** One tile of the Markets macro strip (GET /markets/macro, N045). `last` is null when no series is stored. */
+export interface MacroTile {
+  key: string;
+  label: string;
+  last: number | null;
+  change_1m_pct: number | null;
+  spark: number[];
+  as_of: string | null;
+}
+export interface MarketsMacro {
+  at: string | null;
+  as_of: string | null;
+  tiles: MacroTile[];
+}
+
+/** The parts of `GET /home` the Markets page reads. */
+export interface HomeSnapshotBoards {
+  leaders: MarketBoardRow[];
+  laggards: MarketBoardRow[];
+}
+
+/** One row of the leaders / laggards boards in `GET /home` (§19.4); rs_* are points vs the Nifty 500. */
+export interface MarketBoardRow {
+  symbol: string;
+  name: string;
+  sector: string | null;
+  rs_5: number | null;
+  rs_21: number | null;
+  rs_63: number | null;
+  change_pct: number | null;
 }
 
 /** One stock on the swing radar (GET /swing/radar). */
@@ -966,6 +1000,8 @@ export interface SectorRow {
   rank: Record<SectorRange, number | null>;
   breadth: number | null;
   rank_history: { date: string; rank: number }[];
+  /** Average daily value traded by the sector's stocks, rupees crore (the heat-map box size). */
+  traded?: number | null;
 }
 
 export interface SectorTheme {
@@ -986,6 +1022,8 @@ export interface SectorMember {
   rs63: number | null;
   above50: boolean;
   pe: number | null;
+  /** Average daily value traded, rupees crore. */
+  traded?: number | null;
 }
 
 export interface SectorMarket {
