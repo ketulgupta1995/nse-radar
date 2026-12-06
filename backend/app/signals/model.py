@@ -155,6 +155,16 @@ def _close_at(frame: pd.DataFrame, ts: pd.Timestamp) -> float | None:
     return None if v is None or math.isnan(v) else float(v)
 
 
+def _scale(t: dict, frame: pd.DataFrame, model: dict) -> float:
+    """Stored entry price / the entry fill the (re-adjusted) frame gives today: 1.0 unless a split or
+    bonus since the purchase changed the adjustment factors."""
+    ts = pd.Timestamp(t["entry_date"])
+    if ts not in frame.index:
+        return 1.0
+    now_fill = fill_price("buy", float(frame.at[ts, "open"]), model)
+    return t["entry_price"] / now_fill if now_fill > 0 else 1.0
+
+
 def advance(
     *,
     master: pd.DatetimeIndex,
@@ -179,13 +189,22 @@ def advance(
     plans: dict[int, dict] = {}  # index into trades -> plan
 
     def plan_of(i: int) -> dict | None:
+        """The exit walk, in the stored entry's price scale. Frames are adjusted with today's factors,
+        so after a split or bonus the frame's entry bar no longer matches the stored price: the walk runs
+        on the frame's own entry fill and its prices are scaled back by `scale` (1.0 without a split)."""
         if i not in plans:
             t = trades[i]
             frame = frames.get(t["symbol"])
             p = None
-            own = exits.get(t["strategy_id"])  # a deleted strategy leaves its trade without exits
+            own = exits.get(t["strategy_id"])
             if frame is not None and len(frame) and own:
-                p = plan(frame, bench, pd.Timestamp(t["entry_date"]), t["entry_price"], own)
+                ts = pd.Timestamp(t["entry_date"])
+                scale = _scale(t, frame, model)
+                p = plan(frame, bench, ts, t["entry_price"] / scale, own)
+                if p is not None:
+                    p["scale"] = scale
+                    p["stop"] = p["stop"] * scale if p["stop"] is not None else None
+                    p["target"] = p["target"] * scale if p["target"] is not None else None
             plans[i] = p  # type: ignore[assignment]
         return plans[i]
 
@@ -232,14 +251,22 @@ def advance(
         for i, tr in enumerate(trades):
             if tr["status"] != "open":
                 continue
-            p = plan_of(i)
             frame = frames.get(tr["symbol"])
+            if tr["strategy_id"] not in exits:  # its strategy was deleted: sell at this day's open
+                if frame is not None and t_ts in frame.index:
+                    sc = _scale(tr, frame, model)
+                    tr["exit_date"] = _date(t_ts)
+                    tr["exit_price"] = fill_price("sell", float(frame.at[t_ts, "open"]), model) * sc
+                    tr["exit_reason"] = "strategy deleted"
+                    tr["status"] = "closed"
+                continue
+            p = plan_of(i)
             if p is None or p["exit_bar"] is None or frame is None:
                 continue
             exit_ts = frame.index[p["exit_bar"]]
             if exit_ts <= t_ts:
                 tr["exit_date"] = _date(exit_ts)
-                tr["exit_price"] = fill_price("sell", float(p["raw"]), model)
+                tr["exit_price"] = fill_price("sell", float(p["raw"]), model) * p["scale"]
                 tr["exit_reason"] = p["reason"]
                 tr["status"] = "closed"
         # 3. mark to market
@@ -247,12 +274,14 @@ def advance(
         for tr in trades:
             if tr["status"] == "open":
                 close = _close_at(frames[tr["symbol"]], t_ts) if tr["symbol"] in frames else None
-                value += tr["qty"] * (close if close is not None else tr["entry_price"])
+                sc = _scale(tr, frames[tr["symbol"]], model) if close is not None else 1.0
+                value += tr["qty"] * (close * sc if close is not None else tr["entry_price"])
         last_equity = value
         equity.append((_date(t_ts), value, _bench_at(bench, t_ts)))
 
     levels = {}
     for i, tr in enumerate(trades):
         if tr["status"] == "open" and (p := plan_of(i)):
-            levels[(tr["symbol"], tr["entry_date"])] = {"stop": p["stop"], "target": p["target"]}
+            lv = {"stop": p["stop"], "target": p["target"], "scale": p["scale"]}
+            levels[(tr["symbol"], tr["entry_date"])] = lv
     return {"trades": trades, "equity": equity, "levels": levels}

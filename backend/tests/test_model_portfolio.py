@@ -170,6 +170,41 @@ def test_disabling_a_strategy_stops_new_entries_only(world, alpha_on):
     assert len(new) == (2 if alpha_on else 0)
 
 
+def test_a_split_after_the_purchase_keeps_the_trade_in_its_own_price_scale(world):
+    """Frames are re-adjusted after a split, so the stored entry is 2x the frame's entry bar after 1:2;
+    the exit walk, the sell price and the daily value must follow the frame, scaled back."""
+    load(ALL)
+    frames.invalidate()
+    f = {"T00": frames.load_frame("T00")}
+    cost = db.get_setting("cost_model")
+    entry = "2026-11-03"
+    held = {"id": 1, "strategy_id": world["a"], "symbol": "T00", "entry_date": entry, "qty": 100,
+            "entry_price": 2 * 200 * 1.001, "exit_date": None, "exit_price": None, "exit_reason": None,
+            "status": "open"}  # fmt: skip
+    out = model.advance(
+        master=f["T00"].index, prev_day=pd.Timestamp(entry), candidates={}, exits={world["a"]: EXITS_A},
+        trades=[held], frames=f, bench=frames.load_benchmark(), model=cost, prev_equity=model.CAPITAL,
+    )  # fmt: skip
+    t = out["trades"][0]
+    assert t["exit_reason"] == "time stop" and t["exit_date"] == "2026-11-09"  # not a false stop
+    assert t["exit_price"] == pytest.approx(2 * 200 * 0.999)
+    day1 = dict((d, v) for d, v, _ in out["equity"])["2026-11-04"]
+    assert day1 == pytest.approx(model.cash_of([held], cost) + 100 * 2 * 200)
+
+
+def test_a_deleted_strategys_position_is_sold_at_the_next_open(world):
+    load(EARLY)
+    run()
+    with db.tx() as c:
+        c.execute("DELETE FROM strategies WHERE id=?", (world["a"],))
+    load(LATE)
+    run()
+    gone = [x for x in trades() if x["strategy_id"] == world["a"]]
+    assert gone and all(x["status"] == "closed" for x in gone)
+    assert {x["exit_reason"] for x in gone} == {"strategy deleted"}
+    assert {x["exit_date"] for x in gone} == {LATE[0]}
+
+
 def test_api_summary_and_paged_trades(world, client):
     load(ALL)
     run()

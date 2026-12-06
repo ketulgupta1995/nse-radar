@@ -114,9 +114,9 @@ def run(ctx: JobContext) -> str | None:
     result["equity"] = [*result_seed, *result["equity"]]
     _save(result, data["trades"], state, started)
     opened = len(result["trades"]) - len(data["trades"])
-    closed = sum(
-        1 for a, b in zip(data["trades"], result["trades"], strict=False) if a["status"] != b["status"]
-    )
+    pairs = zip(data["trades"], result["trades"], strict=False)
+    closed = sum(1 for a, b in pairs if a["status"] != b["status"])  # held before this run, sold now
+    closed += sum(1 for t in result["trades"][len(data["trades"]) :] if t["status"] == "closed")
     return f"{len(result['equity'])} days, {opened} bought, {closed} sold"
 
 

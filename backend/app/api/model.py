@@ -75,6 +75,8 @@ def summary() -> dict:
     for t in open_rows:
         lv = levels.get(f"{t['symbol']}|{t['entry_date']}", {})
         price = last.get(t["symbol"])
+        if price is not None:  # after a split the job's scale keeps the price per share bought
+            price = round(price * lv.get("scale", 1.0), 2)
         item = _trade(t, started, cost)
         item |= {
             "current_price": price, "stop": lv.get("stop"), "target": lv.get("target"),
