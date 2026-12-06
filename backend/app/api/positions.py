@@ -287,13 +287,16 @@ def quick_buy(body: QuickBuy) -> dict:
         plan = c.execute(
             "SELECT strategy_id, plan_entry, plan_stop, plan_target FROM watchlist WHERE symbol=?", (symbol,)
         ).fetchone()
-    stop = plan["plan_stop"] if plan else None
-    target = plan["plan_target"] if plan else None
-    entry = body.entry_price
-    if entry is None:
-        s0 = suggest(symbol)
-        entry = s0["last_close"]
-    s = suggest(symbol, entry, stop)
+        known = c.execute("SELECT 1 FROM symbols WHERE symbol=?", (symbol,)).fetchone() is not None
+    s0 = suggest(symbol, body.entry_price)  # 400 when there is neither a price nor an entry price
+    if s0["last_close"] is None and not known:
+        raise HTTPException(400, f"Unknown symbol {symbol}")
+    entry = body.entry_price if body.entry_price is not None else s0["last_close"]
+    # the plan's levels only where they still make sense for the price actually paid
+    p_stop, p_target = (plan["plan_stop"], plan["plan_target"]) if plan else (None, None)
+    stop = p_stop if p_stop is not None and p_stop < entry else None
+    target = p_target if p_target is not None and p_target > entry else None
+    s = suggest(symbol, entry, stop) if stop is not None else s0
     stop = stop if stop is not None else s["suggested_stop"]
     target = target if target is not None else s["suggested_target"]
     qty = body.qty or s["qty"]

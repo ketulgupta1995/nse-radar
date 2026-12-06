@@ -312,8 +312,41 @@ def save(result: dict, followed: set[str]) -> int:
         db.set_setting(HOME_KEY, home, c)
         if result.get("macro"):
             db.set_setting(MACRO_KEY, result["macro"], c)
+        backfill_plans_once(c)
     frames.invalidate()  # the settings row is memoised
     return len(batch)
+
+
+PLANS_BACKFILLED_KEY = "watchlist_plans_backfilled"  # internal setting (N044)
+
+
+def backfill_plans_once(c) -> int:
+    """Migration 021's backfill, once, after the first build: a database migrated before any
+    `symbol_summary` row existed (the restored local DB, the cloud) had nothing to copy the plans from.
+    Planless watchlist rows get their best firing strategy's plan (best live win rate, then lowest id)."""
+    if c.execute("SELECT 1 FROM settings WHERE key=?", (PLANS_BACKFILLED_KEY,)).fetchone():
+        return 0
+    n = 0
+    rows = c.execute(
+        "SELECT w.symbol, m.data FROM watchlist w JOIN symbol_summary m ON m.symbol = w.symbol "
+        "WHERE w.plan_entry IS NULL"
+    ).fetchall()
+    for r in rows:
+        usable = [
+            s for s in json.loads(r["data"]).get("strategies", [])
+            if None not in [(s.get("plan") or {}).get(k) for k in ("entry", "stop", "target")]
+        ]  # fmt: skip
+        if not usable:
+            continue
+        best = min(usable, key=lambda s: (-((s.get("live") or {}).get("win_rate") or -1), s["id"]))
+        p = best["plan"]
+        c.execute(
+            "UPDATE watchlist SET strategy_id=?, plan_entry=?, plan_stop=?, plan_target=? WHERE symbol=?",
+            (best["id"], p["entry"], p["stop"], p["target"], r["symbol"]),
+        )
+        n += 1
+    db.set_setting(PLANS_BACKFILLED_KEY, n, c)
+    return n
 
 
 # ---- stages (§19.6) ----------------------------------------------------------------------------

@@ -147,3 +147,32 @@ def test_migration_021_backfills_best_plan():
         "SELECT symbol, strategy_id, plan_entry, plan_stop, plan_target, starred, note FROM watchlist")}
     assert rows["A"] == (2, 6, 1, 9, 0, None)  # the strategy with the better live win rate
     assert rows["B"] == (None, None, None, None, 0, "keep") and rows["C"][0] is None
+
+
+def test_quick_buy_ignores_plan_levels_on_the_wrong_side(client):
+    seed()  # AAA closes at 100; bought below the plan's stop: fall back to suggest()
+    client.post("/api/watchlist", json={"symbol": "AAA", "plan": {"entry": 120, "stop": 110, "target": 140}})
+    p = client.post("/api/positions/quick", json={"symbol": "AAA"}).json()
+    assert p["entry_price"] == 100 and p["stop"] == 92 and p["target"] == 140
+
+
+def test_quick_buy_rejects_an_unknown_symbol_even_with_a_price(client):
+    seed()
+    r = client.post("/api/positions/quick", json={"symbol": "NOPE", "entry_price": 50, "qty": 3})
+    assert r.status_code == 400
+
+
+def test_first_build_backfills_plans_once(client):
+    seed()
+    sid = _strategy("breakout")
+    with db.tx() as c:
+        c.execute("INSERT INTO watchlist(symbol, added_at) VALUES ('AAA','2026-10-01T09:00:00+05:30')")
+        summary = {"strategies": [{"id": sid, "live": {"n": 3, "win_rate": 50},
+                                   "plan": {"entry": 100, "stop": 92, "target": 116, "rr": 2}}]}
+        c.execute("INSERT INTO symbol_summary(symbol, as_of, data) VALUES ('AAA','2026-10-28',?)",
+                  (json.dumps(summary),))
+        assert summaries.backfill_plans_once(c) == 1
+        c.execute("UPDATE watchlist SET plan_entry=NULL, plan_stop=NULL, plan_target=NULL")
+        assert summaries.backfill_plans_once(c) == 0  # only once: a cleared plan stays cleared
+    row = client.get("/api/watchlist").json()[0]
+    assert row["plan"] is None
