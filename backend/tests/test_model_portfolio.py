@@ -262,4 +262,4 @@ def test_migration_022_on_a_v21_db():
         c.execute("SELECT id, strategy_id, symbol, entry_date, entry_price, qty, exit_date, exit_price, "
                   "exit_reason, status FROM model_trades")  # fmt: skip
         c.execute("SELECT day, equity, nifty FROM model_equity")
-        assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 22
+        assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION >= 22

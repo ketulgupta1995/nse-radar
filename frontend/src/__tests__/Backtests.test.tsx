@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -10,6 +11,10 @@ import MetricCards from "../components/backtests/MetricCards";
 import WarningsBox from "../components/backtests/WarningsBox";
 import { DEFAULT_EXITS, POSITION_EXITS, SHORT_EXITS, TREND_EXITS, defaultConfig, sortTrades } from "../lib/backtests";
 import Backtests from "../pages/Backtests";
+import { makeQueryClient } from "../lib/query";
+
+/** Pages read through the shared query cache, so every render gets a fresh one. */
+const render = (ui: React.ReactElement) => rtlRender(<QueryClientProvider client={makeQueryClient()}>{ui}</QueryClientProvider>);
 
 vi.mock("../components/backtests/EquityChart", () => ({
   default: () => <div data-testid="chart" />,
@@ -265,9 +270,9 @@ function formAt(url: string) {
   );
 }
 
-test("?screen= preselects the screen and Test from defaults to the holdout setting", async () => {
+test("?strategy= preselects the strategy and Test from defaults to the holdout setting", async () => {
   installGets();
-  formAt("/strategies/backtests/new?screen=3");
+  formAt("/strategies/backtests/new?strategy=3");
   await screen.findByText("Leaders");
   expect((screen.getByDisplayValue("Leaders") as HTMLSelectElement).value).toBe("3");
   expect((screen.getByLabelText("Test from") as HTMLInputElement).value).toBe("2022-01-01");
@@ -289,7 +294,7 @@ test("?from= fills the form from an earlier backtest and bumps the name", async 
 
 test("Train from on or after Test from shows a message and disables submit", async () => {
   installGets();
-  formAt("/strategies/backtests/new?screen=3");
+  formAt("/strategies/backtests/new?strategy=3");
   await screen.findByText("Leaders");
   fireEvent.change(screen.getByLabelText("Train from"), { target: { value: "2023-01-01" } });
   expect(screen.getByRole("alert").textContent).toMatch(/Train from must be earlier/);

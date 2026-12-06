@@ -1,10 +1,15 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { api } from "../api/client";
 import { toast } from "../components/ui/toaster";
 import Alerts from "../pages/Alerts";
+import { makeQueryClient } from "../lib/query";
+
+/** Pages read through the shared query cache, so every render gets a fresh one. */
+const render = (ui: React.ReactElement) => rtlRender(<QueryClientProvider client={makeQueryClient()}>{ui}</QueryClientProvider>);
 
 beforeEach(() => {
   localStorage.clear();

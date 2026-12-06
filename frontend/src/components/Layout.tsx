@@ -1,7 +1,7 @@
 import { Ellipsis, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet, matchPath, useLocation } from "react-router-dom";
-import { NAV_GROUPS, routes } from "@/routes";
+import { routes } from "@/routes";
 import { useTheme } from "@/lib/theme";
 import type { ThemeChoice } from "@/lib/theme";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -158,37 +158,26 @@ export default function Layout() {
           )}
         </button>
 
-        <nav className="flex flex-col gap-3" aria-label="Main">
-          {NAV_GROUPS.map((g) => {
-            const items = nav.filter((r) => r.group === g);
-            if (items.length === 0) return null;
-            return (
-              <div key={g} className="flex flex-col gap-0.5">
-                {!collapsed && (
-                  <div className="px-2 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{g}</div>
-                )}
-                {items.map((r) => (
-                  <NavLink
-                    key={r.path}
-                    to={r.path}
-                    end={r.path === "/"}
-                    title={collapsed ? r.label : undefined}
-                    aria-label={collapsed ? r.label : undefined}
-                    className={({ isActive }) =>
-                      cn(
-                        "flex items-center gap-2 rounded-control px-2 py-1.5 text-sm no-underline",
-                        collapsed && "justify-center",
-                        isActive ? "bg-accent text-accent-foreground" : "text-foreground hover:bg-muted",
-                      )
-                    }
-                  >
-                    {r.icon && <r.icon size={16} aria-hidden="true" />}
-                    {!collapsed && r.label}
-                  </NavLink>
-                ))}
-              </div>
-            );
-          })}
+        <nav className="flex flex-col gap-0.5" aria-label="Main">
+          {nav.map((r) => (
+            <NavLink
+              key={r.path}
+              to={r.path}
+              end={r.path === "/"}
+              title={collapsed ? r.label : undefined}
+              aria-label={collapsed ? r.label : undefined}
+              className={({ isActive }) =>
+                cn(
+                  "flex items-center gap-2 rounded-control px-2 py-1.5 text-sm no-underline",
+                  collapsed && "justify-center",
+                  isActive ? "bg-accent text-accent-foreground" : "text-foreground hover:bg-muted",
+                )
+              }
+            >
+              {r.icon && <r.icon size={16} aria-hidden="true" />}
+              {!collapsed && r.label}
+            </NavLink>
+          ))}
         </nav>
 
         <div className="mt-auto flex flex-col gap-2">

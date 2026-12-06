@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { ApiError, api, browser } from "../api/client";
 import type { AiStatus, CostModel, CustomIndicator, Feed, Me, Settings as S } from "../api/types";
 import Explain from "../components/Explain";
@@ -14,11 +15,15 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCloud } from "@/lib/cloud";
+import { invalidate, useApi } from "@/lib/query";
 import type { CloudInfo } from "@/lib/cloud";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { cn } from "@/lib/utils";
 import { relTime } from "../components/jobs/RunHistory";
+import Jobs from "./Jobs";
+import Sources from "./Sources";
 
 const WEIGHTS: [string, string, string][] = [
   ["rs", "Relative strength", "How much the stock has outperformed the market lately. Higher weight favours recent leaders."],
@@ -88,24 +93,21 @@ function Field({ label, help, children }: { label: string; help?: string; childr
 
 const num = (v: string) => (v === "" ? NaN : Number(v));
 
-export default function Settings() {
-  const [s, setS] = useState<S | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [ai, setAi] = useState<AiStatus | null | "missing">(null);
-  const [backup, setBackup] = useState<string | null>(null);
+function General() {
+  const settingsQ = useApi<S>("/settings");
+  const [draft, setDraft] = useState<S | null>(null); // the form's edits; null until something changes or is saved
+  const s = draft ?? settingsQ.data ?? null;
+  const setS = (v: S) => setDraft(v);
+  const error = settingsQ.error ? (settingsQ.error instanceof ApiError ? settingsQ.error.message : String(settingsQ.error)) : null;
+  const aiQ = useApi<AiStatus>("/ai/status");
+  const ai: AiStatus | null | "missing" = aiQ.isError ? "missing" : (aiQ.data ?? null);
   const { theme, setTheme } = useTheme();
-  const [indicators, setIndicators] = useState<CustomIndicator[]>([]);
+  const indicators = useApi<CustomIndicator[]>("/custom-indicators").data ?? [];
   const [reviewing, setReviewing] = useState<CustomIndicator | null>(null);
   const [indError, setIndError] = useState<string | null>(null);
-  const [authRequired, setAuthRequired] = useState(false);
-  const cloud = useCloud();
 
-  const loadIndicators = useCallback(() => {
-    api
-      .get<CustomIndicator[]>("/custom-indicators")
-      .then(setIndicators)
-      .catch(() => setIndicators([]));
-  }, []);
+  const qc = useQueryClient();
+  const loadIndicators = () => invalidate("/custom-indicators", qc);
   const removeIndicator = (c: CustomIndicator) => {
     setIndError(null);
     api
@@ -114,50 +116,21 @@ export default function Settings() {
       .catch((e) => setIndError(e instanceof ApiError ? e.message : String(e)));
   };
 
-  const load = useCallback(async () => {
-    try {
-      setS(await api.get<S>("/settings"));
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-    loadIndicators();
-    api
-      .get<AiStatus>("/ai/status")
-      .then(setAi)
-      .catch(() => setAi("missing"));
-    api
-      .get<Me>("/me")
-      .then((m) => setAuthRequired(m.auth_required))
-      .catch(() => setAuthRequired(false));
-  }, [load, loadIndicators]);
-
-  const logout = () =>
-    api
-      .post("/logout")
-      .catch(() => undefined)
-      .then(() => browser.go("/login"));
-
   if (error) return <p className="neg">{error}</p>;
   if (!s) return <p className="muted">Loading…</p>;
   const set = <K extends keyof S>(k: K, v: S[K]) => setS({ ...s, [k]: v });
   const save = (keys: (keyof S)[]) => async () => {
     const body: Record<string, unknown> = {};
     keys.forEach((k) => (body[k] = s[k]));
-    setS(await api.put<S>("/settings", body));
+    const saved = await api.put<S>("/settings", body);
+    setS(saved);
+    void invalidate("/settings", qc);
   };
   const total = Object.values(s.score_weights).reduce((a, b) => a + b, 0);
   const providers = ai && ai !== "missing" ? ai.providers : [];
 
   return (
     <div className="settings">
-      <h1>Settings</h1>
-      <p className="muted">
-        Data sources and their priority are on the <Link to="/sources">Sources page</Link>.
-      </p>
-
       <SettingsSection title="Money & risk" onSave={save(["capital_inr", "risk_per_trade_pct", "atr_stop_multiple", "signal_target_atr_multiple", "position_exit_sma", "trail_atr_multiple", "default_time_stop_weeks"])}>
         <Field label="Capital (₹)" help="The money you plan to invest. Position sizes are worked out from this.">
           <Input type="number" value={s.capital_inr} onChange={(e) => set("capital_inr", num(e.target.value))} />
@@ -168,7 +141,7 @@ export default function Settings() {
         <Field label="ATR stop multiple" help="ATR is how much the stock typically moves in a day. A stop 2× ATR below entry gives normal wiggles room.">
           <Input type="number" step="0.5" value={s.atr_stop_multiple} onChange={(e) => set("atr_stop_multiple", num(e.target.value))} />
         </Field>
-        <Field label="Forward-test target (ATRs above entry)" help="Used only to grade logged ideas on the Track record page.">
+        <Field label="Forward-test target (ATRs above entry)" help="Used only to grade logged ideas on the Strategies page.">
           <Input type="number" step="0.5" min={0.5} max={20} value={s.signal_target_atr_multiple} onChange={(e) => set("signal_target_atr_multiple", num(e.target.value))} />
         </Field>
         <Field label="Trend-exit average (days)" help="Warn when an open position closes below this many days' average. 100 matched the best exit in tests. 0 turns it off.">
@@ -181,8 +154,6 @@ export default function Settings() {
           <Input type="number" value={s.default_time_stop_weeks} onChange={(e) => set("default_time_stop_weeks", num(e.target.value))} />
         </Field>
       </SettingsSection>
-
-      <AlertModesCard />
 
       <SettingsSection title="Ranking weights" onSave={save(["score_weights"])}>
         <p className="muted">How much each factor counts when the shortlist is ranked. Only the proportions matter.</p>
@@ -292,7 +263,28 @@ export default function Settings() {
           </Select>
         </Field>
       </section>
+    </div>
+  );
+}
 
+function CloudTab() {
+  const cloud = useCloud();
+  const [backup, setBackup] = useState<string | null>(null);
+  const authRequired = useApi<Me>("/me").data?.auth_required ?? false;
+  const logout = () =>
+    api
+      .post("/logout")
+      .catch(() => undefined)
+      .then(() => browser.go("/login"));
+
+  return (
+    <div className="settings">
+      {cloud.runtime !== "vercel" && (
+        <Card className="settings-section mb-4" aria-label="Cloud">
+          <CardHeader><CardTitle>Cloud</CardTitle></CardHeader>
+          <p className="muted">This copy runs on your own computer, so there is no cloud worker to show.</p>
+        </Card>
+      )}
       <section className="card settings-section">
         <h2>Backup</h2>
         <p className="muted">Saves a copy of the whole database into the data/backups folder.</p>
@@ -321,6 +313,50 @@ export default function Settings() {
           </Button>
         </section>
       )}
+    </div>
+  );
+}
+
+const TABS = [
+  ["general", "General"],
+  ["alerts", "Alerts"],
+  ["jobs", "Jobs"],
+  ["sources", "Sources"],
+  ["cloud", "Cloud"],
+] as const;
+type TabId = (typeof TABS)[number][0];
+
+export default function Settings() {
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("tab");
+  const tab: TabId = TABS.some(([id]) => id === asked) ? (asked as TabId) : "general";
+  const pick = (id: string) =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        if (id === "general") next.delete("tab");
+        else next.set("tab", id);
+        next.delete("job");
+        return next;
+      },
+      { replace: true },
+    );
+
+  return (
+    <div>
+      <h1>Settings</h1>
+      <Tabs value={tab} onValueChange={pick}>
+        <TabsList className="overflow-x-auto">
+          {TABS.map(([id, label]) => (
+            <TabsTrigger key={id} value={id}>{label}</TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="general"><General /></TabsContent>
+        <TabsContent value="alerts"><AlertModesCard /></TabsContent>
+        <TabsContent value="jobs"><Jobs /></TabsContent>
+        <TabsContent value="sources"><Sources /></TabsContent>
+        <TabsContent value="cloud"><CloudTab /></TabsContent>
+      </Tabs>
     </div>
   );
 }

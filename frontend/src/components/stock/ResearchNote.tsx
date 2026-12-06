@@ -116,7 +116,7 @@ export function NoteView({ note }: { note: Note }) {
       <Section title="Peers" help="Other companies in the same line of business, largest first.">
         <DataTable columns={peerColumns()} data={note.peers} getRowId={(p) => p.symbol} emptyTitle="No peers found." />
       </Section>
-      <Section title="Sector" help="How this company's sector has done against the whole market, from the Sectors page.">
+      <Section title="Sector" help="How this company's sector has done against the whole market, on the Markets page.">
         {note.sector.text ? <Line>{note.sector.text}</Line> : <Line><span className="text-muted-foreground">No sector reading available.</span></Line>}
       </Section>
       <Section title="The economy around it" help="The outside things that move this kind of business, and whether each is helping or hurting right now.">

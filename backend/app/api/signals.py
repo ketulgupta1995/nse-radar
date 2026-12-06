@@ -1,4 +1,4 @@
-"""Signal log and track-record summary endpoints (SPEC §16.5)."""
+"""Signal log endpoints (SPEC §16.5): the raw log and the logged-ideas list."""
 
 import json
 
@@ -10,7 +10,6 @@ from app.signals import ideas
 
 router = APIRouter()
 
-MIN_CLOSED = 30
 STRATEGY_SOURCES = ("screen", "strategy")  # "screen" = rows logged before N036
 OUTCOME_COLS = (
     "status", "entry_date", "entry_fill", "gap_pct", "exit_date", "exit_fill", "exit_reason",
@@ -86,39 +85,6 @@ def _add_prices(rows: list[dict]) -> None:
         r["current_price"] = last.get(r["symbol"])
 
 
-def _mean(vals: list[float]) -> float | None:
-    return round(sum(vals) / len(vals), 2) if vals else None
-
-
-def _group(key: str, label: str, kind: str, sigs: list[dict]) -> dict:
-    closed = [s for s in sigs if s["status"] == "closed"]
-
-    def avg(col: str) -> float | None:
-        return _mean([s[col] for s in closed if s[col] is not None])
-
-    wins = sum(1 for s in closed if (s["return_pct"] or 0) > 0)
-    return {
-        "key": key, "label": label, "kind": kind,
-        "n_closed": len(closed),
-        "n_open": sum(1 for s in sigs if s["status"] == "open"),
-        "n_pending": sum(1 for s in sigs if s["status"] == "pending"),
-        "hit_rate_pct": round(wins / len(closed) * 100, 2) if closed else None,
-        "avg_return_pct": avg("return_pct"), "avg_r": avg("r_multiple"),
-        "avg_excess_pct": avg("excess_pct"), "avg_days": avg("days_held"),
-        "enough": len(closed) >= MIN_CLOSED,
-    }  # fmt: skip
-
-
-def _coverage(c) -> dict:
-    d = c.execute("SELECT MIN(as_of) lo, MAX(as_of) hi, COUNT(*) n FROM signal_days").fetchone()
-    first, last = d["lo"], d["hi"]
-    trading = 0
-    if first and last:
-        bench = frames.load_benchmark(first)  # only the logged span is read, not the whole history
-        trading = int(sum(1 for t in bench.index if first <= t.date().isoformat() <= last))
-    return {"first_day": first, "last_day": last, "days_logged": d["n"], "trading_days": trading}
-
-
 def _all_loggings(c, names: bool = True) -> list[dict]:
     """Every logging with its outcome columns (prefixed `o_`) and the company name, oldest first.
     `names=False` skips the symbols join (a row read per logging on Turso) and leaves `name` None."""
@@ -136,56 +102,6 @@ def _all_loggings(c, names: bool = True) -> list[dict]:
         d["exit_date"] = d["o_exit_date"]
         out.append(d)
     return out
-
-
-def _idea_stats(idea: dict) -> dict:
-    """The anchor's outcome, which is what the idea is graded on."""
-    a = idea["anchor"]
-    return {"status": a["status"], "return_pct": a["o_return_pct"], "r_multiple": a["o_r_multiple"],
-            "excess_pct": a["o_excess_pct"], "days_held": a["o_days_held"]}  # fmt: skip
-
-
-@router.get("/signals/summary")
-def summary() -> dict:
-    # changes only when the signal jobs run: reused for a few minutes on Vercel (SPEC §17.2)
-    return frames.memo("signals.summary", _summary)
-
-
-def _summary() -> dict:
-    with db.read() as c:
-        sigs = _all_loggings(c, names=False)  # the summary shows no company names
-        coverage = _coverage(c)
-    grouped = ideas.group_ideas(sigs)
-
-    groups: list[dict] = []
-    by_strategy: dict[int, list[dict]] = {}
-    labels: dict[int, str | None] = {}
-    for s in sigs:  # oldest first, so the last name seen is the newest
-        if s["source"] in STRATEGY_SOURCES:
-            labels[s["strategy_id"]] = s["strategy_name"]
-    for idea in grouped:
-        stats = _idea_stats(idea)
-        for sid in {m["strategy_id"] for m in idea["members"] if m["source"] in STRATEGY_SOURCES}:
-            by_strategy.setdefault(sid, []).append(stats)
-    for sid in sorted(by_strategy):
-        groups.append(
-            _group(f"strategy:{sid}", labels.get(sid) or f"Strategy {sid}", "strategy", by_strategy[sid])
-        )
-
-    ranked = [(ideas.best_rank(i["members"]), _idea_stats(i)) for i in grouped]
-    groups.append(_group("shortlist:rank1-3", "Shortlist #1–3", "rank",
-                         [s for rk, s in ranked if rk is not None and rk <= 3]))  # fmt: skip
-    groups.append(_group("shortlist:rank4-10", "Shortlist #4–10", "rank",
-                         [s for rk, s in ranked if rk is not None and 4 <= rk <= 10]))  # fmt: skip
-
-    scored = [(ideas.best_score(i["members"]), _idea_stats(i)) for i in grouped]
-    scored = [(sc, s) for sc, s in scored if sc is not None]
-    groups.append(_group("band:75+", "Score 75+", "band", [s for sc, s in scored if sc >= 75]))
-    groups.append(_group("band:60-75", "Score 60–75", "band",
-                         [s for sc, s in scored if 60 <= sc < 75]))  # fmt: skip
-    groups.append(_group("band:<60", "Score under 60", "band", [s for sc, s in scored if sc < 60]))
-    return {"groups": groups, "coverage": coverage, "min_closed": MIN_CLOSED,
-            "n_signals": len(sigs), "n_ideas": len(grouped)}  # fmt: skip
 
 
 def _idea_row(idea: dict) -> dict:

@@ -54,7 +54,7 @@ export default function SourceCard({ source: s, onToggle, onSecrets }: Props) {
           .flatMap((c) => c.jobs)
           .map((j) => (
             <span key={j}>
-              <Link to={`/jobs?job=${encodeURIComponent(j)}`}>{j}</Link>{" "}
+              <Link to={"/settings?tab=jobs"}>{j}</Link>{" "}
             </span>
           ))}
       </p>

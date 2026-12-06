@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { DataHealth as Health, JobInfo, JobsResponse, SchedulePatch, SourceInfo } from "../api/types";
 import Explain from "../components/Explain";
@@ -6,9 +7,10 @@ import DataChecks from "../components/jobs/DataChecks";
 import DataHealth from "../components/jobs/DataHealth";
 import JobRow, { JobCard } from "../components/jobs/JobRow";
 import { useCloud } from "@/lib/cloud";
+import { invalidate, useApi } from "@/lib/query";
 import { useIsPhone } from "@/lib/useIsPhone";
 import RunDrawer from "../components/jobs/RunDrawer";
-import RunHistory, { usePoll } from "../components/jobs/RunHistory";
+import RunHistory from "../components/jobs/RunHistory";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,45 +30,30 @@ function sourceOff(jobs: JobInfo[]): boolean {
 export default function Jobs() {
   const phone = useIsPhone();
   const { runtime } = useCloud();
-  const [data, setData] = useState<JobsResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [openRun, setOpenRun] = useState<number | null>(null);
   const [historyKey, setHistoryKey] = useState(0);
   const [tab, setTab] = useState<"jobs" | "checks">("jobs");
-  const [health, setHealth] = useState<Health | null>(null);
-  const [labels, setLabels] = useState<Record<string, string>>({});
-
-  const loadHealth = useCallback(async () => {
-    try {
-      setHealth(await api.get<Health>("/data/health"));
-      const sources = await api.get<SourceInfo[]>("/sources");
-      setLabels(Object.fromEntries(sources.map((s) => [s.name, s.label])));
-    } catch {
-      /* the health strip is optional */
-    }
-  }, []);
-  useEffect(() => {
-    void loadHealth();
-  }, [loadHealth]);
-
-  const load = useCallback(async () => {
-    try {
-      setData(await api.get<JobsResponse>("/jobs"));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
-    }
-  }, []);
-  const anyRunning = data?.jobs.some((j) => j.running) ?? false;
-  usePoll(load, anyRunning ? 5000 : 30000);
+  const [actError, setActError] = useState<string | null>(null);
+  const jobsQ = useApi<JobsResponse>("/jobs", {
+    refetchInterval: (q) => (q.state.data?.jobs.some((j) => j.running) ? 5000 : 30000),
+  });
+  const data = jobsQ.data ?? null;
+  const health = useApi<Health>("/data/health").data ?? null;
+  const sourceList = useApi<SourceInfo[]>("/sources").data;
+  const labels = useMemo(() => Object.fromEntries((sourceList ?? []).map((s) => [s.name, s.label])), [sourceList]);
+  const loadError = jobsQ.error ? (jobsQ.error instanceof ApiError ? jobsQ.error.message : String(jobsQ.error)) : null;
+  const error = actError ?? loadError;
+  const qc = useQueryClient();
+  const loadHealth = () => invalidate("/data/health", qc);
+  const load = () => invalidate("/jobs", qc);
 
   async function act(fn: () => Promise<unknown>, done?: string) {
     try {
       await fn();
-      setError(null);
+      setActError(null);
       if (done) toast.success(done);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setActError(e instanceof ApiError ? e.message : String(e));
     }
     setHistoryKey((k) => k + 1);
     await load();
@@ -89,7 +76,7 @@ export default function Jobs() {
 
   return (
     <div>
-      <h1>Jobs</h1>
+      <h2>Jobs</h2>
       {runtime === "vercel" && (
         <p className="muted">
           Jobs run in the cloud worker (GitHub Actions), twice a day on schedule and within a couple of minutes when you press Run now.

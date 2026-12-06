@@ -1,4 +1,5 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -7,6 +8,10 @@ import type { Backtest, ExitDefInfo, MetricSet, Strategy } from "../api/types";
 import BacktestForm from "../components/backtests/BacktestForm";
 import Backtests from "../pages/Backtests";
 import { setPhone } from "./phone";
+import { makeQueryClient } from "../lib/query";
+
+/** Pages read through the shared query cache, so every render gets a fresh one. */
+const render = (ui: React.ReactElement) => rtlRender(<QueryClientProvider client={makeQueryClient()}>{ui}</QueryClientProvider>);
 
 vi.mock("../components/backtests/EquityChart", () => ({
   default: () => <div data-testid="chart" />,

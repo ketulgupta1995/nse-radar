@@ -8,9 +8,9 @@ import Settings from "../pages/Settings";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { makeQueryClient } from "../lib/query";
 
-const Wrapped = () => (
+const Wrapped = ({ at = "/settings" }: { at?: string }) => (
   <QueryClientProvider client={makeQueryClient()}>
-    <MemoryRouter><Settings /></MemoryRouter>
+    <MemoryRouter initialEntries={[at]}><Settings /></MemoryRouter>
   </QueryClientProvider>
 );
 
@@ -85,12 +85,12 @@ test("log out button shows only when the password gate is on", async () => {
   vi.spyOn(api, "get").mockImplementation((path: string) =>
     path === "/settings" ? Promise.resolve(settings) : path === "/me" ? Promise.resolve(me) : Promise.reject(new ApiError(404, "nope")),
   );
-  render(<Wrapped />);
-  await waitFor(() => expect(screen.getByText("Money & risk")).toBeTruthy());
+  render(<Wrapped at="/settings?tab=cloud" />);
+  await waitFor(() => expect(screen.getByText("Back up now")).toBeTruthy());
   expect(screen.queryByText("Log out")).toBeNull();
   cleanup();
   me.auth_required = true;
-  render(<Wrapped />);
+  render(<Wrapped at="/settings?tab=cloud" />);
   await waitFor(() => expect(screen.getByText("Log out")).toBeTruthy());
 });
 
@@ -99,7 +99,7 @@ test("on Vercel 'Back up now' says backups run in the cloud worker (409)", async
     path === "/settings" ? Promise.resolve(settings) : Promise.reject(new ApiError(404, "nope")),
   );
   vi.spyOn(api, "post").mockRejectedValue(new ApiError(409, "Backups run weekly in the cloud worker"));
-  render(<Wrapped />);
+  render(<Wrapped at="/settings?tab=cloud" />);
   fireEvent.click(await screen.findByText("Back up now"));
   expect((await screen.findByRole("status")).textContent).toBe("Backups run weekly in the cloud worker");
 });
@@ -116,7 +116,7 @@ test("alerts card: picking a mode PUTs alert_mode and the comparison table rende
         : Promise.reject(new ApiError(404, "nope")),
   );
   const put = vi.spyOn(api, "put").mockResolvedValue(settings);
-  render(<Wrapped />);
+  render(<Wrapped at="/settings?tab=alerts" />);
   await waitFor(() => expect(screen.getByRole("table", { name: "Alert mode comparison" })).toBeTruthy());
   const table = screen.getByRole("table", { name: "Alert mode comparison" });
   expect(table.querySelectorAll("tbody tr").length).toBe(6);
@@ -126,4 +126,34 @@ test("alerts card: picking a mode PUTs alert_mode and the comparison table rende
   const card = radio.closest(".settings-section") as HTMLElement;
   fireEvent.click(Array.from(card.querySelectorAll("button")).find((b) => b.textContent === "Save") as HTMLButtonElement);
   await waitFor(() => expect(put).toHaveBeenCalledWith("/settings", { alert_mode: "agreement" }));
+});
+
+test("Settings has five tabs; ?tab= picks one, General is the default, an unknown tab falls back to General", async () => {
+  vi.spyOn(api, "get").mockImplementation((path: string) =>
+    path === "/settings" ? Promise.resolve(settings) : Promise.reject(new ApiError(404, "nope")),
+  );
+  render(<Wrapped />);
+  const tabs = screen.getAllByRole("tab");
+  expect(tabs.map((t) => t.textContent)).toEqual(["General", "Alerts", "Jobs", "Sources", "Cloud"]);
+  expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+  await waitFor(() => expect(screen.getByText("Money & risk")).toBeTruthy());
+  cleanup();
+  render(<Wrapped at="/settings?tab=nonsense" />);
+  await waitFor(() => expect(screen.getByText("Money & risk")).toBeTruthy());
+  cleanup();
+  render(<Wrapped at="/settings?tab=sources" />);
+  expect(screen.getAllByRole("tab")[3].getAttribute("aria-selected")).toBe("true");
+  expect(await screen.findByRole("heading", { name: "Sources" })).toBeTruthy();
+  expect(screen.queryByText("Money & risk")).toBeNull();
+});
+
+test("clicking a tab switches the page and puts the tab in the URL", async () => {
+  vi.spyOn(api, "get").mockImplementation((path: string) =>
+    path === "/settings" ? Promise.resolve(settings) : Promise.resolve([]),
+  );
+  render(<Wrapped />);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Alerts" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Alerts" }));
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Alerts" }).getAttribute("aria-selected")).toBe("true"));
+  expect(screen.queryByText("Money & risk")).toBeNull();
 });

@@ -1,10 +1,10 @@
-import { X } from "lucide-react";
+import { FlaskConical, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "@/api/client";
-import type { SymbolInfo } from "@/api/types";
+import type { Strategy, SymbolInfo } from "@/api/types";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useApi } from "@/lib/query";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { routes } from "@/routes";
 
@@ -14,7 +14,7 @@ export default function CommandPalette() {
   const phone = useIsPhone();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
+  const [term, setTerm] = useState(""); // the search text, after a short pause in typing
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -28,42 +28,26 @@ export default function CommandPalette() {
   }, []);
 
   useEffect(() => {
-    const term = q.trim();
-    if (!term) {
-      setSymbols([]);
-      return;
-    }
-    let stale = false;
-    const t = setTimeout(() => {
-      api
-        .get<SymbolInfo[]>(`/symbols/search?q=${encodeURIComponent(term)}`)
-        .then((r) => {
-          if (!stale) setSymbols(r);
-        })
-        .catch(() => {
-          if (!stale) setSymbols([]);
-        });
-    }, 200);
-    return () => {
-      stale = true;
-      clearTimeout(t);
-    };
+    const t = setTimeout(() => setTerm(q.trim()), q.trim() ? 200 : 0);
+    return () => clearTimeout(t);
   }, [q]);
+
+  const found = useApi<SymbolInfo[]>(open && term ? `/symbols/search?q=${encodeURIComponent(term)}` : null);
+  const symbols = term && !found.isError ? (found.data ?? []) : [];
+  const strategyList = useApi<Strategy[]>(open ? "/strategies" : null).data ?? [];
 
   const close = (o: boolean) => {
     setOpen(o);
-    if (!o) {
-      setQ("");
-      setSymbols([]);
-    }
+    if (!o) setQ("");
   };
   const go = (path: string) => {
     close(false);
     nav(path);
   };
 
-  const term = q.trim().toLowerCase();
-  const pages = routes.filter((r) => r.nav && (!term || r.label.toLowerCase().includes(term)));
+  const needle = q.trim().toLowerCase();
+  const pages = routes.filter((r) => r.nav && (!needle || r.label.toLowerCase().includes(needle)));
+  const strategies = strategyList.filter((s) => !needle || s.name.toLowerCase().includes(needle)).slice(0, needle ? 8 : 5);
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -116,6 +100,16 @@ export default function CommandPalette() {
                   <CommandItem key={r.path} value={`page-${r.path}`} onSelect={() => go(r.path)}>
                     {r.icon && <r.icon size={16} aria-hidden="true" />}
                     {r.label}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+            {strategies.length > 0 && (
+              <CommandGroup heading="Strategies">
+                {strategies.map((s) => (
+                  <CommandItem key={s.id} value={`strategy-${s.id}`} onSelect={() => go(`/strategies/${s.id}`)}>
+                    <FlaskConical size={16} aria-hidden="true" />
+                    {s.name}
                   </CommandItem>
                 ))}
               </CommandGroup>

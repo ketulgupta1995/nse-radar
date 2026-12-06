@@ -2,7 +2,7 @@ import { NavLink } from "react-router-dom";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import type { ThemeChoice } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import { NAV_GROUPS, routes } from "@/routes";
+import { routes } from "@/routes";
 
 interface Props {
   open: boolean;
@@ -22,32 +22,23 @@ export default function MoreSheet({ open, onOpenChange, theme, onToggleTheme }: 
       >
         <DialogTitle className="px-2 pb-2 text-base font-semibold">More</DialogTitle>
         <DialogDescription className="sr-only">Other pages and the theme</DialogDescription>
-        <nav className="flex flex-col gap-3" aria-label="More pages">
-          {NAV_GROUPS.map((g) => {
-            const group = items.filter((r) => r.group === g);
-            if (group.length === 0) return null;
-            return (
-              <div key={g} className="flex flex-col gap-0.5">
-                <div className="px-2 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{g}</div>
-                {group.map((r) => (
-                  <NavLink
-                    key={r.path}
-                    to={r.path}
-                    onClick={() => onOpenChange(false)}
-                    className={({ isActive }) =>
-                      cn(
-                        "flex min-h-11 items-center gap-3 rounded-control px-2 text-sm no-underline",
-                        isActive ? "bg-accent text-accent-foreground" : "text-foreground hover:bg-muted",
-                      )
-                    }
-                  >
-                    {r.icon && <r.icon size={18} aria-hidden="true" />}
-                    {r.label}
-                  </NavLink>
-                ))}
-              </div>
-            );
-          })}
+        <nav className="flex flex-col gap-0.5" aria-label="More pages">
+          {items.map((r) => (
+            <NavLink
+              key={r.path}
+              to={r.path}
+              onClick={() => onOpenChange(false)}
+              className={({ isActive }) =>
+                cn(
+                  "flex min-h-11 items-center gap-3 rounded-control px-2 text-sm no-underline",
+                  isActive ? "bg-accent text-accent-foreground" : "text-foreground hover:bg-muted",
+                )
+              }
+            >
+              {r.icon && <r.icon size={18} aria-hidden="true" />}
+              {r.label}
+            </NavLink>
+          ))}
         </nav>
         <button
           type="button"

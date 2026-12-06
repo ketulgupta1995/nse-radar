@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Explain from "@/components/Explain";
-import Num, { type NumKind } from "@/components/Num";
+import Num, { formatNum, type NumKind } from "@/components/Num";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -10,6 +10,8 @@ interface Props {
   digits?: number;
   /** Change shown under the value, as percent points, coloured by sign (price direction only). */
   delta?: number | null;
+  /** "fear" for a gauge where a rise is bad news (India VIX): no green or red, a rise is shown in the warning colour. */
+  deltaTone?: "price" | "fear";
   sub?: ReactNode;
   /** Plain-language help for the number. */
   explain?: string;
@@ -18,7 +20,7 @@ interface Props {
 }
 
 /** A label, one big number, an optional change and a small line under it. A button when `onClick` is set. */
-export function Tile({ label, value, kind, digits, delta, sub, explain, onClick, className }: Props) {
+export function Tile({ label, value, kind, digits, delta, deltaTone = "price", sub, explain, onClick, className }: Props) {
   const body = (
     <>
       <span className="block text-xs text-muted-foreground">
@@ -30,7 +32,11 @@ export function Tile({ label, value, kind, digits, delta, sub, explain, onClick,
       </span>
       {delta !== undefined ? (
         <span className="block text-sm">
-          <Num value={delta} kind="pct" delta={delta} />
+          {deltaTone === "fear" ? (
+            <span className={cn("num", delta != null && delta > 0 && "text-warning")}>{formatNum(delta, "pct")}</span>
+          ) : (
+            <Num value={delta} kind="pct" delta={delta} />
+          )}
         </span>
       ) : null}
       {sub ? <span className="block text-xs text-muted-foreground">{sub}</span> : null}

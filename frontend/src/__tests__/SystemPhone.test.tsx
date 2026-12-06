@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -11,9 +11,14 @@ import { setPhone } from "./phone";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { makeQueryClient } from "../lib/query";
 
-const Wrapped = () => (
+const Wrapped = ({ at = "/settings?tab=cloud" }: { at?: string }) => (
   <QueryClientProvider client={makeQueryClient()}>
-    <MemoryRouter><Settings /></MemoryRouter>
+    <MemoryRouter initialEntries={[at]}><Settings /></MemoryRouter>
+  </QueryClientProvider>
+);
+const inQuery = (ui: React.ReactElement) => (
+  <QueryClientProvider client={makeQueryClient()}>
+    <MemoryRouter>{ui}</MemoryRouter>
   </QueryClientProvider>
 );
 
@@ -64,21 +69,21 @@ const CLOUD_LINE = /Jobs run in the cloud worker/;
 
 test("phone jobs show a card with Run now, and the cloud line only on vercel", async () => {
   gets({ runtime: "vercel" });
-  render(<MemoryRouter><Jobs /></MemoryRouter>);
+  render(inQuery(<Jobs />));
   expect(await screen.findByTestId("job-card")).toBeTruthy();
   expect(screen.getByText("Run now")).toBeTruthy();
   expect(screen.getByLabelText("Enable Fetch prices")).toBeTruthy();
   expect(await screen.findByText(CLOUD_LINE)).toBeTruthy();
   cleanup();
   gets({ runtime: "local" });
-  render(<MemoryRouter><Jobs /></MemoryRouter>);
+  render(inQuery(<Jobs />));
   await screen.findByTestId("job-card");
   expect(screen.queryByText(CLOUD_LINE)).toBeNull();
 });
 
 test("phone sources show a card with up/down buttons", async () => {
   gets({ runtime: "local" });
-  render(<MemoryRouter><Sources /></MemoryRouter>);
+  render(inQuery(<Sources />));
   expect(await screen.findByText("NSE Official", { selector: "h3" })).toBeTruthy();
   expect(await screen.findByLabelText("Move NSE Official up in bars")).toBeTruthy();
 });
@@ -99,15 +104,15 @@ test("Cloud section shows only on vercel, with counts and the missing-token warn
   cleanup();
   gets({ runtime: "local" });
   render(<Wrapped />);
-  await waitFor(() => expect(screen.getByText("Money & risk")).toBeTruthy());
-  expect(screen.queryByText("Cloud")).toBeNull();
+  expect(await screen.findByText(/no cloud worker to show/)).toBeTruthy();
+  expect(screen.queryByText(/Jobs waiting to start/)).toBeNull();
 });
 
 test("a source fed by the laptop relay shows when it last ran", async () => {
   gets({ runtime: "local" }, {
     "/sources": [{ ...source, enabled: false, relay: { at: "2026-12-06T20:15:00+05:30", ok: 498, failed: 2, error: null } }],
   });
-  render(<MemoryRouter><Sources /></MemoryRouter>);
+  render(inQuery(<Sources />));
   const line = await screen.findByTestId("relay-line");
   expect(line.textContent).toMatch(/Laptop relay: last run 2026-12-06 20:15/);
   expect(line.textContent).toMatch(/498 ok · 2 failed/);

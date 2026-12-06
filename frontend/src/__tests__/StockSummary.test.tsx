@@ -161,6 +161,13 @@ test("?peek=TRENT opens the panel; closing removes the param", async () => {
   expect(screen.getByTestId("where").textContent).toBe("/ideas?x=1");
 });
 
+test("the panel's Ask Claude goes to the full page with its Ask panel open", async () => {
+  mount(<StockPeek />, "/ideas?peek=TRENT");
+  const panel = await screen.findByRole("dialog");
+  fireEvent.click(await within(panel).findByRole("button", { name: /Ask Claude/ }));
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/stock/TRENT?ask=1"));
+});
+
 test("a plain click on a stock link opens the panel; a modified click navigates", async () => {
   mount(<><Row sym="TRENT" /><StockPeek /></>, "/ideas");
   const link = screen.getByRole("link", { name: "TRENT" });

@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field, ValidationError
 
 from app import db, timeutil
-from app.analytics import rules, score, strategies
+from app.analytics import rules, strategies
 from app.api import signals as signals_api
 from app.backtest.engine import BacktestConfig
 from app.jobs import runner
@@ -268,26 +268,3 @@ def _cursor(raw: str | None) -> tuple[str, int] | None:
         return as_of, int(sid)
     except ValueError:
         raise HTTPException(400, "bad cursor") from None
-
-
-@router.get("/strategies/{strategy_id}/results")
-def strategy_results(strategy_id: int) -> list[dict]:
-    with db.tx() as c:
-        _get(c, strategy_id)
-        rows = c.execute(
-            "SELECT r.symbol, s.name, r.values_json, r.first_seen FROM strategy_results r "
-            "LEFT JOIN symbols s ON s.symbol = r.symbol WHERE r.strategy_id=? ORDER BY r.symbol",
-            (strategy_id,),
-        ).fetchall()
-    ranked = {c["symbol"]: c for c in score.score_candidates()} if rows else {}
-    return [
-        {
-            "symbol": r["symbol"],
-            "name": r["name"],
-            "values": json.loads(r["values_json"]),
-            "first_seen": r["first_seen"],
-            "score": ranked[r["symbol"]]["score"] if r["symbol"] in ranked else None,
-            "reasons": ranked[r["symbol"]]["reasons"] if r["symbol"] in ranked else None,
-        }
-        for r in rows
-    ]

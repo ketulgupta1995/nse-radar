@@ -140,15 +140,3 @@ def world(client, monkeypatch):
     yield sid
     registry.clear()
     frames.invalidate()
-
-
-def test_shortlist_and_results_api(world, client):
-    short = client.get("/api/shortlist?limit=1").json()
-    assert len(short) == 1 and short[0]["symbol"] == "UP"
-    assert set(short[0]) >= {"symbol", "name", "score", "components", "reasons", "screens", "last_close"}
-    res = client.get(f"/api/strategies/{world}/results").json()
-    by = {r["symbol"]: r for r in res}
-    assert by["UP"]["score"] > by["FLAT"]["score"] and by["UP"]["reasons"]
-    comps = client.get("/api/score/components").json()
-    assert [c["name"] for c in comps] == ["rs", "trend", "fundamentals", "backtest"]
-    assert comps[0]["weight"] == 30

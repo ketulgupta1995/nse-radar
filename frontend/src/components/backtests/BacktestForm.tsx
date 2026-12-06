@@ -39,7 +39,7 @@ export default function BacktestForm({ onStarted, onBatchStarted, onCancel }: Pr
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [params] = useSearchParams();
-  const screenParam = params.get("screen");
+  const strategyParam = params.get("strategy");
   const fromParam = params.get("from");
 
   useEffect(() => {
@@ -61,14 +61,14 @@ export default function BacktestForm({ onStarted, onBatchStarted, onCancel }: Pr
           }
         } else {
           setCfg(defaultConfig(holdout, st?.capital_inr || undefined));
-          const wanted = s.find((x) => String(x.id) === screenParam);
+          const wanted = s.find((x) => String(x.id) === strategyParam);
           if (wanted) setEntry(String(wanted.id));
           else if (s.length) setEntry(String(s[0].id));
         }
         setReady(true);
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
-  }, [screenParam, fromParam]);
+  }, [strategyParam, fromParam]);
 
   const patch = (p: Partial<typeof cfg>) => setCfg((c) => ({ ...c, ...p }));
   const entryRule = entry === CUSTOM ? rule : (screens.find((s) => String(s.id) === entry)?.entry_rule ?? rule);
@@ -128,7 +128,7 @@ export default function BacktestForm({ onStarted, onBatchStarted, onCancel }: Pr
       <h3>When to buy</h3>
       <label>
         Entry rule
-        <Explain text="The buy signal. Pick a screen you saved, or build a rule here. A stock is bought the morning after its rule turns true." />{" "}
+        <Explain text="The buy signal. Pick a strategy you saved, or build a rule here. A stock is bought the morning after its rule turns true." />{" "}
         <Select value={entry} onChange={(e) => setEntry(e.target.value)}>
           {screens.map((s) => (
             <option key={s.id} value={s.id}>{s.name}</option>

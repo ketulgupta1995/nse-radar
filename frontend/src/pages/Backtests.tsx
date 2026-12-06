@@ -17,6 +17,7 @@ import { DataTable } from "@/components/ui/data-table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCloud } from "@/lib/cloud";
+import { useApi } from "@/lib/query";
 import { whenVisible } from "@/lib/visible";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { toast } from "@/components/ui/toaster";
@@ -34,12 +35,10 @@ const suffix = (b: BacktestListItem) =>
   b.kind === "explore" ? <span className="text-muted-foreground"> (training)</span> : null;
 
 function List({ onNew }: { onNew: () => void }) {
-  const [items, setItems] = useState<BacktestListItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [all, setAll] = useState(false);
-  useEffect(() => {
-    api.get<BacktestListItem[]>(all ? "/backtests?limit=5000" : "/backtests").then(setItems).catch((e) => setError(msg(e)));
-  }, [all]);
+  const list = useApi<BacktestListItem[]>(all ? "/backtests?limit=5000" : "/backtests", { refetchOnMount: "always" }); // runs change while away
+  const items = list.data ?? null;
+  const error = list.error ? msg(list.error) : null;
   const phone = useIsPhone();
   const { runtime } = useCloud();
   const columns = useMemo<ColumnDef<BacktestListItem>[]>(

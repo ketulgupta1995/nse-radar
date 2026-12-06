@@ -49,12 +49,9 @@ never appear in `GET /api/settings`.
 | `/api/fundamentals/{sym}` | one stock's fundamentals, quarters, snapshots | 7 | light | as local |
 | `/api/research-note/{sym}` | symbol, merged fundamentals, last quarters, classification, peers (one query), `sector_snapshot` setting, one stock frame, the benchmark and three stored index series (INDIA VIX, BRENT, USDINR) → rule-based note (N032) | 44 | light (one frame) | as local. Computed on request, nothing saved |
 | `/api/strategies` | strategies (one table, N036), result counts, last-run setting | 6 | light | as local |
-| `/api/strategies/{id}/results` | the strategy's results + the shortlist score | 15 | light (was 168: one frame per candidate) | score from the snapshot (below) |
 | `/api/strategies/{id}/signals` | one strategy's logged and replayed signals with outcomes, paged by cursor (N037); `GET /api/strategies` also reads the `strategy_records` setting | 6 | light | as local; uses `signals_strategy` index |
 | `/api/model/summary` | `model_equity` (one row per day, about 250 a year), open `model_trades` joined to strategy and symbol names, closed trades (for win rate), the `model_portfolio` and `cost_model` settings, latest closes of the open stocks (batched key seeks) (N046) | ~7 | light | as local; empty until the first `model_portfolio` run |
 | `/api/model/trades` | closed `model_trades` joined to names, paged by cursor `"<exit_date>|<id>"` (N046) | 3 | light | as local; uses `model_trades_status` |
-| `/api/shortlist` | screen results, backtest excess, candidates' fundamentals and names, next results | 14 | light (was 108) | price columns come from the snapshot `score_prices`, which `strategies_run` saves after every run. Weights, enabled strategies, fundamentals and backtest excess are read live. Empty until the first `strategies_run` in the cloud. Fundamentals and names are now read for candidates only (both modes) |
-| `/api/score/components` | settings | 4 | light | as local |
 | `/api/watchlist` | watchlist rows (plan, star, stage) + latest close + close on the day added | 10 | light (was 65: one frame per stock) | `frames.latest_closes` / `frames.closes_on`: one key-seek statement for all stocks and all bars sources, adjusted for later splits |
 | `/api/positions` (open) | positions, entry checklists, next results, latest closes | 13 | light (was 89) | entry checklists read in one query (was one per position); batched closes |
 | `/api/positions?status=closed` | closed positions, their checklists | 4 | light | as local |
@@ -74,10 +71,8 @@ never appear in `GET /api/settings`.
 | `/api/backtests/batch/{run_id}` | two queries: the batch's explore rows (metrics JSON only) and their `final` children (N034) | 5 | light | as local |
 | `/api/backtests/batch/{run_id}/walk-forward` | one query: the batch's `backtests` rows (trades JSON, up to 25) | 2 | light | as local; pure arithmetic over stored trades, no frames (N028) |
 | `/api/ideas` | one `settings` row (`swing_radar`; plus `home_snapshot` for the regime when there are forming rows) and one join of `symbol_summary` with `symbols` (flagged stocks plus forming radar symbols), filtered in Python (N043) | 4 | light | as local; no frames are loaded |
-| `/api/swing/radar` | one `settings` row (`swing_radar`, written by the job; N025) | 1 | light | as local |
 | `/api/sectors`, `/api/sectors/{name}` | one `settings` row (`sector_snapshot`, written by the job; N030) | 1 | light | as local; the name may hold spaces and `&` (URL-encoded) |
 | `/api/signals` | signals page (limit 200) + latest close per stock | 7 | light (was 84: one frame per stock) | batched closes |
-| `/api/signals/summary` | every signal with its outcome, benchmark dates | 9 | light | as local. Reads the whole signal log in one statement: fine at today's size, revisit past ~50k signals |
 | `/api/signals/ideas` | every signal grouped into ideas, latest close for the page | 6 | light (was 73) | batched closes. Same whole-log note as above |
 | `/api/settings` | one statement per setting | 22 | light | as local |
 | `/api/custom-indicators` | `custom_indicators` | 4 | light | as local (static check only, never run) |
@@ -110,7 +105,7 @@ never appear in `GET /api/settings`.
 
 | Key | Written by | Read by (Vercel) | Shape |
 |---|---|---|---|
-| `score_prices` | `strategies_run`, after every run (`score.save_prices`) | shortlist, dashboard, strategy results | `{"at", "prices": {symbol: {close, rs63, rs126, sma50, sma200, sma_slope, pct_from_high}}}` |
+| `score_prices` | `strategies_run`, after every run (`score.save_prices`) | the ranking in `signals_track` (no route reads it now) | `{"at", "prices": {symbol: {close, rs63, rs126, sma50, sma200, sma_slope, pct_from_high}}}` |
 | `strategy_records` | `signals_track`, `backtests_weekly`, `signals_replay` (`signals.track.save_records`) | `GET /api/strategies` (`record`) | `{"at", "records": {strategy_id: {live, bt12, bt4y, wf}}}` (SPEC §19.2) |
 | `home_snapshot` | `summaries_build` (`analytics.summaries.save`, together with the `symbol_summary` table) | `GET /api/home` | `{at, as_of, regime, plan, leaders, laggards, sectors, changed_overnight}` (SPEC §19.4, §19.5) |
 | `model_portfolio` | `model_portfolio` job (`signals_track` follow-up) | `GET /api/model/summary`, `/api/model/trades` | `{started, levels: {"SYMBOL|entry_date": {stop, target}}}` (SPEC §19.7); `started` = day of the first run, earlier trades read as replayed |

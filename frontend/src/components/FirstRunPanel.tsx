@@ -109,7 +109,7 @@ export default function FirstRunPanel({ reloadKey, onStarted }: Props) {
         {step(s.days >= MIN_TRADING_DAYS, s.barsJob, `2. Load recent prices (${s.days} of ${MIN_TRADING_DAYS} days so far)`)}
         <li>
           <span aria-hidden="true">⏳</span> 3. Price history and fundamentals fill in by themselves over the next
-          days. Leave the app running and watch it on the <Link to="/jobs">Jobs page</Link>.
+          days. Leave the app running and watch it under <Link to="/settings?tab=jobs">Settings, Jobs</Link>.
         </li>
       </ol>
       {error && <p className="neg" role="alert">{error}</p>}

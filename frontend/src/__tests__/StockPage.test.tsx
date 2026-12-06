@@ -43,10 +43,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const page = () =>
+const page = (url = "/stock/TCS") =>
   render(
     <QueryClientProvider client={makeQueryClient()}>
-      <MemoryRouter initialEntries={["/stock/TCS"]}>
+      <MemoryRouter initialEntries={[url]}>
         <Routes><Route path="/stock/:symbol" element={<Stock />} /></Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -134,6 +134,12 @@ test("one Ask Claude button opens the panel with Brief and Draft thesis", async 
   await screen.findByText("TCS");
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: /Ask Claude/ }));
+  const panel = await screen.findByRole("dialog");
+  expect(within(panel).getByLabelText("Ask Claude", { selector: "section" })).toBeTruthy();
+});
+
+test("?ask=1 opens the Ask Claude panel at once (the side panel's button lands here)", async () => {
+  page("/stock/TCS?ask=1");
   const panel = await screen.findByRole("dialog");
   expect(within(panel).getByLabelText("Ask Claude", { selector: "section" })).toBeTruthy();
 });

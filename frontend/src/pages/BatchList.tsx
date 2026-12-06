@@ -1,20 +1,19 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, api } from "../api/client";
+import { ApiError } from "../api/client";
 import type { BatchSummary } from "../api/types";
 import Explain from "../components/Explain";
 import Num from "../components/Num";
 import { DataTable } from "@/components/ui/data-table";
+import { useApi } from "@/lib/query";
 
 const progress = (b: BatchSummary) => `${b.done}/${b.total}`;
 
 export default function BatchList() {
-  const [items, setItems] = useState<BatchSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    api.get<BatchSummary[]>("/backtests/batches").then(setItems).catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
-  }, []);
+  const q = useApi<BatchSummary[]>("/backtests/batches", { refetchOnMount: "always" });
+  const items = q.data ?? null;
+  const error = q.error ? (q.error instanceof ApiError ? q.error.message : String(q.error)) : null;
   const columns = useMemo<ColumnDef<BatchSummary>[]>(
     () => [
       { id: "name", header: "Batch", meta: { phone: "title" }, accessorFn: (b) => b.name, cell: ({ row }) => <Link to={`/strategies/backtests/batch/${row.original.run_id}`}>{row.original.name}</Link> },

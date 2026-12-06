@@ -10,7 +10,7 @@ from typing import Any
 
 from app import config, timeutil
 
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 MIGRATIONS_DIR = Path(__file__).with_name("migrations")
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 PRESETS_DIR = Path(__file__).with_name("presets")

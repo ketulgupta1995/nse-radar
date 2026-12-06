@@ -62,7 +62,7 @@ export default function StatusIndicator({ compact = false }: { compact?: boolean
     const cls = "flex min-h-10 items-center gap-1.5 whitespace-nowrap text-xs no-underline";
     if (status?.updating)
       return (
-        <Link to="/jobs" className={`${cls} text-foreground`} title={full} aria-label={full}>
+        <Link to="/settings?tab=jobs" className={`${cls} text-foreground`} title={full} aria-label={full}>
           <Dot className="animate-pulse bg-warning" />
           Updating
         </Link>
@@ -79,7 +79,7 @@ export default function StatusIndicator({ compact = false }: { compact?: boolean
     const run = status.background.running;
     const progress = run?.total ? ` ${run.done}/${run.total}` : "";
     return (
-      <Link to="/jobs" className="status-indicator updating">
+      <Link to="/settings?tab=jobs" className="status-indicator updating">
         Updating{run ? `: ${nice(run.job)}${progress}` : ""}…
       </Link>
     );

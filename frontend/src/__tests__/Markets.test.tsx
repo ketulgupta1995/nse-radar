@@ -67,7 +67,10 @@ function mock() {
       return Promise.resolve({
         leaders: [board("AAA", "Banks"), board("OIL1", NAME)], laggards: [board("ZZZ", "Banks")],
       });
-    if (path.startsWith("/research/reports")) return Promise.resolve([report("1", "Alpha", "Banks"), report("2", "Beta", NAME)]);
+    if (path.startsWith("/research/reports")) {
+      const wanted = new URLSearchParams(path.split("?")[1]).get("sector"); // the server filters
+      return Promise.resolve([report("1", "Alpha", "Banks"), report("2", "Beta", NAME)].filter((r) => !wanted || r.sector === wanted));
+    }
     if (path === "/markets/macro") return Promise.resolve(macro);
     if (path.startsWith("/sectors/")) return Promise.reject(new ApiError(404, "Unknown sector"));
     return Promise.reject(new Error(`unexpected ${path}`));
@@ -108,6 +111,7 @@ test("window switch asks for that window", async () => {
   await waitFor(() => expect(box("Banks")).not.toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "1m" }));
   await waitFor(() => expect(spy).toHaveBeenCalledWith("/sectors?range=m1"));
+  expect(screen.getByTestId("where").textContent).toBe("/markets?window=m1");
   await waitFor(() => expect(box("Banks")?.dataset.heat).toBe("neg-1")); // -0.5 on the 8-point scale
 });
 
@@ -124,6 +128,15 @@ test("clicking a sector drills down through ?sector= and a stock opens the peek"
   fireEvent.click(screen.getByRole("button", { name: "← All sectors" }));
   await waitFor(() => expect(box("Banks")).not.toBeNull());
   expect(screen.getByTestId("where").textContent).not.toContain("sector=");
+});
+
+test("the window comes from the URL and 1d leaves it out", async () => {
+  const spy = mock();
+  page("/markets?window=w1");
+  await waitFor(() => expect(spy).toHaveBeenCalledWith("/sectors?range=w1"));
+  expect(screen.getByRole("button", { name: "1w" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "1d" }));
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/markets"));
 });
 
 test("the drill-down comes from the URL (N040's strip links)", async () => {
@@ -144,14 +157,15 @@ test("leaders can be filtered by sector chip", async () => {
   expect(screen.getAllByRole("link", { name: "ZZZ" }).length).toBeGreaterThan(0);
 });
 
-test("broker feed filters by sector and a stock opens the peek", async () => {
-  mock();
+test("broker feed filters by sector on the server and a stock opens the peek", async () => {
+  const spy = mock();
   page();
   await waitFor(() => expect(screen.getAllByRole("link", { name: "Alpha" }).length).toBeGreaterThan(0));
   expect(screen.getAllByRole("link", { name: "Beta" }).length).toBeGreaterThan(0);
   const chips = within(screen.getAllByRole("group", { name: "Sector filter" })[1]);
   fireEvent.click(chips.getByRole("button", { name: NAME }));
-  expect(screen.queryByRole("link", { name: "Alpha" })).toBeNull();
+  await waitFor(() => expect(spy).toHaveBeenCalledWith(`/research/reports?limit=200&sector=${encodeURIComponent(NAME)}`));
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Alpha" })).toBeNull());
   fireEvent.click(screen.getAllByRole("link", { name: "Beta" })[0]);
   await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("peek=BETA"));
 });
@@ -162,6 +176,27 @@ test("macro tiles show a change and a missing series says no data", async () => 
   await waitFor(() => expect(screen.getByText("NIFTY 50")).toBeTruthy());
   expect(screen.getByText("+2.5%")).toBeTruthy();
   expect(screen.getAllByText("no data")).toHaveLength(2); // India VIX and USD/INR
+});
+
+test("India VIX rising is not green: it gets the warning colour, a rise in Nifty stays green", async () => {
+  const spy = mock();
+  const base = spy.getMockImplementation() as (path: string) => Promise<unknown>;
+  spy.mockImplementation(((path: string) => {
+    if (path === "/markets/macro")
+      return Promise.resolve({
+        ...macro,
+        tiles: [
+          { key: "NIFTY 50", label: "NIFTY 50", last: 24000, change_1m_pct: 2.5, spark: [1, 2], as_of: "x" },
+          { key: "INDIA VIX", label: "India VIX", last: 18, change_1m_pct: 12, spark: [1, 2], as_of: "x" },
+        ],
+      });
+    return base(path);
+  }) as never);
+  page();
+  const vix = await screen.findByText("+12.0%");
+  expect(vix.className).toContain("text-warning");
+  expect(vix.className).not.toContain("pos");
+  expect(screen.getByText("+2.5%").className).toContain("pos");
 });
 
 test("phone: four tabs, one section at a time", async () => {

@@ -60,12 +60,9 @@ LIGHT = [
     "/api/indicators",
     "/api/rules/ops",
     "/api/strategies",
-    "/api/strategies/{strategy_id}/results",
     "/api/strategies/{strategy_id}/signals?limit=20",
     "/api/model/summary",
     "/api/model/trades",
-    "/api/shortlist",
-    "/api/score/components",
     "/api/watchlist",
     "/api/positions",
     "/api/positions?status=closed",
@@ -95,12 +92,10 @@ LIGHT = [
     "/api/backtests/batch/{run_id}",
     "/api/backtests/batch/{run_id}/walk-forward?look=3&top=2",
     "/api/backtests/{backtest_id}",
-    "/api/swing/radar",
     "/api/ideas?min_agree=1",
     "/api/sectors?range=m1",
     "/api/sectors/{name}",
     "/api/signals",
-    "/api/signals/summary",
     "/api/signals/ideas",
     "/api/settings",
     "/api/custom-indicators",
@@ -309,6 +304,22 @@ def test_every_get_route_is_listed(client):
     listed = {p.split("?")[0] for p in LIGHT}
     assert gets - listed == set(), "add these GET routes to LIGHT (and to docs/CLOUD_ROUTES.md)"
     assert listed - gets == set()
+
+
+def test_cloud_routes_doc_matches_light():
+    """docs/CLOUD_ROUTES.md has no row for a route that no longer exists (rows may group several routes)."""
+    import re
+    from pathlib import Path
+
+    doc = (Path(__file__).resolve().parents[2] / "docs" / "CLOUD_ROUTES.md").read_text()
+    table = doc.split("## GET routes", 1)[1].split("\n## ", 1)[0]
+    rows = [line.split("|")[1] for line in table.splitlines() if line.startswith("| `/api/")]
+    def norm(path: str) -> str:
+        return re.sub(r"\{[^}]*\}", "{}", path.split("?")[0])
+
+    first = {norm(re.findall(r"`(/api/[^`\\]*)", cell)[0]) for cell in rows}
+    listed = {norm(p) for p in LIGHT}
+    assert first - listed == set(), "documented routes that no longer exist"
 
 
 def test_price_store_is_off_on_vercel(monkeypatch):

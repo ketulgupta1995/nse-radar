@@ -32,7 +32,7 @@ def scan(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
         "data_stale",
         f"Prices are out of date: the latest are from {last} ({behind} weekdays ago). "
         "Check the Jobs and Sources pages.",
-        f"stale:{last}", None, "/jobs", "warn",
+        f"stale:{last}", None, "/settings?tab=jobs", "warn",
     )]  # fmt: skip
 
 

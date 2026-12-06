@@ -207,16 +207,12 @@ def test_api_crud_and_errors(world, client):
         item = c.execute("SELECT detail FROM job_items WHERE run_id=?", (rid,)).fetchone()
     assert run["status"] == "done" and item["detail"] == "1 matches"
 
-    res = client.get(f"/api/strategies/{made['id']}/results").json()
-    assert res[0]["symbol"] == "UP" and res[0]["name"] == "Up" and res[0]["score"] is not None
-    assert res[0]["reasons"] and res[0]["first_seen"] == "2026-11-09"
-
     listed = {s["name"]: s for s in client.get("/api/strategies").json()}
     assert listed["Over 100"]["count"] == 1 and listed["Over 100"]["last_run_as_of"] == "2026-11-06"
     assert listed["Breadth trend riders"]["count"] == 0 and listed["Breadth trend riders"]["is_preset"]
 
     assert client.delete(f"/api/strategies/{made['id']}").json() == {"ok": True}
-    assert client.get(f"/api/strategies/{made['id']}/results").status_code == 404
+    assert made["id"] not in {s["id"] for s in client.get("/api/strategies").json()}
     assert client.post("/api/strategies/9999/run").status_code == 404
 
 

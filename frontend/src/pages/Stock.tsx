@@ -1,6 +1,6 @@
 import { keepPreviousData } from "@tanstack/react-query";
-import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
 import type { FundField, Fundamentals, IndicatorDef, Position, PriceSeries, SmcRead, SourceInfo, Strategy, StrategyTrades, SymbolInfo } from "../api/types";
 import IndicatorPicker, { loadSelection, saveSelection } from "../components/chart/IndicatorPicker";
 import PriceChart from "../components/chart/PriceChart";
@@ -125,7 +125,12 @@ export default function Stock() {
   const [active, setActive] = useState<string[]>(loadSelection);
   const [dialog, setDialog] = useState<"entry" | "exit" | null>(null);
   const [tab, setTab] = useState<"announcements" | "news">("announcements");
-  const [askOpen, setAskOpen] = useState(false);
+  const [params] = useSearchParams();
+  const wantsAsk = params.get("ask") === "1"; // the side panel's "Ask Claude" lands here with the Ask panel open
+  const [askOpen, setAskOpen] = useState(wantsAsk);
+  useEffect(() => {
+    if (wantsAsk) setAskOpen(true);
+  }, [wantsAsk]);
   const [smcOn, setSmcOn] = useState(loadSmcOn);
   const [strategy, setStrategy] = useState(loadStrategy);
   const phone = useIsPhone();

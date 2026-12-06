@@ -514,14 +514,6 @@ export interface Strategy {
   record?: StrategyRecord | null;
 }
 
-export interface StrategyResult {
-  symbol: string;
-  name: string | null;
-  values: Record<string, number | null>;
-  first_seen: string;
-  score: number | null;
-  reasons: string[] | null;
-}
 
 /** What the editor shows: built from the `strategy_preview` run's ok items (key = symbol, detail = values JSON). */
 export interface StrategyPreview {
@@ -771,16 +763,6 @@ export interface Backtest extends Omit<BacktestListItem, "metrics"> {
   warnings: string[] | null;
 }
 
-export interface ShortlistItem {
-  symbol: string;
-  name: string | null;
-  score: number;
-  components: Record<string, number>;
-  reasons: string[];
-  screens: string[];
-  last_close: number | null;
-  next_results?: NextResults | null;
-}
 
 export interface DashboardSince {
   last_visit_at: string;
@@ -892,25 +874,7 @@ export interface Signal {
   outcome: SignalOutcome | null;
 }
 
-export interface SignalsPage {
-  total: number;
-  rows: Signal[];
-}
 
-export interface SignalGroup {
-  key: string;
-  label: string;
-  kind: string;
-  n_closed: number;
-  n_open: number;
-  n_pending: number;
-  hit_rate_pct: number | null;
-  avg_return_pct: number | null;
-  avg_r: number | null;
-  avg_excess_pct: number | null;
-  avg_days: number | null;
-  enough: boolean;
-}
 
 /** One logging of a stock inside an idea (SPEC §16.7). */
 export interface IdeaSeen {
@@ -946,13 +910,6 @@ export interface IdeasPage {
   rows: Idea[];
 }
 
-export interface SignalsSummary {
-  groups: SignalGroup[];
-  coverage: { first_day: string | null; last_day: string | null; days_logged: number; trading_days: number };
-  min_closed: number;
-  n_signals: number;
-  n_ideas: number;
-}
 
 /** One broker Buy or Sell call (GET /research/reports). */
 export interface ResearchReport {
@@ -1008,27 +965,7 @@ export interface MarketBoardRow {
   change_pct: number | null;
 }
 
-/** One stock on the swing radar (GET /swing/radar). */
-export interface SwingRadarRow {
-  symbol: string;
-  name: string;
-  state: "triggered" | "forming";
-  strategies: string[];
-  close: number;
-  trigger: number | null;
-  stop: number;
-  target: number;
-  risk_pct: number;
-  dist_pct: number | null;
-  rs63: number | null;
-  industry: string | null;
-}
 
-export interface SwingRadar {
-  at: string | null;
-  as_of?: string | null;
-  rows: SwingRadarRow[];
-}
 
 export interface WalkForward {
   run_id: number;

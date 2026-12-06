@@ -47,7 +47,7 @@ const HELP = {
 };
 const MACRO_HELP: Record<string, string> = {
   "NIFTY 50": "The index of India's 50 biggest listed companies, the usual yardstick for the market.",
-  "INDIA VIX": "The market's 'fear gauge': how much movement traders expect over the next month. Above 20 means nervous; below 15 means calm.",
+  "INDIA VIX": "The market's 'fear gauge': how much movement traders expect over the next month. Above 20 means nervous; below 15 means calm. A rise is shown in amber, not green: higher means more worry.",
   BRENT: "The world price of Brent crude oil in dollars a barrel. India imports most of its oil, so a high price raises costs.",
   USDINR: "How many rupees one US dollar costs. A rising number means a weaker rupee.",
 };
@@ -92,6 +92,7 @@ function MacroTileView({ tile }: { tile: MacroTile }) {
       kind="plain"
       digits={2}
       delta={none ? undefined : tile.change_1m_pct}
+      deltaTone={tile.key === "INDIA VIX" ? "fear" : "price"}
       explain={MACRO_HELP[tile.key]}
       sub={none ? "no data" : <Sparkline values={tile.spark} width={120} height={24} />}
     />
@@ -177,7 +178,18 @@ function SectorStocks({ name, range }: { name: string; range: Window }) {
 function SectorsSection() {
   const [params, setParams] = useSearchParams();
   const sector = params.get("sector");
-  const [range, setRange] = useState<Window>("d1");
+  const asked = params.get("window");
+  const range: Window = WINDOWS.some((w) => w.key === asked) ? (asked as Window) : "d1";
+  const setRange = (w: Window) =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        if (w === "d1") next.delete("window");
+        else next.set("window", w);
+        return next;
+      },
+      { replace: true },
+    );
   const words = WINDOWS.find((w) => w.key === range)?.words ?? "";
   const back = () =>
     setParams((p) => {
@@ -354,13 +366,18 @@ const reportColumns: ColumnDef<ResearchReport>[] = [
 ];
 
 function BrokersSection() {
-  const { data, error, isLoading } = useApi<ResearchReport[]>("/research/reports?limit=200");
   const [sector, setSector] = useState<string | null>(null);
-  const options = useMemo(
-    () => [...new Set((data ?? []).map((r) => r.sector).filter((s): s is string => !!s))].sort(),
-    [data],
+  const all = useApi<ResearchReport[]>("/research/reports?limit=200"); // also gives the sector chips
+  // a picked sector asks the server for that sector's latest 200, not just those in the overall latest 200
+  const picked = useApi<ResearchReport[]>(
+    sector ? `/research/reports?limit=200&sector=${encodeURIComponent(sector)}` : null,
   );
-  const shown = useMemo(() => (data ?? []).filter((r) => !sector || r.sector === sector), [data, sector]);
+  const { data, error, isLoading } = sector ? picked : all;
+  const options = useMemo(
+    () => [...new Set((all.data ?? []).map((r) => r.sector).filter((s): s is string => !!s))].sort(),
+    [all.data],
+  );
+  const shown = data ?? [];
   if (error) return <p className="text-danger">{error.message}</p>;
   return (
     <Card>
@@ -378,8 +395,8 @@ function BrokersSection() {
         data={shown}
         loading={isLoading}
         getRowId={(r) => `${r.source}:${r.report_id}`}
-        emptyTitle={data?.length ? "No reports in this sector." : "No reports yet."}
-        emptyHint={data?.length ? undefined : "They arrive with the daily research-report job."}
+        emptyTitle={sector ? "No reports in this sector." : "No reports yet."}
+        emptyHint={sector ? undefined : "They arrive with the daily research-report job."}
       />
     </Card>
   );

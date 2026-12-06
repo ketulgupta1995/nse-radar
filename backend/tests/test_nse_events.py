@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from app import config, db, timeutil
-from app.analytics import calendar, frames, score
+from app.analytics import calendar, frames
 from app.sources import registry, store
 from app.sources.base import Bar, BaseSource, CapabilitySpec, Event, SourceError
 from app.sources.parsers.nse_events import parse_event_calendar
@@ -185,14 +185,3 @@ def test_suggest_and_positions_next_results(client):
     assert pos["next_results"] == {"date": "2026-12-01", "days": 20}
     listed = client.get("/api/positions").json()
     assert listed[0]["next_results"] == {"date": "2026-12-01", "days": 20}
-
-
-def test_shortlist_next_results(client, monkeypatch):
-    monkeypatch.setattr(score, "score_candidates", lambda conn=None: [{"symbol": "AAA"}, {"symbol": "BBB"}])
-    with db.tx() as c:
-        _add(c, "AAA", "2026-11-13", "Financial Results")
-    got = client.get("/api/shortlist").json()
-    assert got == [
-        {"symbol": "AAA", "next_results": {"date": "2026-11-13", "days": 2}},
-        {"symbol": "BBB", "next_results": None},
-    ]

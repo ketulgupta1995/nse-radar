@@ -94,7 +94,7 @@ export default function StockPeek() {
     >
       <div className="flex flex-col gap-4">
         <MiniChart symbol={symbol} />
-        <SummaryStrip symbol={symbol} onAsk={() => navigate(page)} />
+        <SummaryStrip symbol={symbol} onAsk={() => navigate(`${page}?ask=1`)} />
       </div>
     </SidePanel>
   );

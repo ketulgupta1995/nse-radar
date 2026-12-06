@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { PriorityResponse, SourceInfo } from "../api/types";
 import CoveragePanel from "../components/sources/CoveragePanel";
@@ -6,39 +7,29 @@ import PriorityPanel from "../components/sources/PriorityPanel";
 import SourceCard from "../components/sources/SourceCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toaster";
+import { invalidate, useApi } from "@/lib/query";
 import { useIsPhone } from "@/lib/useIsPhone";
 
 export default function Sources() {
-  const [sources, setSources] = useState<SourceInfo[]>([]);
-  const [priority, setPriority] = useState<PriorityResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const srcQ = useApi<SourceInfo[]>("/sources");
+  const priQ = useApi<PriorityResponse>("/sources/priority");
+  const [actError, setActError] = useState<string | null>(null);
   const phone = useIsPhone();
   const [coverageKey, setCoverageKey] = useState(0);
-
-  const load = useCallback(async () => {
-    try {
-      const [s, p] = await Promise.all([
-        api.get<SourceInfo[]>("/sources"),
-        api.get<PriorityResponse>("/sources/priority"),
-      ]);
-      setSources(s);
-      setPriority(p);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
-    }
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const sources = srcQ.data ?? [];
+  const priority = priQ.data ?? null;
+  const loadError = srcQ.error ?? priQ.error;
+  const error = actError ?? (loadError ? (loadError instanceof ApiError ? loadError.message : String(loadError)) : null);
+  const qc = useQueryClient();
+  const load = () => invalidate("/sources", qc);
 
   async function act(fn: () => Promise<unknown>, done?: string) {
     try {
       await fn();
-      setError(null);
+      setActError(null);
       if (done) toast.success(done);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
+      setActError(e instanceof ApiError ? e.message : String(e));
     }
     setCoverageKey((k) => k + 1);
     await load();
@@ -48,7 +39,7 @@ export default function Sources() {
 
   return (
     <div>
-      <h1>Sources</h1>
+      <h2>Sources</h2>
       <p className="muted">
         Where the data comes from. Switch a source off to stop using it; set the order below to choose which one wins.
       </p>

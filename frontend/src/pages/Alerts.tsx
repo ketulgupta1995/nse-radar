@@ -1,6 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Check } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, api } from "../api/client";
 import type { Alert, AlertKind } from "../api/types";
@@ -11,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toaster";
+import { invalidate, useApi } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { relativeAgo } from "../lib/dates";
 import { useIsPhone } from "../lib/useIsPhone";
@@ -26,30 +28,18 @@ export default function Alerts() {
   const phone = useIsPhone();
   const [view, setView] = useState<"unseen" | "all">("unseen");
   const [kind, setKind] = useState("");
-  const [kinds, setKinds] = useState<AlertKind[]>([]);
-  const [alerts, setAlerts] = useState<Alert[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [actError, setActError] = useState<string | null>(null);
   const msg = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
-
-  useEffect(() => {
-    api.get<AlertKind[]>("/alerts/kinds").then(setKinds).catch(() => undefined);
-  }, []);
-
-  const load = useCallback(async () => {
-    const q = new URLSearchParams({ limit: "200" });
-    if (view === "unseen") q.set("unseen", "1");
-    if (kind) q.set("kind", kind);
-    try {
-      setAlerts(await api.get<Alert[]>(`/alerts?${q}`));
-      setError(null);
-    } catch (e) {
-      setError(msg(e));
-    }
-  }, [view, kind]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const kinds = useApi<AlertKind[]>("/alerts/kinds").data ?? [];
+  const q = new URLSearchParams({ limit: "200" });
+  if (view === "unseen") q.set("unseen", "1");
+  if (kind) q.set("kind", kind);
+  const list = useApi<Alert[]>(`/alerts?${q}`, { placeholderData: keepPreviousData });
+  const alerts = list.data ?? null;
+  const error = actError ?? (list.error ? msg(list.error) : null);
+  const setError = setActError;
+  const qc = useQueryClient();
+  const load = () => invalidate("/alerts?", qc);
 
   const markAll = async () => {
     try {

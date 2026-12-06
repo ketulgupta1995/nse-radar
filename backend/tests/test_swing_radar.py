@@ -81,9 +81,3 @@ def test_job_stores_setting(radar_world):
     assert run["status"] == "done" and run["message"] == "1 triggered, 1 forming"
     saved = db.get_setting("swing_radar")
     assert {r["symbol"] for r in saved["rows"]} == {"TRG", "FRM"}
-
-
-def test_route_empty_then_saved(client):
-    assert client.get("/api/swing/radar").json() == {"at": None, "rows": []}
-    db.set_setting("swing_radar", {"at": "x", "as_of": "2026-11-06", "rows": []})
-    assert client.get("/api/swing/radar").json()["as_of"] == "2026-11-06"
