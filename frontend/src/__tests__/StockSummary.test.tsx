@@ -142,6 +142,14 @@ test("a stock with no built summary says so", async () => {
   expect(await screen.findByText(/No summary has been built/)).toBeTruthy();
 });
 
+test("a strategy with no plan (too little history) says so instead of crashing", async () => {
+  const d = FULL.data!;
+  summary = { ...FULL, watch: null, data: { ...d, strategies: [{ ...d.strategies[0], plan: null }] } };
+  mount(<SummaryStrip symbol="TRENT" />);
+  expect(await screen.findByText(/No plan yet: too little price history/)).toBeTruthy();
+  expect(screen.getByText("Breakout 20")).toBeTruthy();
+});
+
 test("?peek=TRENT opens the panel; closing removes the param", async () => {
   mount(<StockPeek />, "/ideas?peek=TRENT&x=1");
   const panel = await screen.findByRole("dialog");

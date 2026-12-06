@@ -1213,7 +1213,8 @@ export interface SummaryStrategy {
   id: number;
   name: string;
   style: StrategyStyle;
-  plan: { entry: number; stop: number; target: number; rr: number | null };
+  /** null when there is too little price history to size the stop (ATR). */
+  plan: { entry: number; stop: number; target: number; rr: number | null } | null;
   live: { n: number; win_rate: number | null };
 }
 export interface SummaryData {

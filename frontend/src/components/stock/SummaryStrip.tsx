@@ -119,14 +119,18 @@ export default function SummaryStrip({ symbol, onAsk, className }: Props) {
                           <Explain text="How this strategy's real signals have ended since tracking began. Under 20 trades is too few to trust." />
                         </span>
                       </div>
-                      <PlanBar
-                        stop={s.plan.stop}
-                        entry={s.plan.entry}
-                        target={s.plan.target}
-                        current={d.last_close}
-                        explain="Stop: where the plan says to sell to cap the loss. Entry: the buy price. Target: where it says to take profit. The tall line is today's price."
-                      />
-                      {s.plan.rr != null && (
+                      {s.plan ? (
+                        <PlanBar
+                          stop={s.plan.stop}
+                          entry={s.plan.entry}
+                          target={s.plan.target}
+                          current={d.last_close}
+                          explain="Stop: where the plan says to sell to cap the loss. Entry: the buy price. Target: where it says to take profit. The tall line is today's price."
+                        />
+                      ) : (
+                        <span className="text-xs text-muted-foreground">No plan yet: too little price history to set a stop.</span>
+                      )}
+                      {s.plan?.rr != null && (
                         <span className="text-xs text-muted-foreground">
                           Risk to reward <Num value={s.plan.rr} digits={1} /> to 1
                           <Explain text="For every rupee you risk down to the stop, the plan aims to make this many rupees at the target." />
@@ -198,7 +202,7 @@ export default function SummaryStrip({ symbol, onAsk, className }: Props) {
         <BuyDialog
           symbol={sym}
           price={d?.last_close ?? null}
-          stop={summary.watch?.plan?.stop ?? strategies[0]?.plan.stop ?? null}
+          stop={summary.watch?.plan?.stop ?? strategies[0]?.plan?.stop ?? null}
           onClose={() => setBuying(false)}
           onSaved={async () => {
             setBuying(false);
