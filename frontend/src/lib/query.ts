@@ -26,7 +26,7 @@ export function useApi<T>(path: string | null, opts?: Opts<T>) {
     ...opts,
     queryKey: [path ?? ""],
     queryFn: () => api.get<T>(path as string),
-    enabled: path !== null && opts?.enabled !== false,
+    enabled: path === null ? false : (opts?.enabled ?? true),
   });
 }
 

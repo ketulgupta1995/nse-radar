@@ -101,6 +101,17 @@ test.each(themes)("SidePanel opens from the right and closes with Esc and the ba
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
 
+test("SidePanel closes when the backdrop is pressed", async () => {
+  const onOpenChange = vi.fn();
+  render(<SidePanel open onOpenChange={onOpenChange} title="TCS">body</SidePanel>);
+  await act(() => new Promise((r) => setTimeout(r, 0))); // Radix arms its outside-press listener on the next tick
+  const bd = screen.getByTestId("side-panel-backdrop");
+  fireEvent.pointerDown(bd, { button: 0, pointerType: "mouse" });
+  fireEvent.pointerUp(bd);
+  fireEvent.click(bd);
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
 test("SidePanel is a bottom sheet on a phone", () => {
   act(() => setPhone(true));
   render(<SidePanel open onOpenChange={() => {}} title="TCS">body</SidePanel>);

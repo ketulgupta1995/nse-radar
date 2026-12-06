@@ -35,7 +35,7 @@ export function PlanBar({ stop, entry, target, current, explain, compact, classN
         className="relative block h-2 w-full min-w-16 rounded-full bg-muted"
         role="img"
         aria-label={`Stop ${stop}, entry ${entry}, target ${target}; price now ${current}`}
-        title="Stop on the left, target on the right; the white line is today's price"
+        title="Stop on the left, target on the right; the tall line is today's price"
       >
         <span className="absolute top-0 h-2 rounded-l-full bg-neg/60" style={{ left: `${p.stop}%`, width: `${p.entry - p.stop}%` }} />
         <span className="absolute top-0 h-2 rounded-r-full bg-pos/60" style={{ left: `${p.entry}%`, width: `${p.target - p.entry}%` }} />

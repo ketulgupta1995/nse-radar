@@ -141,7 +141,8 @@ export default function Watchlist() {
     </dl>
   );
 
-  if (error) return <p className="neg">{error}</p>;
+  // A failed background refetch keeps the cached list on screen; only a first-load failure shows the error.
+  if (!items && error) return <p className="neg">{error}</p>;
   if (!items)
     return (
       <div>
