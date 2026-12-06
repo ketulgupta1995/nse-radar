@@ -83,9 +83,11 @@ def _candidates(new: np.ndarray, data: SimpleNamespace, idx, days: set[str], bef
 
 def replay(ctx=None) -> dict:
     """Insert the signals the swing strategies would have logged. Idempotent: a (strategy, symbol, day)
-    already in the log (replayed or live) is skipped, and each strategy stops before its first live
-    signal so replay never doubles a day the live run covered. Returns {strategies, inserted}."""
+    already in the log (replayed or live) is skipped, and replay stops before the first live signal of
+    any swing strategy (the day they went live together), so it never fills a day the live run covered,
+    even for a strategy that had no new match that day. Returns {strategies, inserted}."""
     days, strategies, live_first, taken, cfg, weights = _read(REPLAY_START)
+    before = min((live_first[s["id"]] for s in strategies if s["id"] in live_first), default=None)
     if not days or not strategies:
         return {"strategies": 0, "inserted": 0}
     today = timeutil.today()
@@ -123,7 +125,7 @@ def replay(ctx=None) -> dict:
             new = _new_matches(rule, data, idx)
             own = siglog.exit_config(exits=json.loads(s["exits"]))
             rule_hash = hashlib.sha1(score.canonical(rule).encode()).hexdigest()
-            for sym, day in _candidates(new, data, idx, set(days), live_first.get(s["id"])):
+            for sym, day in _candidates(new, data, idx, set(days), before):
                 if (s["id"], sym, day) in taken:
                     continue
                 lv = siglog._price_levels(loaded[sym], bench, day)

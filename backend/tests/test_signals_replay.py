@@ -78,6 +78,21 @@ def test_replay_stops_before_the_first_live_signal_of_the_strategy(world):
     assert [r[:2] for r in replayed() if r[2] == "replay"] == [("S00", "2026-11-10")]
 
 
+def test_replay_stops_for_every_swing_strategy_once_any_went_live(world):
+    """A strategy with no live match yet must not get replay rows on days the live run covered."""
+    with db.tx() as c:
+        other = add_strategy(c, "Swing two", RULE, exits=ONE_DAY, origin="swing")
+        c.execute(
+            "INSERT INTO signals(source, strategy_id, symbol, as_of, reasons, planned_entry, atr14, "
+            "planned_stop, planned_target, exit_config, score_weights, app_version, bars_as_of, created_at) "
+            "VALUES ('strategy',?,'S02','2026-11-11','[]',100,2,96,108,'{}','{}','x','2026-11-11','t')",
+            (other,),
+        )
+    replay.replay()
+    rows = [r[:2] for r in replayed() if r[2] == "replay"]
+    assert rows == [("S00", "2026-11-10"), ("S00", "2026-11-10")]  # one per strategy, nothing on 11-11
+
+
 def test_replay_ignores_non_swing_and_disabled_strategies(world):
     with db.tx() as c:
         add_strategy(c, "Old screen", RULE, origin="screen", exits=ONE_DAY)
