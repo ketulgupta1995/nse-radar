@@ -1,6 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { ApiError } from "../api/client";
 import type {
   HomeSnapshotBoards,
   MacroTile,
@@ -63,7 +64,8 @@ const H = (label: string, help: string) => () => (
 // ---- macro ---------------------------------------------------------------------------------------
 
 function MacroStrip() {
-  const { data, isLoading } = useApi<MarketsMacro>("/markets/macro");
+  const { data, error, isLoading } = useApi<MarketsMacro>("/markets/macro");
+  if (error) return <p className="text-danger">{error.message}</p>;
   if (isLoading || !data) return <Skeleton className="h-24 w-full" />;
   return (
     <div>
@@ -164,6 +166,8 @@ function SectorStocks({ name, range }: { name: string; range: Window }) {
       return { id: m.symbol, label: m.symbol, size: sz[i], value: v === null ? null : v - market };
     });
   }, [data, range, w.member]);
+  if (error instanceof ApiError && error.status === 404)
+    return <EmptyState title="Not on the map">This sector has too few stocks with prices for the heat map.</EmptyState>;
   if (error) return <p className="text-danger">{error.message}</p>;
   if (isLoading || !data) return <Skeleton className="h-64 w-full" />;
   if (data.members.length === 0) return <EmptyState title="No stocks">This sector has no stocks with prices yet.</EmptyState>;

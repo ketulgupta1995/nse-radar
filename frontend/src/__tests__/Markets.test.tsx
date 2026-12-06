@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 import type { MarketsMacro, ResearchReport, SectorDetail, SectorList, SectorRange, SectorRow } from "../api/types";
 import { makeQueryClient } from "@/lib/query";
 import Markets from "../pages/Markets";
@@ -69,6 +69,7 @@ function mock() {
       });
     if (path.startsWith("/research/reports")) return Promise.resolve([report("1", "Alpha", "Banks"), report("2", "Beta", NAME)]);
     if (path === "/markets/macro") return Promise.resolve(macro);
+    if (path.startsWith("/sectors/")) return Promise.reject(new ApiError(404, "Unknown sector"));
     return Promise.reject(new Error(`unexpected ${path}`));
   });
 }
@@ -172,4 +173,11 @@ test("phone: four tabs, one section at a time", async () => {
   expect(screen.queryByText("NIFTY 50")).toBeNull();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Macro" }));
   await waitFor(() => expect(screen.getByText("NIFTY 50")).toBeTruthy());
+});
+
+test("a sector too small for the map (linked from a stock) says so instead of an error", async () => {
+  mock();
+  page(`/markets?sector=${encodeURIComponent("Tiny Group")}`);
+  expect(await screen.findByText("Not on the map", undefined, { timeout: 4000 })).toBeTruthy();
+  expect(screen.queryByText("Unknown sector")).toBeNull();
 });

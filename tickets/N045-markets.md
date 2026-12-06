@@ -28,3 +28,9 @@ SPEC §18 (N030 sector map, N031 macro), §19.4, §19.8. nse-radar: `frontend/sr
 - **Leaders** come from `GET /home` (`leaders`/`laggards`, vs the Nifty 500; labelled "vs Nifty"), so they share the cache with Home.
 - Deleted `Sectors.tsx`, `Research.tsx` and their tests; routes `/sectors*` and `/research` are gone (no redirects). `/markets` sits in the Research sidebar group until N047 reshuffles it. Old `Sectors.test` "rank chart" coverage is gone with the page: the per-sector rank-history chart is no longer shown anywhere (the data stays in the snapshot).
 - Files outside the list: `api/types.ts`, `routes.tsx`, `test_route_weight.py`, `docs/CLOUD_ROUTES.md`, `test_summaries.py`/`test_sectors.py` (tests for the above).
+
+### Notes from the N045 review (Opus)
+- Commit a440661 is self-consistent and its hunks in `routes.tsx`, `api/types.ts`, `CLOUD_ROUTES.md` and `test_route_weight.py` survive f72af2a/6223b68/4a32668. No `/sectors` or `/research` page links remain (only the `/api/sectors*` and `/api/research/reports` data routes, which Markets uses).
+- Run on a copy of the local DB (network blocked): `sector_snapshot` 6.7 s, 19 sectors all with `traded` > 0, 500 members none missing; `summaries_build` 4.2 s, 501 summaries, all four macro tiles filled. `traded` reuses the frames the job already loads, so no extra cost.
+- Fix: a sector with fewer than `MIN_GROUP` stocks is not in the snapshot (1 of 20 NSE sectors locally), so N040's strip link `/markets?sector=` gave a red "Unknown sector"; it now shows a "Not on the map" empty state (test added). The macro strip also shows its error instead of a skeleton forever.
+- Follow-up (N047): the treemap window (1d/1w/1m) is not in the URL; the broker feed filters the latest 200 client-side (the `?sector=` API filter is unused by the page). The macro tile delta uses pos/neg colours, which reads oddly for India VIX (up = more fear).
