@@ -23,3 +23,11 @@ SPEC §19.4, §19.5, §19.8. nse-radar: `frontend/src/pages/Dashboard.tsx` (keep
 - All checks pass.
 
 ## Notes for the planner
+
+### Notes from the N042 implementation (Sonnet)
+- **Backend:** `GET /api/home` now also returns `plan_cards` (starred watchlist stocks first, then the snapshot's plan, max 15; one join read of `symbol_summary`), `data` (freshness) and `since` (kept from the Dashboard, via `api/dashboard.py:extras()`). `GET /api/dashboard` is gone; `POST /api/dashboard/visit` is now `POST /api/home/visit`. `shortlist` and the positions KPI strip are no longer on Home (My trades, N044, owns positions).
+- **"Changed" line (morning only):** `changed_overnight` reasons, plus "new announcement" (alert-category announcement after the snapshot's `as_of` day) and "results date reached". The ">3% gap vs plan entry" needs the day's open price, which we don't store; `changed_overnight` only has the previous-close move >= 3%.
+- **N044 contract assumed:** star toggle calls `PATCH /api/watchlist/{symbol} {starred}` (added `api.patch` to `client.ts`), after `POST /api/watchlist {symbol, plan}` for stocks not yet on the list. Until N044's migration the backend `starred` is read only if the column exists (PRAGMA), so plan cards show no stars, and the PATCH route does not exist yet. N044 should add `strategy_id` handling and may fill `plan` from the card.
+- Alert cards read `/alerts?unseen=1` (up to 100); "Mark seen" posts the group's ids. Leaders board shows the snapshot's 15 per side, filtered to 10 by sector chip.
+- Route label is now "Home" (`routes.tsx` one line); `Layout.test.tsx` expectations and `NotFound` text updated. Layout tests currently also fail from other sessions' route changes (Screener/Watchlist gone).
+- Moved `SinceStrip`/`sinceCount` into `Home.tsx`; `test_dashboard.py` now tests `/api/home`.

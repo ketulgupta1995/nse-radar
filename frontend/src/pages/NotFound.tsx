@@ -7,7 +7,7 @@ export default function NotFound() {
       <h1>Page not found</h1>
       <p className="muted">There is no page at {pathname}.</p>
       <p>
-        <Link to="/">Go to the Dashboard</Link>
+        <Link to="/">Go to Home</Link>
       </p>
     </div>
   );
@@ -29,7 +29,7 @@ export function PageError() {
         <button type="button" onClick={() => window.location.reload()}>
           Reload the page
         </button>{" "}
-        or <Link to="/">go to the Dashboard</Link>.
+        or <Link to="/">go to Home</Link>.
       </p>
     </div>
   );

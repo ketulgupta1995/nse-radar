@@ -1,4 +1,4 @@
-"""Dashboard API: one call for the home page (SPEC §14 item 1). Aggregates the existing helpers."""
+"""Home page extras: data freshness and the "since you were away" lists, folded into `/api/home` (N042)."""
 
 from datetime import date
 
@@ -7,28 +7,13 @@ from fastapi import APIRouter
 from app import db, timeutil
 from app.analytics import frames
 from app.api import positions as positions_api
-from app.api import shortlist as shortlist_api
 from app.jobs import runner
 from app.sources import store
 
 router = APIRouter()
 
 STALE_DAYS = 4  # a weekend plus one holiday; older than this and prices look out of date
-SEVERITY = {"critical": 0, "warn": 1, "info": 2}
 LIST_LIMIT = 20
-
-
-def _positions_summary(open_positions: list[dict]) -> dict:
-    invested = sum(p["entry_price"] * p["qty"] for p in open_positions)
-    pnl = sum(p["pnl_inr"] or 0 for p in open_positions)
-    risk = sum((p["entry_price"] - p["stop"]) * p["qty"] for p in open_positions if p.get("stop"))
-    return {
-        "open": len(open_positions),
-        "invested": round(invested, 2),
-        "pnl": round(pnl, 2),
-        "pnl_pct": round(pnl / invested * 100, 2) if invested else None,
-        "open_risk": round(max(risk, 0), 2),
-    }
 
 
 def _data_facts() -> dict:
@@ -113,29 +98,16 @@ def _since(c, last_visit: str, open_positions: list[dict]) -> dict:
     }
 
 
-@router.get("/dashboard")
-def dashboard() -> dict:
+def extras() -> dict:
+    """{data, since}: the freshness line and, once there is a last visit, what changed since it."""
     open_positions = positions_api.list_positions("open")
     with db.read() as c:  # one connection for the small reads: each one is a round trip on Vercel (§17.5)
-        unseen = [
-            dict(r)
-            for r in c.execute(
-                "SELECT * FROM alerts WHERE seen_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 100"
-            )
-        ]
         last_visit = db.get_setting("last_visit_at", c)
         since = _since(c, last_visit, open_positions) if last_visit else None
-    unseen.sort(key=lambda a: SEVERITY.get(a["severity"], 3))  # stable: newest first within a severity
-    return {
-        "shortlist": frames.memo("dashboard.shortlist", lambda: shortlist_api.shortlist(10)),
-        "alerts": unseen[:10],
-        "positions": _positions_summary(open_positions),
-        "data": _data_status(),
-        "since": since,
-    }
+    return {"data": _data_status(), "since": since}
 
 
-@router.post("/dashboard/visit")
+@router.post("/home/visit")
 def visit() -> dict:
     now = timeutil.now_iso()
     db.set_setting("last_visit_at", now)
