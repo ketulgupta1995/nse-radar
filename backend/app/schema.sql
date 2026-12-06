@@ -119,10 +119,12 @@ CREATE TABLE IF NOT EXISTS backtests (
   status TEXT NOT NULL CHECK (status IN ('queued','running','done','failed','cancelled')),
   run_id INTEGER, metrics TEXT, equity TEXT, trades TEXT, warnings TEXT, created_at TEXT NOT NULL, finished_at TEXT,
   kind TEXT NOT NULL DEFAULT 'explore' CHECK (kind IN ('explore','final','legacy')),   -- T113, §12.6
-  parent_id INTEGER, fingerprint TEXT);                                               -- T113: final -> its explore run
+  parent_id INTEGER, fingerprint TEXT,                                                -- T113: final -> its explore run
+  strategy_id INTEGER);                                                               -- N037: weekly rows only
 CREATE INDEX IF NOT EXISTS backtests_run ON backtests(run_id);                      -- 017: batch pages
 CREATE INDEX IF NOT EXISTS backtests_parent ON backtests(parent_id, kind);          -- 017: finals of a batch
 CREATE INDEX IF NOT EXISTS backtests_kind ON backtests(kind, id);                   -- 017: explore count
+CREATE INDEX IF NOT EXISTS backtests_strategy ON backtests(strategy_id);            -- 019: track records
 
 -- jobs
 CREATE TABLE IF NOT EXISTS job_schedules (
@@ -184,6 +186,7 @@ CREATE TABLE IF NOT EXISTS signals (
   created_at TEXT NOT NULL,
   UNIQUE (source, strategy_id, symbol, as_of));
 CREATE INDEX IF NOT EXISTS signals_as_of ON signals(as_of);
+CREATE INDEX IF NOT EXISTS signals_strategy ON signals(strategy_id, as_of);   -- 019: per-strategy list
 CREATE TRIGGER IF NOT EXISTS signals_no_update BEFORE UPDATE ON signals
   BEGIN SELECT RAISE(ABORT, 'signals is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS signals_no_delete BEFORE DELETE ON signals

@@ -4,13 +4,15 @@ import json
 import re
 import sqlite3
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field, ValidationError
 
 from app import db, timeutil
 from app.analytics import rules, score, strategies
+from app.api import signals as signals_api
 from app.backtest.engine import BacktestConfig
 from app.jobs import runner
+from app.signals import track
 
 router = APIRouter()
 
@@ -41,7 +43,9 @@ def _describe(rule: dict) -> str:
         return f"(invalid rule: {e})"
 
 
-def _strategy(row: sqlite3.Row, last_run: str | None = None, count: int = 0) -> dict:
+def _strategy(
+    row: sqlite3.Row, last_run: str | None = None, count: int = 0, record: dict | None = None
+) -> dict:
     rule = json.loads(row["entry_rule"])
     return {
         "id": row["id"],
@@ -58,6 +62,7 @@ def _strategy(row: sqlite3.Row, last_run: str | None = None, count: int = 0) -> 
         "describe": _describe(rule),  # extras for the Screener page until N043 replaces it
         "last_run_as_of": last_run,
         "count": count,
+        "record": record,  # §19.2 {live, bt12, bt4y, wf}, precomputed by the jobs; None before the first run
     }
 
 
@@ -77,7 +82,8 @@ def _full(c: sqlite3.Connection, strategy_id: int) -> dict:
     last, n = c.execute(
         "SELECT MAX(as_of), COUNT(*) FROM strategy_results WHERE strategy_id=?", (strategy_id,)
     ).fetchone()
-    return _strategy(row, _latest(last, strategies.last_runs(c).get(str(strategy_id))), n)
+    record = track.load_records(c).get(str(strategy_id))
+    return _strategy(row, _latest(last, strategies.last_runs(c).get(str(strategy_id))), n, record)
 
 
 def _check(body: StrategyIn) -> list[dict]:
@@ -105,10 +111,11 @@ def list_strategies() -> list[dict]:
         }
         rows = c.execute("SELECT * FROM strategies ORDER BY is_preset DESC, id").fetchall()
         ran = strategies.last_runs(c)
+        records = track.load_records(c)
     out = []
     for r in rows:
         last, n = stats.get(r["id"], (None, 0))
-        out.append(_strategy(r, _latest(last, ran.get(str(r["id"]))), n))
+        out.append(_strategy(r, _latest(last, ran.get(str(r["id"]))), n, records.get(str(r["id"]))))
     return out
 
 
@@ -195,6 +202,43 @@ def run_strategy_now(strategy_id: int) -> dict:
     return {
         "run_id": runner.enqueue("strategies_run", params={"strategy_ids": [strategy_id]}, trigger="manual")
     }
+
+
+@router.get("/strategies/{strategy_id}/signals")
+def strategy_signals(
+    strategy_id: int, limit: int = Query(50, ge=1, le=200), cursor: str | None = None
+) -> dict:
+    """The strategy's logged and replayed signals with outcomes, newest first. `cursor` is the
+    `next_cursor` of the previous page ("<as_of>|<id>"); null when there is no more."""
+    after = _cursor(cursor)
+    where, args = "g.strategy_id = ? AND g.source IN ('screen','strategy','replay')", [strategy_id]
+    if after:
+        where += " AND (g.as_of < ? OR (g.as_of = ? AND g.id < ?))"
+        args += [after[0], after[0], after[1]]
+    cols = ", ".join(f"o.{k} AS o_{k}" for k in signals_api.OUTCOME_COLS)
+    with db.read() as c:
+        _get(c, strategy_id)
+        rows = c.execute(
+            f"SELECT g.*, s.name AS name, {cols} FROM signals g "
+            "LEFT JOIN signal_outcomes o ON o.signal_id = g.id LEFT JOIN symbols s ON s.symbol = g.symbol "
+            f"WHERE {where} ORDER BY g.as_of DESC, g.id DESC LIMIT ?",
+            [*args, limit + 1],
+        ).fetchall()
+    page = [dict(r) for r in rows[:limit]]
+    out = [signals_api._row(r) for r in page]
+    signals_api._add_prices(out)
+    nxt = f"{page[-1]['as_of']}|{page[-1]['id']}" if len(rows) > limit else None
+    return {"rows": out, "next_cursor": nxt}
+
+
+def _cursor(raw: str | None) -> tuple[str, int] | None:
+    if not raw:
+        return None
+    try:
+        as_of, sid = raw.split("|")
+        return as_of, int(sid)
+    except ValueError:
+        raise HTTPException(400, "bad cursor") from None
 
 
 @router.get("/strategies/{strategy_id}/results")

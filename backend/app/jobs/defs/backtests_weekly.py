@@ -7,6 +7,7 @@ health check on current behaviour, not a fresh out-of-sample test.
 """
 
 import json
+import logging
 from datetime import date, timedelta
 
 from app import db, timeutil
@@ -14,6 +15,9 @@ from app.backtest.engine import BacktestConfig
 from app.jobs.context import JobContext
 from app.jobs.defs.backtest_batch import run_ids
 from app.jobs.registry import JobDef, register
+from app.signals import track
+
+log = logging.getLogger(__name__)
 
 WINDOWS = (("12m", 365), ("4y", 4 * 365 + 1))
 PREFIX = "Weekly "
@@ -47,7 +51,7 @@ def make_rows(today: date) -> list[int]:
             (PREFIX + "%", today.isoformat()),
         )
         strategies = c.execute(
-            "SELECT name, entry_rule, exits FROM strategies WHERE enabled=1 ORDER BY id"
+            "SELECT id, name, entry_rule, exits FROM strategies WHERE enabled=1 ORDER BY id"
         ).fetchall()
         history = [
             json.loads(r["config"])
@@ -63,9 +67,9 @@ def make_rows(today: date) -> list[int]:
                 cfg = BacktestConfig(**{**base, "entry_rule": rule, "start": start, "end": None,
                                         "oos_start": oos})  # fmt: skip
                 cur = c.execute(
-                    "INSERT INTO backtests(name, config, status, kind, created_at) "
-                    "VALUES (?,?,'queued','explore',?)",
-                    (f"{PREFIX}{label}: {s['name']}", cfg.model_dump_json(), now),
+                    "INSERT INTO backtests(name, config, status, kind, created_at, strategy_id) "
+                    "VALUES (?,?,'queued','explore',?,?)",
+                    (f"{PREFIX}{label}: {s['name']}", cfg.model_dump_json(), now, s["id"]),
                 )
                 ids.append(int(cur.lastrowid))
     return ids
@@ -75,7 +79,12 @@ def run(ctx: JobContext) -> str | None:
     ids = make_rows(timeutil.today())
     if not ids:
         return "no enabled strategies"
-    return run_ids(ctx, ids)
+    message = run_ids(ctx, ids)
+    try:
+        track.save_records()  # precomputed for GET /api/strategies (SPEC §17.5)
+    except Exception:
+        log.exception("strategy records failed")
+    return message
 
 
 register(

@@ -51,7 +51,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N034 | Batch overview page | N024, N027, N028 | sonnet | done |
 | N035 | Foundation: data layer, dark look, base components | — | sonnet → opus review | done |
 | N036 | One strategy system: table, migration and API | N035 | sonnet → opus review | done |
-| N037 | Track record per strategy and swing signal replay | N036 | sonnet → opus review | todo |
+| N037 | Track record per strategy and swing signal replay | N036 | sonnet → opus review | done |
 | N038 | Fill the data gaps: NSE from the laptop, macro series | — | Opus + owner | todo |
 | N039 | Precomputed stock summaries, regime and home snapshot | N037, N038 | sonnet → opus review | todo |
 | N040 | Stock decision page and side panel | N039 | sonnet → opus review | todo |

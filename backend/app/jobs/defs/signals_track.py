@@ -6,7 +6,7 @@ from app.analytics import score
 from app.jobs.context import JobContext
 from app.jobs.registry import JobDef, register
 from app.signals import log as signal_log
-from app.signals import outcome
+from app.signals import outcome, track
 
 log = logging.getLogger(__name__)
 
@@ -28,6 +28,10 @@ def run(ctx: JobContext) -> str | None:
     except Exception as e:
         log.exception("signal outcomes failed")
         ctx.item("outcomes", "failed", f"{type(e).__name__}: {e}")
+    try:
+        track.save_records()
+    except Exception:  # the cached records go stale; the nightly run must still finish
+        log.exception("strategy records failed")
     new = logged["strategy"] + logged["shortlist"]
     return (
         f"logged {new} new ({logged['strategy']} strategy, {logged['shortlist']} shortlist); "

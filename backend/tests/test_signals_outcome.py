@@ -197,3 +197,41 @@ def test_closed_rows_left_alone_until_newer_bar(world, monkeypatch):
     put_bars(new_days, price=lambda i: 100.0 if i < len(DAYS) - 1 else 90.0)
     outcome.update_outcomes()
     assert calls == [1] and outcome_row(sid)["last_bar"] == new_days[-1]
+
+
+# ---- the strategy's own exits (N037) -----------------------------------------------------
+
+TRAIL = {"exits": [{"type": "stop_trail_atr", "params": {"k": 2}}], "notional_inr": 100000}
+FIXED = {"exits": [{"type": "stop_atr", "params": {"k": 2}}, {"type": "target_atr", "params": {"k": 4}}],
+         "notional_inr": 100000}  # fmt: skip
+RISE_THEN_DIP = [(100, 101, 99, 100), (100, 107, 100, 106), (105, 106, 101, 102), (102, 103, 101, 102)]
+
+
+def run_cfg(cfg, post):
+    f = make(post)
+    return outcome.compute_outcome(sig(cfg), f, bench(len(f)), FREE, f.index[-1].strftime("%Y-%m-%d"))
+
+
+def test_trailing_and_fixed_target_strategies_exit_differently_on_the_same_bars():
+    trail, fixed = run_cfg(TRAIL, RISE_THEN_DIP), run_cfg(FIXED, RISE_THEN_DIP)
+    assert trail["status"] == "closed" and trail["exit_reason"] == "trailing stop"
+    assert trail["exit_fill"] == pytest.approx(102)
+    assert fixed["status"] == "open" and fixed["exit_reason"] is None  # 107 never reaches the 108 target
+
+
+def test_rule_exit_sells_at_next_open_when_the_rule_turns_true():
+    rule = {"all": [{"left": {"ind": "close"}, "op": ">", "right": {"value": 105}}]}
+    exits = [{"type": "stop_atr", "params": {"k": 2}}, {"type": "rule_exit", "params": {"rule": rule}}]
+    cfg = {"exits": exits, "notional_inr": 100000}
+    o = run_cfg(cfg, RISE_THEN_DIP)  # close 106 on bar 2 -> sell at bar 3's open
+    assert o["status"] == "closed" and o["exit_reason"] == "exit rule"
+    assert o["exit_fill"] == pytest.approx(105) and o["days_held"] == 2
+
+
+def test_screen_rows_use_their_strategy_exits_not_the_frozen_global_plan():
+    own = {5: [{"type": "target_pct", "params": {"pct": 5}}]}
+    frozen = {"source": "screen", "strategy_id": 5, "exit_config": json.dumps(CFG)}
+    got = outcome._with_exits(frozen, own)["exit_config"]
+    assert got["exits"] == own[5] and got["notional_inr"] == 100000
+    for s in ({**frozen, "source": "strategy"}, {**frozen, "strategy_id": 0}, {**frozen, "source": "replay"}):
+        assert outcome._with_exits(s, own) is s

@@ -59,6 +59,7 @@ LIGHT = [
     "/api/rules/ops",
     "/api/strategies",
     "/api/strategies/{strategy_id}/results",
+    "/api/strategies/{strategy_id}/signals?limit=20",
     "/api/shortlist",
     "/api/score/components",
     "/api/dashboard",

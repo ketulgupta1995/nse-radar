@@ -173,10 +173,8 @@ def test_results_signals_outcomes_and_positions_are_kept(migrated):
         (30, "screen", 20, "name20", "BBB"),
     ]
     assert sig[0]["rule_hash"] == "h" and sig[0]["score"] == 55.5 and sig[1]["rank"] == 1
-    q = "SELECT signal_id, status, return_pct, r_multiple FROM signal_outcomes ORDER BY signal_id"
-    out = [tuple(r) for r in c.execute(q)]
-    assert out == [(10, "closed", pytest.approx(1.1), 1.5), (20, "closed", pytest.approx(2.2), 1.5),
-                   (30, "closed", pytest.approx(3.3), 1.5)]  # fmt: skip
+    # 018 kept the outcomes byte for byte; 019 (N037) then emptied the table so they are recomputed
+    assert c.execute("SELECT COUNT(*) FROM signal_outcomes").fetchone()[0] == 0
     assert c.execute("SELECT source_strategy_id FROM positions").fetchone()[0] == 3
     assert "source_screen_id" not in {r[1] for r in c.execute("PRAGMA table_info(positions)")}
 

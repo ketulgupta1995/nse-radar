@@ -6,10 +6,11 @@ import json
 import logging
 import math
 
+import numpy as np
 import pandas as pd
 
 from app import db, timeutil
-from app.analytics import frames, indicators
+from app.analytics import frames, indicators, rules
 from app.backtest import exits as exits_mod
 from app.backtest.costs import fill_price, trade_costs
 
@@ -38,9 +39,6 @@ def _date(ts: pd.Timestamp) -> str:
 def _exit_defs(cfg: dict) -> list[tuple[exits_mod.ExitDef, dict]]:
     out = []
     for e in cfg["exits"]:
-        if e["type"] == "rule_exit":
-            log.warning("signal exit_config contains rule_exit; ignored")
-            continue
         d = exits_mod.EXITS[e["type"]]
         out.append((d, exits_mod.resolve_params(d, e.get("params") or {})))
     return out
@@ -51,7 +49,25 @@ def _bar(frame: pd.DataFrame, i: int) -> pd.Series:
     return pd.Series({k: float(r[k]) for k in ("open", "high", "low", "close")})
 
 
-def _replay(frame: pd.DataFrame, e: int, defs: list, states: list[dict]) -> tuple[int, float, str] | None:
+def _rule_signals(frame: pd.DataFrame, bench: pd.Series, defs: list) -> dict[int, np.ndarray]:
+    """{exit index: bool per bar} for each `rule_exit`. The rule sees this stock's own frame and the
+    benchmark only (no fundamentals or cross-stock ranks); a rule that can't be evaluated never fires."""
+    out: dict[int, np.ndarray] = {}
+    for i, (d, p) in enumerate(defs):
+        if d.type != "rule_exit":
+            continue
+        try:
+            hits = rules.evaluate(p["rule"], frame, bench).reindex(frame.index, fill_value=False)
+            out[i] = hits.to_numpy(bool)
+        except Exception:
+            log.warning("exit rule could not be evaluated; it never fires", exc_info=True)
+            out[i] = np.zeros(len(frame), dtype=bool)
+    return out
+
+
+def _replay(
+    frame: pd.DataFrame, e: int, defs: list, states: list[dict], rule_sigs: dict[int, np.ndarray]
+) -> tuple[int, float, str] | None:
     """Walk bars from the entry bar; the engine's order. Returns (exit bar, raw price, reason)."""
     order = sorted(
         (i for i, (d, _) in enumerate(defs) if d.when == "intraday"),
@@ -70,8 +86,9 @@ def _replay(frame: pd.DataFrame, e: int, defs: list, states: list[dict]) -> tupl
                 )
                 if hit:
                     return t, float(bar["open"]) if price is None else float(price), reason
+        sigs = {i: bool(a[t]) for i, a in rule_sigs.items()}
         for i in close_exits:
-            hit, _, reason = defs[i][0].check(states[i], bar, {"days_held": t - e, "signals": {}, "idx": i})
+            hit, _, reason = defs[i][0].check(states[i], bar, {"days_held": t - e, "signals": sigs, "idx": i})
             if hit:
                 pending = reason
                 break
@@ -128,7 +145,7 @@ def compute_outcome(
     stop_level = states[stop_idx]["level"] if stop_idx is not None else None
     target_level = states[target_idx]["level"] if target_idx is not None else None
 
-    hit = _replay(frame, e, defs, states)
+    hit = _replay(frame, e, defs, states, _rule_signals(frame, bench, defs))
     end = hit[0] if hit else len(frame) - 1
     exit_price = hit[1] if hit else float(frame["close"].iloc[-1])
     status = "closed" if hit else ("no_data" if stale else "open")
@@ -165,12 +182,23 @@ def compute_outcome(
     }
 
 
+def _with_exits(signal: dict, own: dict[int, list]) -> dict:
+    """Rows logged before N036 (`source='screen'`) froze the global ATR plan; they are judged by their
+    strategy's own exits (SPEC §19.1). Strategy, replay and shortlist rows keep their frozen plan."""
+    if signal["source"] != "screen" or signal["strategy_id"] not in own:
+        return signal
+    cfg = json.loads(signal["exit_config"])
+    plan = {"exits": own[signal["strategy_id"]], "notional_inr": cfg.get("notional_inr", 100000)}
+    return {**signal, "exit_config": plan}
+
+
 def update_outcomes(ctx=None) -> dict:
     """Recompute outcomes that are missing, unfinished, or stale. Returns status counts."""
     with db.tx() as c:
         signals = [dict(r) for r in c.execute("SELECT * FROM signals ORDER BY id")]
         existing = {r["signal_id"]: dict(r) for r in c.execute("SELECT * FROM signal_outcomes")}
         model = db.get_setting("cost_model", c)
+        own = {r["id"]: json.loads(r["exits"]) for r in c.execute("SELECT id, exits FROM strategies")}
     newest_bar = frames.last_trading_date() or timeutil.today().isoformat()
     bench = frames.load_benchmark()
     cache: dict[str, pd.DataFrame] = {}  # loaded outside any write transaction
@@ -189,7 +217,7 @@ def update_outcomes(ctx=None) -> dict:
             if newest_sym is None or (old["last_bar"] and newest_sym <= old["last_bar"]):
                 continue
         try:
-            rows.append((s["id"], compute_outcome(s, frame, bench, model, newest_bar)))
+            rows.append((s["id"], compute_outcome(_with_exits(s, own), frame, bench, model, newest_bar)))
         except Exception:
             log.exception("outcome failed for signal %s", s["id"])
     now = timeutil.now_iso()

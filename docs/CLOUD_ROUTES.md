@@ -48,6 +48,7 @@ never appear in `GET /api/settings`.
 | `/api/research-note/{sym}` | symbol, merged fundamentals, last quarters, classification, peers (one query), `sector_snapshot` setting, one stock frame, the benchmark and three stored index series (INDIA VIX, BRENT, USDINR) → rule-based note (N032) | 44 | light (one frame) | as local. Computed on request, nothing saved |
 | `/api/strategies` | strategies (one table, N036), result counts, last-run setting | 6 | light | as local |
 | `/api/strategies/{id}/results` | the strategy's results + the shortlist score | 15 | light (was 168: one frame per candidate) | score from the snapshot (below) |
+| `/api/strategies/{id}/signals` | one strategy's logged and replayed signals with outcomes, paged by cursor (N037); `GET /api/strategies` also reads the `strategy_records` setting | 6 | light | as local; uses `signals_strategy` index |
 | `/api/shortlist` | screen results, backtest excess, candidates' fundamentals and names, next results | 14 | light (was 108) | price columns come from the snapshot `score_prices`, which `strategies_run` saves after every run. Weights, enabled strategies, fundamentals and backtest excess are read live. Empty until the first `strategies_run` in the cloud. Fundamentals and names are now read for candidates only (both modes) |
 | `/api/score/components` | settings | 4 | light | as local |
 | `/api/dashboard` | positions (+ latest closes), unseen alerts, shortlist, data status, the "since last visit" lists | 42 | light (was 207) | positions use batched closes; "moves since your visit" use `frames.closes_on` (no frames); shortlist from the snapshot; data status reads only the newest day and open checks (reused 5 min); small reads share one connection |
@@ -104,4 +105,5 @@ never appear in `GET /api/settings`.
 | Key | Written by | Read by (Vercel) | Shape |
 |---|---|---|---|
 | `score_prices` | `strategies_run`, after every run (`score.save_prices`) | shortlist, dashboard, strategy results | `{"at", "prices": {symbol: {close, rs63, rs126, sma50, sma200, sma_slope, pct_from_high}}}` |
+| `strategy_records` | `signals_track`, `backtests_weekly`, `signals_replay` (`signals.track.save_records`) | `GET /api/strategies` (`record`) | `{"at", "records": {strategy_id: {live, bt12, bt4y, wf}}}` (SPEC §19.2) |
 | `bars_coverage` | `housekeeping`, daily (`bardb.COVERAGE_SQL`) | `/api/sources/coverage?capability=bars` | `{"at", "rows": {source: bar count}}` |
