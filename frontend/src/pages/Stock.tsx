@@ -182,6 +182,18 @@ export default function Stock() {
         <Skeleton className="h-96" />
       </div>
     );
+  // keyed on the server's answer so it follows "Add to My trades" in the strip; a toggle refreshes the strip in turn
+  const watchToggle = (
+    <WatchlistToggle
+      key={`${info.symbol}:${Boolean(info.in_watchlist)}`}
+      symbol={info.symbol}
+      initial={Boolean(info.in_watchlist)}
+      onChange={() => {
+        void invalidate("/symbols/");
+        void invalidate("/watchlist");
+      }}
+    />
+  );
   const chartCard = (
     <Card>
       <IndicatorPicker catalogue={catalogue} value={active} onChange={changeActive} />
@@ -243,7 +255,7 @@ export default function Stock() {
         <h1 className="m-0 min-w-0 flex-1 truncate text-lg">
           <span className="font-mono">{info.symbol}</span> <span className="muted text-sm font-normal">{info.name}</span>
         </h1>
-        <WatchlistToggle key={info.symbol} symbol={info.symbol} initial={Boolean(info.in_watchlist)} />
+        {watchToggle}
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {info.last_close != null && (
@@ -348,7 +360,7 @@ export default function Stock() {
           </a>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <WatchlistToggle key={info.symbol} symbol={info.symbol} initial={Boolean(info.in_watchlist)} />
+          {watchToggle}
           {position ? (
             <span className="flex items-center gap-2">
               Open position: {position.qty} @ <Num value={position.entry_price} kind="inr" digits={2} />

@@ -32,3 +32,11 @@ SPEC §19.4, §19.8, §11, §18 (N022, N026, N032). nse-radar: `frontend/src/pag
 - Dashboard's phone-card test now expects `?peek=AAA` instead of a navigation. `/strategies/{id}` and `/markets?sector=` do not exist yet (N046, N045), so those strip links 404 into the catch-all until then.
 - Outside the ticket's list: `api/types.ts` (summary types), `Layout.tsx`, the seven list pages above, `PriceChart.tsx` is in the list; tests `Chart`, `StockPage`, `Dashboard` updated and `StockSummary.test.tsx` added.
 
+
+### Notes from the N040 review (Opus)
+- **Fixed:** the header's watch star and the strip's "Add to My trades" went out of step (the star kept its own state, the strip's summary was never refreshed after a star click, so a second add could be posted). The star is now keyed on `info.in_watchlist` and its change invalidates `/symbols/` and `/watchlist`; test added in `StockPage.test.tsx`.
+- **Past ideas count** uses `GET /signals?symbol=X&limit=1`: two statements (COUNT + one row, with the outcomes/symbols joins) but `signals` has no index on `symbol`, so each page open and each peek scans the whole table (Turso rows read grow with the signal log). Follow-up: add `CREATE INDEX signals_symbol ON signals(symbol, as_of)` in a later migration, or put `past_ideas` into the nightly summary row.
+- **Entry checklist** still has its own "Challenge me" AI button (`checklist_challenge`) inside the dialog. Left as is (it is part of the checklist flow, which §19.6 makes optional in N044); decide there whether it goes.
+- The panel's "Ask Claude" opens the full page but not its Ask panel (a `?ask=1` param would do it). Minor.
+- Boxes have no `autoscaleInfo`, so a target or stop outside the visible price range is clipped rather than widening the scale. Check by eye in a browser along with the canvas drawing.
+- `/strategies/{id}` and `/markets?sector=` render the catch-all until N046/N045; no crash.

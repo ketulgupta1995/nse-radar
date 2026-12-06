@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setPhone } from "./phone";
 
 import { api } from "../api/client";
-import { makeQueryClient } from "../lib/query";
+import { makeQueryClient, queryClient } from "../lib/query";
 import Stock from "../pages/Stock";
 
 vi.mock("../components/chart/PriceChart", () => ({
@@ -142,6 +142,32 @@ test("the summary strip sits above the chart", async () => {
   page();
   expect(await screen.findByLabelText("Summary")).toBeTruthy();
   expect(screen.getByText("Add to My trades")).toBeTruthy();
+});
+
+test("the watch star and the strip's Add to My trades stay in step", async () => {
+  let watching = false;
+  const base = (api.get as unknown as { getMockImplementation: () => (p: string) => Promise<unknown> }).getMockImplementation();
+  vi.spyOn(api, "get").mockImplementation(async (p: string) => {
+    if (p === "/symbols/TCS/summary")
+      return { symbol: "TCS", as_of: null, data: null, unseen_alerts: 0, watch: watching ? { stage: "watching", plan: null, starred: false } : null, position: null } as never;
+    const r = (await base(p)) as Record<string, unknown> | null;
+    return (p === "/symbols/TCS" ? { ...r, in_watchlist: watching } : r) as never;
+  });
+  vi.spyOn(api, "post").mockImplementation(async () => {
+    watching = true;
+    return {} as never;
+  });
+  // the app's shared client, which invalidate() refreshes
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/stock/TCS"]}>
+        <Routes><Route path="/stock/:symbol" element={<Stock />} /></Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByText("Add to My trades"));
+  expect(await screen.findByRole("button", { name: /Watching/ })).toBeTruthy(); // the star follows the strip
+  queryClient.clear();
 });
 
 describe("on a phone", () => {
