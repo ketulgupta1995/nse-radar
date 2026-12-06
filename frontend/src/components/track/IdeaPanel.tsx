@@ -17,6 +17,7 @@ export function StatusPill({ status }: { status: string }) {
 }
 
 export function seenLabel(s: IdeaSeen): string {
+  if (s.source === "replay") return `${s.strategy_name ?? "Strategy"} (replayed)`;
   return s.source === "screen" || s.source === "strategy" ? (s.strategy_name ?? "Strategy") : `Shortlist #${s.rank ?? "?"}`;
 }
 

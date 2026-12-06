@@ -228,7 +228,8 @@ def list_ideas(
         if source and not any(s["source"] in wanted for s in r["seen"]):
             return False
         if strategy_id is not None and not any(
-            s["source"] in STRATEGY_SOURCES and s["strategy_id"] == strategy_id for s in r["seen"]
+            s["source"] in (*STRATEGY_SOURCES, "replay") and s["strategy_id"] == strategy_id
+            for s in r["seen"]
         ):
             return False
         if needle and needle not in r["symbol"].lower() and needle not in (r["name"] or "").lower():

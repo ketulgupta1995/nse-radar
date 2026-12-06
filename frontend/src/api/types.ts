@@ -1191,3 +1191,30 @@ export interface SymbolSummary {
   watch: { stage: "watching" | "ready" | "bought" | "sold"; plan: { entry: number; stop: number; target: number } | null; starred: boolean } | null;
   position: { id: number; qty: number; entry_date: string; entry_price: number; stop: number | null; target: number | null } | null;
 }
+
+/** One row of `GET /api/ideas` (SPEC §19.8, N043): a stock flagged today, or a forming swing setup. */
+export interface IdeaRow {
+  symbol: string;
+  name: string;
+  state: "flagged" | "forming";
+  agree_count: number;
+  strategies: { id: number; name: string; style: StrategyStyle }[];
+  /** The plan of the flagging strategy with the best record; a forming row's plan is built on its trigger. */
+  plan: { entry: number; stop: number; target: number; rr: number | null } | null;
+  best_strategy_id: number | null;
+  sector: { name: string; rs_1m: number | null; rank: number | null; of: number | null } | null;
+  regime_fit: boolean;
+  leaders_rank: number | null;
+  /** All flagging strategies together: trades and trade-weighted win rate (percent points). */
+  live: { n: number; win_rate: number | null };
+  last_close: number | null;
+  change_pct: number | null;
+  /** Forming rows only: the price to break above and how far away it is (%). */
+  trigger: number | null;
+  dist_pct: number | null;
+}
+
+export interface IdeasList {
+  as_of: string | null;
+  rows: IdeaRow[];
+}

@@ -95,6 +95,7 @@ LIGHT = [
     "/api/backtests/batch/{run_id}/walk-forward?look=3&top=2",
     "/api/backtests/{backtest_id}",
     "/api/swing/radar",
+    "/api/ideas?min_agree=1",
     "/api/sectors?range=m1",
     "/api/sectors/{name}",
     "/api/signals",

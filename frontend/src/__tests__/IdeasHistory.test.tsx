@@ -1,27 +1,18 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { api } from "../api/client";
-import type { Idea, IdeasPage, SignalsSummary } from "../api/types";
-import Ideas from "./Ideas";
+import type { Idea, IdeasPage } from "../api/types";
+import IdeasHistory from "../components/ideas/IdeasHistory";
+import { makeQueryClient } from "../lib/query";
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-
-const summary: SignalsSummary = {
-  groups: [
-    { key: "strategy:1", label: "Momentum", kind: "strategy", n_closed: 5, n_open: 2, n_pending: 0, hit_rate_pct: 60,
-      avg_return_pct: 3.2, avg_r: 1.4, avg_excess_pct: 1.1, avg_days: 12, enough: false },
-  ],
-  coverage: { first_day: "2026-01-01", last_day: "2026-02-01", days_logged: 20, trading_days: 22 },
-  min_closed: 30,
-  n_signals: 904,
-  n_ideas: 169,
-};
 
 const outcome = {
   status: "open", entry_date: "2026-01-06", entry_fill: 100, gap_pct: 0, exit_date: null, exit_fill: null,
@@ -44,24 +35,23 @@ const closedIdea: Idea = {
   outcome: { ...outcome, status: "closed", exit_date: "2026-01-20", exit_reason: "Hit target", return_pct: 8 },
 };
 
-function mock(rows: Idea[], sum: SignalsSummary = summary) {
+function mock(rows: Idea[]) {
   return vi.spyOn(api, "get").mockImplementation((path: string) => {
-    if (path === "/signals/summary") return Promise.resolve(sum);
+    if (path === "/strategies") return Promise.resolve([{ id: 1, name: "Momentum" }, { id: 7, name: "Swing dip" }]);
     const page: IdeasPage = { total: rows.length, counts: { open: 4, pending: 2, closed: 7, no_data: 0 }, rows };
     if (path.includes("status=closed")) return Promise.resolve({ ...page, rows: [closedIdea] });
     return Promise.resolve(page);
   });
 }
 
-const view = () => render(<MemoryRouter><Ideas /></MemoryRouter>);
+const view = () =>
+  render(
+    <QueryClientProvider client={makeQueryClient()}>
+      <MemoryRouter><IdeasHistory /></MemoryRouter>
+    </QueryClientProvider>,
+  );
 const ideaCalls = (spy: ReturnType<typeof mock>) =>
   spy.mock.calls.map((c) => String(c[0])).filter((p) => p.startsWith("/signals/ideas"));
-
-test("empty state", async () => {
-  mock([], { ...summary, n_signals: 0, n_ideas: 0 });
-  view();
-  await waitFor(() => expect(screen.getByText(/Nothing logged yet/)).toBeTruthy());
-});
 
 test("default load asks for open ideas in the last 90 days and shows tab counts", async () => {
   const spy = mock([idea]);
@@ -109,4 +99,17 @@ test("rows show the plan, best/worst points and reasons without a side card", as
   expect(screen.getByText("+1.2R")).toBeTruthy();
   expect(screen.getByText("-0.3R")).toBeTruthy();
   expect(screen.queryByText(/Select an idea/)).toBeNull();
+});
+
+test("replayed signals are labelled and can be asked for", async () => {
+  const replayed: Idea = {
+    ...idea, id: 5, symbol: "WIPRO", name: "Wipro",
+    seen: [{ signal_id: 9, as_of: "2026-11-12", source: "replay", strategy_id: 7, strategy_name: "Swing dip", rank: null, score: null }],
+  };
+  const spy = mock([replayed]);
+  view();
+  await waitFor(() => expect(screen.getAllByText("WIPRO").length).toBeGreaterThan(0));
+  expect(screen.getAllByText("Swing dip (replayed)").length).toBeGreaterThan(0);
+  fireEvent.change(screen.getByLabelText(/^Source/), { target: { value: "replay" } });
+  await waitFor(() => expect(ideaCalls(spy).some((p) => p.includes("source=replay"))).toBe(true));
 });

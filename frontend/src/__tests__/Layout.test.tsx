@@ -44,7 +44,7 @@ function renderShell() {
 test("sidebar shows the four groups with their links", () => {
   renderShell();
   for (const g of ["Research", "Money", "Validate", "System"]) expect(screen.getByText(g)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Screener" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Ideas" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Track record" })).toBeTruthy();
 });
 
@@ -82,7 +82,7 @@ test("phone: no sidebar, four tabs plus More", () => {
   expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
   const tabs = screen.getByRole("navigation", { name: "Tabs" });
   const links = within(tabs).getAllByRole("link");
-  expect(links.map((l) => l.textContent)).toEqual(["Dashboard", "Screener", "Watchlist", "Portfolio"]);
+  expect(links.map((l) => l.textContent)).toEqual(["Dashboard", "Ideas", "Watchlist", "Portfolio"]);
   expect(within(tabs).getAllByRole("button").map((b) => b.textContent)).toEqual(["More"]);
   // home route "/" is a tab, so Dashboard is active and More is not
   expect(links[0].getAttribute("aria-current")).toBe("page");
@@ -97,7 +97,7 @@ test("phone: More lists the other pages; tapping one navigates and closes the sh
   const sheet = await screen.findByRole("dialog");
   for (const name of ["Alerts", "Backtests", "Jobs", "Sources", "Settings", "Journal", "Track record"])
     expect(within(sheet).getByRole("link", { name })).toBeTruthy();
-  expect(within(sheet).queryByRole("link", { name: "Screener" })).toBeNull();
+  expect(within(sheet).queryByRole("link", { name: "Ideas" })).toBeNull();
   expect(within(sheet).getByRole("button", { name: /Theme/ })).toBeTruthy();
   fireEvent.click(within(sheet).getByRole("link", { name: "Jobs" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
