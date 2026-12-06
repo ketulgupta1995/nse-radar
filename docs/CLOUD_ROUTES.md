@@ -41,7 +41,7 @@ never appear in `GET /api/settings`.
 | `/api/symbols/search` | `symbols` (LIKE, limit 20) | 4 | light | as local |
 | `/api/symbols/{sym}` | one stock's frame, instrument, watchlist, open position, next results, NSE classification | 31 | light (one frame) | as local |
 | `/api/symbols/{sym}/summary` | one `symbol_summary` row (written by `summaries_build`, N039), the symbol, watchlist, open position, stage queries, unseen-alert count | 8 | light | as local; `data` is null until the first build |
-| `/api/home` | the `home_snapshot` setting, watchlist symbols, stage queries, unseen-alert count (N039) | 6 | light | as local; empty snapshot until the first build |
+| `/api/home` | the `home_snapshot` setting, watchlist symbols, stage queries, unseen-alert count (N039); N042 adds up to 15 `symbol_summary` rows for the plan cards, newest announcements for them, data freshness and the "since you were away" lists (the old `/api/dashboard` parts) | ~14 | light | as local; empty snapshot until the first build |
 | `/api/prices/{sym}` | one stock's frame, benchmark if rel_strength, splits | 31 | light (one frame) | as local. A custom indicator in `indicators=` is unknown on Vercel (400) |
 | `/api/prices/{sym}/smc` | one stock's frame → smart-money read (N022) | few | light (one frame) | as local |
 | `/api/prices/{sym}/strategy-trades?preset=` | the strategy row by key (N036), then one stock's frame (plus the index for relative-strength presets) → one-stock trade walk (N026) | few | light (one frame) | as local |

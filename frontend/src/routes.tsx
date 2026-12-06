@@ -16,10 +16,10 @@ import Alerts from "./pages/Alerts";
 import Backtests from "./pages/Backtests";
 import BatchList from "./pages/BatchList";
 import BatchOverview from "./pages/BatchOverview";
-import Dashboard from "./pages/Dashboard";
+import Home from "./pages/Home";
 import Ideas from "./pages/Ideas";
-import MyTrades from "./pages/MyTrades";
 import NewStrategy from "./pages/NewStrategy";
+import MyTrades from "./pages/MyTrades";
 import NotFound from "./pages/NotFound";
 import Jobs from "./pages/Jobs";
 import Settings from "./pages/Settings";
@@ -45,7 +45,7 @@ export const NAV_GROUPS: NavGroup[] = ["Research", "Money", "Validate", "System"
 
 // Add a page by adding one entry here. Nav order = array order.
 export const routes: AppRoute[] = [
-  { path: "/", label: "Dashboard", nav: true, group: "Research", icon: LayoutDashboard, phoneTab: 1, element: <Dashboard /> },
+  { path: "/", label: "Home", nav: true, group: "Research", icon: LayoutDashboard, phoneTab: 1, element: <Home /> },
   { path: "/trades", label: "My trades", nav: true, group: "Money", icon: Wallet, phoneTab: 3, element: <MyTrades /> },
   { path: "/markets", label: "Markets", nav: true, group: "Research", icon: LayoutGrid, element: <Markets /> },
   { path: "/stock/:symbol", label: "Stock", nav: false, element: <Stock /> },

@@ -787,10 +787,54 @@ export interface DashboardSince {
   announcements: { id: number; symbol: string; ts: string; category: string; headline: string; url: string | null }[];
 }
 
-export interface Dashboard {
-  shortlist: ShortlistItem[];
-  alerts: Alert[];
-  positions: { open: number; invested: number; pnl: number; pnl_pct: number | null; open_risk: number };
+export interface Regime {
+  nifty_vs_200dma_pct: number | null;
+  trendiness: number | null;
+  vix: number | null;
+  breadth_pct: number | null;
+  label: "trending up" | "choppy" | "falling" | null;
+  suits: string[];
+  high_fear: boolean;
+}
+
+export interface PlanCard {
+  symbol: string;
+  name: string | null;
+  starred: boolean;
+  on_watchlist: boolean;
+  agree_count: number;
+  last_close: number | null;
+  change_pct: number | null;
+  sector: string | null;
+  regime_fit: boolean;
+  plan: { entry: number; stop: number; target: number; rr: number | null } | null;
+  strategy: string | null;
+  /** What changed overnight: "new announcement", "results date reached", "moved +4.0%", ... */
+  changed: string[];
+}
+
+export interface LeaderRow {
+  symbol: string;
+  name: string;
+  sector: string | null;
+  rs_5: number | null;
+  rs_21: number | null;
+  rs_63: number | null;
+  change_pct: number | null;
+}
+
+export interface HomeData {
+  at: string | null;
+  as_of: string | null;
+  regime: Regime | null;
+  plan: string[];
+  plan_cards: PlanCard[];
+  leaders: LeaderRow[];
+  laggards: LeaderRow[];
+  sectors: { name: string; rank: number | null; rs_1m: number | null }[];
+  changed_overnight: { symbol: string; reason: string }[];
+  watchlist_stages: Record<"watching" | "ready" | "bought" | "sold", number>;
+  unseen_alerts: number;
   data: { last_trading_date: string | null; stale: boolean; updating: boolean; checks_open: number };
   since: DashboardSince | null;
 }
