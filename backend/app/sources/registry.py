@@ -72,13 +72,23 @@ def set_enabled(
     _run(conn, go)
 
 
-def _enabled_map(names: list[str], c: sqlite3.Connection) -> dict[str, bool]:
+# Capabilities whose rows are merged across sources (SPEC §7.2, §7.4): what a source already stored stays
+# true after the source is paused for refusing us, so a paused source keeps being read for these.
+MERGED_CAPABILITIES = frozenset({"actions", "symbol_changes"})
+
+
+def _enabled_map(names: list[str], c: sqlite3.Connection, keep_paused: bool = False) -> dict[str, bool]:
     """`is_enabled` for many sources in one query (plus one insert for sources without a row yet),
-    so a request on Vercel doesn't spend two statements per source (SPEC §17.5)."""
+    so a request on Vercel doesn't spend two statements per source (SPEC §17.5).
+
+    `keep_paused` also counts a source paused by a refusal (`paused_reason` set) as on; a source the
+    owner switched off (no reason) stays off.
+    """
     if not names:
         return {}
     marks = ",".join("?" * len(names))
-    q = f"SELECT source, enabled FROM source_state WHERE source IN ({marks})"
+    on = "enabled OR paused_reason IS NOT NULL" if keep_paused else "enabled"
+    q = f"SELECT source, {on} FROM source_state WHERE source IN ({marks})"
     found = {r[0]: bool(r[1]) for r in c.execute(q, names)}
     missing = [n for n in names if n not in found]
     if missing:
@@ -110,7 +120,8 @@ def ordered(capability: str, conn: sqlite3.Connection | None = None) -> list[Bas
             priority = db.get_setting("source_priority", c).get(capability, [])
         except KeyError:
             priority = []
-        on = _enabled_map([n for n in _sources if spec(n, capability) is not None], c)
+        names = [n for n in _sources if spec(n, capability) is not None]
+        on = _enabled_map(names, c, keep_paused=capability in MERGED_CAPABILITIES)
         has = {n for n, enabled in on.items() if enabled}
         first = [n for n in dict.fromkeys(priority) if n in has]
         rest = sorted(has - set(first))

@@ -174,6 +174,8 @@ export interface PriceCheck {
     applied_factor?: number;
     open_move_pct?: number;
     close_move_pct?: number;
+    /** Mismatch: the primary's raw open on the ex-date over the close before (1 = no step). */
+    raw_step?: number | null;
   };
   status: "open" | "ignored" | "fixed";
 }

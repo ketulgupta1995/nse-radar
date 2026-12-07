@@ -51,6 +51,20 @@ def test_ordered_priority_disabled_and_unlisted():
     assert [s.name for s in registry.ordered("bars")] == ["gamma", "alpha", "delta"]
 
 
+def test_paused_source_still_read_for_merged_capabilities():
+    # NSE refusing us pauses nse_api, but its stored splits/bonuses stay right: dropping them made
+    # adjustment fall back to Yahoo's wrong factors (BAJFINANCE 2025-06-16 adjusted by 0.5, not 0.1).
+    registry.register(_src("nse", caps=("actions", "bars")))
+    registry.register(_src("yahoo", caps=("actions", "bars")))
+    registry.register(_src("off", caps=("actions",)))
+    db.set_setting("source_priority", {"actions": ["nse", "yahoo", "off"], "bars": ["nse", "yahoo"]})
+    registry.set_enabled("nse", False, "refused (HTTP 403)")
+    registry.set_enabled("off", False)  # the owner switched it off: no reason
+    assert [s.name for s in registry.ordered("actions")] == ["nse", "yahoo"]
+    assert [s.name for s in registry.ordered("bars")] == ["yahoo"]
+    assert registry.is_enabled("nse") is False  # still not fetched
+
+
 def test_default_enabled_false_row_created():
     registry.register(_src("off", enabled=False))
     assert registry.is_enabled("off") is False

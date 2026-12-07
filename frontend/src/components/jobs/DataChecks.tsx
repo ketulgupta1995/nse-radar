@@ -31,6 +31,9 @@ export function explain(c: PriceCheck, labels: Record<string, string>): string {
     const suggested = f?.toFixed(2) ?? "?";
     return `Adjusted price moved ${pct}% at the open on a split/bonus/demerger date: the factor ×${applied} looks wrong; ×${suggested} would remove the jump.`;
   }
+  if (!f && c.detail.raw_step != null) {
+    return `${name(c.primary_source)} and ${name(c.other_source)} disagree from this date, but ${name(c.primary_source)}'s own prices show no matching step: ${name(c.other_source)} is probably the one that's off (a demerger or rights issue it doesn't adjust for, or older data on another basis). Usually safe to ignore.`;
+  }
   const by = f ? `×${f.toFixed(2)}` : "a different amount";
   return `${name(c.primary_source)} and ${name(c.other_source)} disagree by ${by} from this date: probably a split or bonus that wasn't listed.`;
 }

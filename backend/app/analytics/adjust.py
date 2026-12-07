@@ -217,6 +217,31 @@ def load_raw(symbol: str, source: str, conn: sqlite3.Connection) -> pd.DataFrame
     return df
 
 
+STEP_TOLERANCE = 0.05
+
+
+def raw_step(raw: pd.DataFrame, ex_date: str) -> float | None:
+    """The first open on or after `ex_date` over the last close before it, in unadjusted prices."""
+    ex = pd.Timestamp(ex_date)
+    before, after = raw[raw.index < ex], raw[raw.index >= ex]
+    if before.empty or after.empty:
+        return None
+    prev, first = float(before["close"].iloc[-1]), float(after["open"].iloc[0])
+    return first / prev if prev > 0 and first > 0 else None
+
+
+def step_confirms(step: float | None, factor: float | None) -> bool:
+    """True when the primary's own raw prices step by about `factor` on the ex-date.
+
+    Only then did the primary miss a split or bonus. Otherwise the *other* source is the one off (Yahoo
+    doesn't adjust for demergers or rights issues, and its older years can sit on a pre-split basis), and
+    applying the factor would corrupt the primary: HEGAM, VEDL, TMPV, TRENT (2026-12 data audit).
+    """
+    if not step or not factor:
+        return False
+    return abs(step - 1) > STEP_TOLERANCE and abs(step / factor - 1) <= STEP_TOLERANCE
+
+
 def apply_factors(df: pd.DataFrame, factors: list[tuple[str, float]]) -> pd.DataFrame:
     """Prices before each ex_date × factor, volume ÷ factor."""
     df = df.copy()

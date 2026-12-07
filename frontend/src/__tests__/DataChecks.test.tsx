@@ -24,6 +24,10 @@ test("explanations in plain words", () => {
   expect(explain({ ...base, kind: "unexplained_gap", detail: { change_pct: -42.3 } }, labels)).toBe(
     "Price jumped 42% in a day with no corporate action.",
   );
+  // no matching step in NSE's own prices: the other source is off, nothing to apply
+  expect(explain({ ...base, detail: { suggested_factor: null, raw_step: 1.0 } }, labels)).toBe(
+    "NSE bhavcopy and Yahoo disagree from this date, but NSE bhavcopy's own prices show no matching step: Yahoo is probably the one that's off (a demerger or rights issue it doesn't adjust for, or older data on another basis). Usually safe to ignore.",
+  );
 });
 
 test("adjustment jump: label, explanation and Apply button", async () => {

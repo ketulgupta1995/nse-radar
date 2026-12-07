@@ -1,8 +1,10 @@
+import json
+
 import pandas as pd
 import pytest
 
 from app import db
-from app.analytics import frames
+from app.analytics import adjust, frames
 from app.jobs import runner
 from app.jobs.defs.price_checks import (
     _close_resolved,
@@ -314,3 +316,54 @@ def test_open_jump_row_closes_once_adjustment_removes_it(client, jump_db):
     assert [c for c in client.get("/api/data/checks").json() if c["kind"] == "adjustment_jump"] == []
     fixed = client.get("/api/data/checks?status=fixed").json()
     assert [c["kind"] for c in fixed] == ["adjustment_jump"]
+
+
+@pytest.fixture
+def stale_other(client):
+    """The primary is right (no step at all); the adjusted source's first 10 days sit on another basis,
+    the way Yahoo's older years do after a later bonus, or before a demerger it doesn't adjust for."""
+    registry.clear()
+    registry.register(make("raw", False))
+    registry.register(make("adj", True))
+    db.set_setting("source_priority", {"bars": ["raw", "adj"], "actions": ["raw", "adj"]})
+    days = [d.date().isoformat() for d in pd.bdate_range("2026-01-01", periods=30)]
+    with db.tx() as c:
+        c.execute("INSERT INTO symbols(symbol, name, in_universe) VALUES ('AAA','Alpha',1)")
+        save_bars("raw", [Bar("AAA", d, *([100.0] * 4), 10) for d in days], c)
+        adj = [Bar("AAA", d, *([150.0 if i < 10 else 100.0] * 4), 10) for i, d in enumerate(days)]
+        save_bars("adj", adj, c)
+    frames.invalidate()
+    yield days
+    registry.clear()
+    frames.invalidate()
+
+
+def test_mismatch_without_a_raw_step_offers_no_factor(client, stale_other):
+    run_job()
+    ck = client.get("/api/data/checks").json()
+    assert [c["kind"] for c in ck] == ["mismatch"]
+    assert ck[0]["detail"]["suggested_factor"] is None and ck[0]["detail"]["raw_step"] == pytest.approx(1.0)
+    assert client.post(f"/api/data/checks/{ck[0]['id']}", json={"action": "apply_factor"}).status_code == 400
+
+
+def test_older_mismatch_row_with_unconfirmed_factor_is_refused(client, stale_other):
+    run_job()
+    ck = client.get("/api/data/checks").json()[0]
+    with db.tx() as c:  # a row raised before the rule still carries the inverse factor
+        detail = {**ck["detail"], "suggested_factor": 1.5}
+        detail.pop("raw_step")
+        c.execute("UPDATE price_checks SET detail=? WHERE id=?", (json.dumps(detail), ck["id"]))
+    res = client.post(f"/api/data/checks/{ck['id']}", json={"action": "apply_factor"})
+    assert res.status_code == 400 and "no step" in res.json()["detail"]
+    with db.tx() as c:
+        assert c.execute("SELECT COUNT(*) FROM manual_adjustments").fetchone()[0] == 0
+    # an explicit factor is the owner's call
+    ok = client.post(f"/api/data/checks/{ck['id']}", json={"action": "apply_factor", "factor": 1.0})
+    assert ok.json()["status"] == "fixed"
+
+
+def test_step_confirms():
+    assert adjust.step_confirms(0.5022, 0.5)  # TECHM: a real 1:1 bonus the primary missed
+    assert not adjust.step_confirms(0.357, 2.801)  # HEGAM demerger: the inverse
+    assert not adjust.step_confirms(1.0006, 1.0278)  # M&MFIN: no step at all
+    assert not adjust.step_confirms(None, 0.5) and not adjust.step_confirms(0.5, None)

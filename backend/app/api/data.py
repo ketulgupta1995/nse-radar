@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app import bardb, config, db, timeutil
 from app.analytics import adjust, frames
+from app.sources import registry as sources
 
 router = APIRouter()
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -137,6 +138,24 @@ def checks(status: str = "open") -> list[dict]:
     return [_check(r) for r in rows]
 
 
+def _refuse_unconfirmed(check: dict, ex_date: str, factor: float, c) -> None:
+    """A mismatch's suggested factor is only safe when the primary's own prices step by it (checks
+    raised before that rule still carry one)."""
+    primary = check["primary_source"]
+    spec = sources.spec(primary, "bars") if primary else None
+    if spec is None or spec.adjusted is not False:
+        return
+    step = adjust.raw_step(adjust.load_raw(check["symbol"], primary, c), ex_date)
+    if not adjust.step_confirms(step, factor):
+        seen = f"a ×{step:.2f} step" if step and abs(step - 1) > adjust.STEP_TOLERANCE else "no step"
+        raise HTTPException(
+            400,
+            f"{check['symbol']}'s own prices show {seen} on {ex_date}, not ×{factor:.2f}: the other "
+            "source is the one that's off (a demerger or rights issue it doesn't adjust for, or older data "
+            "on another basis). Ignore this check.",
+        )
+
+
 @router.post("/data/checks/{check_id}")
 def act_on_check(check_id: int, body: CheckAction) -> dict:
     with db.tx() as c:
@@ -154,6 +173,8 @@ def act_on_check(check_id: int, body: CheckAction) -> dict:
                 raise HTTPException(400, "this check has no suggested factor: send one")
             if not ex_date:
                 raise HTTPException(400, "cannot tell the ex-date for this check: add a manual adjustment")
+            if check["kind"] == "mismatch" and body.factor is None:
+                _refuse_unconfirmed(check, ex_date, factor, c)
             c.execute(
                 "INSERT OR REPLACE INTO manual_adjustments(symbol, ex_date, factor, note) VALUES (?,?,?,?)",
                 (check["symbol"], ex_date, factor, f"from price check #{check_id}"),

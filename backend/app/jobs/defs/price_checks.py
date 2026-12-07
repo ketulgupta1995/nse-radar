@@ -180,11 +180,19 @@ def check_symbol(symbol: str, conn: sqlite3.Connection, window: int | None = WIN
         return 0
     prim_close = _adjusted_close(symbol, primary, conn)
     found: list[tuple] = []  # (date, kind, primary, other, detail)
+    spec = sources.spec(primary, "bars")
+    unadjusted = spec is not None and spec.adjusted is False
+    raw = adjust.load_raw(symbol, primary, conn) if unadjusted else None
     others = [n for n in ordered if n != primary and _has_bars(symbol, n, conn)]
     if others:
         other = others[0]
         for m in find_mismatches(prim_close, _adjusted_close(symbol, other, conn), window):
             detail = {k: m[k] for k in ("ratio", "suggested_factor", "end", "ex_date")}
+            if raw is not None and m["ex_date"]:
+                step = adjust.raw_step(raw, m["ex_date"])
+                detail["raw_step"] = round(step, 4) if step else None
+                if not adjust.step_confirms(step, m["suggested_factor"]):
+                    detail["suggested_factor"] = None  # nothing to apply to the primary
             found.append((m["date"], "mismatch", primary, other, detail))
     action_dates = [
         r["ex_date"]
@@ -195,10 +203,9 @@ def check_symbol(symbol: str, conn: sqlite3.Connection, window: int | None = WIN
     ]
     for g in find_gaps(prim_close, action_dates, window):
         found.append((g["date"], "unexplained_gap", primary, None, {"change_pct": g["change_pct"]}))
-    spec = sources.spec(primary, "bars")
-    if spec is not None and spec.adjusted is False:
+    if raw is not None:
         factors = adjust.adjustment_factors(symbol, conn)
-        adj = adjust.apply_factors(adjust.load_raw(symbol, primary, conn), factors)
+        adj = adjust.apply_factors(raw, factors)
         for j in find_adjustment_jumps(adj, factors, window):
             keys = ("applied_factor", "open_move_pct", "close_move_pct", "suggested_factor")
             found.append((j["date"], "adjustment_jump", primary, None, {k: j[k] for k in keys}))
