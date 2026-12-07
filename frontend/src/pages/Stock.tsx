@@ -64,7 +64,7 @@ function loadStrategy(): string {
 }
 
 const STRATEGY_HELP =
-  "Pick a ready-made swing strategy to see every trade it would have taken on this stock in the past: a Buy arrow when it would have bought, " +
+  "Pick a strategy to see every trade it would have taken on this stock in the past: a Buy arrow when it would have bought, " +
   "a Sell arrow when it would have sold, and for each trade a green box up to its profit target and a red box down to its stop-loss, with the result at the right edge. " +
   "Simple view shows the boxes for the latest trade only; switch to Detailed to see them on every trade.";
 
@@ -151,7 +151,7 @@ export default function Stock() {
   const series = seriesQ.data ?? null;
   const chartError = seriesQ.error?.message ?? null;
   const smc = useApi<SmcRead>(smcOn ? `/prices/${sym}/smc` : null).data ?? null;
-  const presets = (useApi<Strategy[]>("/strategies").data ?? []).filter((s) => s.origin === "swing");
+  const presets = useApi<Strategy[]>("/strategies").data ?? [];
   const strat = useApi<StrategyTrades>(strategy ? `/prices/${sym}/strategy-trades?preset=${encodeURIComponent(strategy)}` : null).data ?? null;
 
   const pickStrategy = (key: string) => {

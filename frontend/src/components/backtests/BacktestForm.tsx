@@ -48,7 +48,7 @@ export default function BacktestForm({ onStarted, onBatchStarted, onCancel }: Pr
     Promise.all([api.get<Strategy[]>("/strategies"), api.get<ExitDefInfo[]>("/backtests/exits"), settings, from])
       .then(([s, d, st, bt]) => {
         const holdout = st?.holdout_start || FALLBACK_HOLDOUT;
-        setScreens(s.filter((x) => x.origin !== "swing")); // the swing ones have their own block below
+        setScreens(s);
         setDefs(d);
         if (bt) {
           setCfg(configFromBacktest(bt, holdout));
