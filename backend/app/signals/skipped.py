@@ -16,6 +16,7 @@ import pandas as pd
 
 from app import db, timeutil
 from app.analytics import frames
+from app.analytics.summaries import PULLBACK_STYLES
 
 log = logging.getLogger(__name__)
 
@@ -77,6 +78,14 @@ def _exit(bars: pd.DataFrame, start: int, stop: float, target: float) -> tuple[s
     return "open", last, float(bars["close"].iloc[last])
 
 
+def _buys_strength(style: str | None, entry: float, base: float) -> bool:
+    """The strategy's direction, as the Ready stage reads it; a plan without a strategy buys strength when
+    its entry is at or above the reference close, and a dip otherwise."""
+    if style is None:
+        return entry >= base
+    return style not in PULLBACK_STYLES
+
+
 def grade(frame: pd.DataFrame, row: dict) -> dict:
     """The outcome columns for one star_log row (SPEC §20.1 grading, steps 1-3; 'bought' is the caller's)."""
     entry, stop, target = row.get("plan_entry"), row.get("plan_stop"), row.get("plan_target")
@@ -88,7 +97,7 @@ def grade(frame: pd.DataFrame, row: dict) -> dict:
     if frame.index[-1] <= pd.Timestamp(row["ref_date"]):
         return {"outcome": "pending", "last_bar": last_bar, **_CLEAR}
     bars, base = _scaled(frame, row["ref_date"], row.get("ref_close"))
-    filled = _fill(bars, entry, buy_strength=entry >= base)
+    filled = _fill(bars, entry, buy_strength=_buys_strength(row.get("style"), entry, base))
     if filled is None:
         outcome = "waiting" if len(bars) < ENTRY_DAYS else "not_reached"
         return {"outcome": outcome, "last_bar": last_bar, **_CLEAR}
@@ -117,7 +126,9 @@ def update_all(ctx=None) -> dict[str, int]:
     """Grade every row that can still change; returns {outcome: count} of the rows graded."""
     with db.tx() as c:
         rows = [dict(r) for r in c.execute(
-            f"SELECT * FROM star_log WHERE outcome IN ({','.join('?' * len(REGRADE))}) ORDER BY id", REGRADE
+            "SELECT l.*, s.style FROM star_log l LEFT JOIN strategies s ON s.id=l.strategy_id "
+            f"WHERE l.outcome IN ({','.join('?' * len(REGRADE))}) ORDER BY l.id",
+            REGRADE,
         )]  # fmt: skip
     if ctx is not None:
         ctx.set_total(len(rows))

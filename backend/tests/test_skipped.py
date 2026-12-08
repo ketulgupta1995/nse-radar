@@ -191,3 +191,16 @@ def test_migration_025_logs_current_stars():
     mod.migrate(conn)  # rerun-safe
     rows = conn.execute("SELECT symbol, strategy_id, plan_entry, ref_close, outcome FROM star_log").fetchall()
     assert [tuple(r) for r in rows] == [("AAA", 3, 100.0, None, "pending")]
+
+
+def test_direction_follows_the_strategy_style():
+    """A breakout already past its buy price fills at the next open; so does a dip plan already below it."""
+    past = row(entry=98, stop=92, target=110) | {"style": "breakout"}
+    g = skipped.grade(frame([(100.5, 101, 99.5, 100)]), past)
+    assert g["outcome"] == "open" and g["entry_fill"] == 100.5  # not "waiting" for a dip to 98
+    dip = row(entry=102, stop=95, target=110) | {"style": "pullback"}
+    g = skipped.grade(frame([(100.5, 101, 99.5, 100)]), dip)
+    assert g["entry_fill"] == 100.5  # already below its dip level: bought at the open
+    assert (
+        skipped.grade(frame([FLAT]), row(entry=98, stop=92, target=110))["outcome"] == "waiting"
+    )  # no strategy

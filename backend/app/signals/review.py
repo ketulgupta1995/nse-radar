@@ -136,11 +136,11 @@ def _skipped(conn: sqlite3.Connection, start: str, end: str) -> tuple[dict, dict
 
 def _trades(conn: sqlite3.Connection, start: str, end: str) -> dict:
     row = conn.execute(
-        "SELECT SUM(CASE WHEN entry_date BETWEEN ?1 AND ?2 THEN 1 ELSE 0 END) AS bought, "
-        "SUM(CASE WHEN exit_date BETWEEN ?1 AND ?2 THEN 1 ELSE 0 END) AS sold, "
-        "SUM(CASE WHEN exit_date BETWEEN ?1 AND ?2 AND exit_price > entry_price THEN 1 ELSE 0 END) AS wins "
+        "SELECT SUM(CASE WHEN entry_date BETWEEN ? AND ? THEN 1 ELSE 0 END) AS bought, "
+        "SUM(CASE WHEN exit_date BETWEEN ? AND ? THEN 1 ELSE 0 END) AS sold, "
+        "SUM(CASE WHEN exit_date BETWEEN ? AND ? AND exit_price > entry_price THEN 1 ELSE 0 END) AS wins "
         "FROM positions",
-        (start, end),
+        (start, end) * 3,
     ).fetchone()
     return {"bought": row["bought"] or 0, "sold": row["sold"] or 0, "wins": row["wins"] or 0}
 

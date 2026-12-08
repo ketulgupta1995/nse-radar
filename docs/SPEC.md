@@ -1920,7 +1920,7 @@ CREATE TABLE star_log (
 
 **Grading** (`signals/skipped.py: grade(frame, row) -> dict`, pure). Prices after `ref_date`, scaled by `ref_close / frame close on ref_date` so a later split or bonus keeps the plan's price scale.
 1. No complete plan → `no_plan`. No bars → `no_data`. No bar after `ref_date` → `pending`.
-2. **Entry** within `ENTRY_DAYS = 10` bars: if `plan_entry >= ref_close` the plan buys strength: filled the first day `high >= entry` at `max(open, entry)`; otherwise it buys a dip: filled the first day `low <= entry` at `min(open, entry)`. Not filled: `waiting` while fewer than 10 bars exist, else `not_reached`.
+2. **Entry** within `ENTRY_DAYS = 10` bars. The direction is the strategy's style as the Ready stage reads it (pullback/dip buy a dip, every other style buys strength); a plan without a strategy buys strength when `plan_entry >= ref_close`. Buying strength: filled the first day `high >= entry` at `max(open, entry)` (the next open when already past it); buying a dip: filled the first day `low <= entry` at `min(open, entry)`. Not filled: `waiting` while fewer than 10 bars exist, else `not_reached`.
 3. **Exit** from the entry day: stop first (`low <= stop`: at `stop` on the entry day, else `min(open, stop)`), then target (`high >= target`: at `target` on the entry day, else `max(open, target)`); after `HOLD_DAYS = 60` bars held → `timed_out` at that close; otherwise `open` at the last close.
 4. **Bought** overrides all: a position in the symbol with `entry_date <= starred_at date + 30 days` and (`exit_date IS NULL` or `exit_date >= ref_date`).
 
