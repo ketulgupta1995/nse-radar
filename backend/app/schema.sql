@@ -93,7 +93,8 @@ CREATE TABLE IF NOT EXISTS positions (
   entry_checklist_id INTEGER REFERENCES checklists(id),
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
   exit_date TEXT, exit_price REAL, exit_reason TEXT, exit_checklist_id INTEGER REFERENCES checklists(id),
-  source_strategy_id INTEGER, created_at TEXT NOT NULL);
+  source_strategy_id INTEGER, created_at TEXT NOT NULL,
+  paper INTEGER NOT NULL DEFAULT 0);                                                  -- 026: paper trades (N051)
 
 -- strategies, indicators, backtests
 CREATE TABLE IF NOT EXISTS strategies (             -- N036, SPEC §19.1: buy rule + sell plan + style

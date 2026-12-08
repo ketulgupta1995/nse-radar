@@ -1946,3 +1946,24 @@ Job `weekly_review` (weekly, Sunday 10:00 IST) writes setting `weekly_review` an
 - The job's own log line never names stocks or money (§17.8).
 
 `GET /api/review` → the setting (or `null`). Page `/review` (not in the menu; reached from the alert and a link on My trades): verdict table first (turn off, then early, then keep, each with a "Turn off" button that PATCHes the strategy), then alerts, skipped ideas and own trades.
+
+## §21 Paper trades (N051)
+
+Practise the whole loop (find, plan, buy, review) with no money at risk, and see your own paper record next to the model portfolio's. The model shows what the strategies do; the paper record shows what you do.
+
+**Data.** `positions.paper INTEGER NOT NULL DEFAULT 0` (migration 026). A paper position is an ordinary position in every other way: same stages on My trades, same alerts (their text says `SYMBOL (paper)`), same "I sold" checklist.
+
+**API.**
+- `POST /positions/quick` and `POST /positions` take `paper: bool` (default false). Every position in the JSON carries `paper: bool`. Before migration 026 a paper buy is refused with 409; a real buy works.
+- `GET /journal/stats?paper=false|true` (default false): real and paper trades are never mixed.
+- `GET /paper/summary` → `{since, you: {closed, win_rate, avg_return_pct, open, pnl_inr, open_pnl_inr}, model: {closed, win_rate, avg_return_pct} | null}`. `since` is the first paper entry date (null: no paper trades, `model` null). Both sides count closed trades only, net of the §12.1 cost model (`model.net_return_pct`). The model side counts only trades entered on or after `since`, so both cover the same dates. `open_pnl_inr` is before costs, at the latest close.
+
+**Elsewhere.**
+- The weekly review (§20.2) gets `paper_trades` (same shape as `trades`, which is now real only).
+- The skipped-ideas log (§20.1) treats a paper buy as `bought`: you acted on the idea.
+
+**UI.**
+- "I bought" has a Paper switch; the title becomes "Paper buy: SYMBOL".
+- Paper positions show a Paper tag.
+- The My trades results strip says it is real trades only, and My trades links to the paper record.
+- The record card "Your paper record against the model" sits on the model portfolio page.

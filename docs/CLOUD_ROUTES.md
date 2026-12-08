@@ -54,6 +54,7 @@ never appear in `GET /api/settings`.
 | `/api/model/trades` | closed `model_trades` joined to names, paged by cursor `"<exit_date>|<id>"` (N046) | 3 | light | as local; uses `model_trades_status` |
 | `/api/trades/skipped` | every `star_log` row joined to strategy names, newest 200 returned (N049) | 1 | light | the log holds one row per star, a few hundred at most |
 | `/api/review` | setting `weekly_review` plus every strategy's current `enabled` (N050) | 2 | light | the review is written by the Sunday `weekly_review` job |
+| `/api/paper/summary` | paper `positions`, closed `model_trades` since the first paper trade, `cost_model`, latest closes of open paper stocks (N051) | 3 + 1 seek | light | a handful of own rows |
 | `/api/watchlist` | watchlist rows (plan, star, stage) + latest close + close on the day added | 10 | light (was 65: one frame per stock) | `frames.latest_closes` / `frames.closes_on`: one key-seek statement for all stocks and all bars sources, adjusted for later splits |
 | `/api/positions` (open) | positions, entry checklists, next results, latest closes | 13 | light (was 89) | entry checklists read in one query (was one per position); batched closes |
 | `/api/positions?status=closed` | closed positions, their checklists | 4 | light | as local |

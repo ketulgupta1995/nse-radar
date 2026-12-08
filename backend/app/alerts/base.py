@@ -28,6 +28,11 @@ class AlertScanner:
 _SCANNERS: dict[str, AlertScanner] = {}
 
 
+def held(p: sqlite3.Row) -> str:
+    """A position's symbol for an alert message, marked when it is a paper trade (SPEC §21)."""
+    return f"{p['symbol']} (paper)" if "paper" in p.keys() and p["paper"] else p["symbol"]
+
+
 def register(s: AlertScanner) -> AlertScanner:
     if s.kind in _SCANNERS:
         raise ValueError(f"duplicate alert kind: {s.kind}")

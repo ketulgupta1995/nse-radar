@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 import pandas as pd
 
 from app import db
-from app.alerts.base import AlertDraft, AlertScanner, day_name, inr, register
+from app.alerts.base import AlertDraft, AlertScanner, day_name, held, inr, register
 from app.analytics import frames
 from app.analytics.indicators import _atr
 
@@ -50,7 +50,7 @@ def trend_break(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
         iso = day.date().isoformat()
         out.append(AlertDraft(
             "trend_break",
-            f"{p['symbol']} closed at {inr(float(frame.loc[day, 'close']))} on {day_name(iso)}, "
+            f"{held(p)} closed at {inr(float(frame.loc[day, 'close']))} on {day_name(iso)}, "
             f"below its {n}-day average ({inr(float(avg.loc[day]))}). "
             "In the Position exit tests this is where the trade was sold.",
             f"trend_break:{p['id']}:{iso}", p["symbol"], "/trades", "warn",
@@ -71,7 +71,7 @@ def _trail_hit(p: sqlite3.Row, frame: pd.DataFrame, k: float) -> AlertDraft | No
             iso = day.date().isoformat()
             return AlertDraft(
                 "trail_hit",
-                f"{p['symbol']}: trailing stop hit on {day_name(iso)} (low {inr(float(row['low']))}, "
+                f"{held(p)}: trailing stop hit on {day_name(iso)} (low {inr(float(row['low']))}, "
                 f"stop {inr(level)}, {k:g} ATRs under the high of {inr(high)}).",
                 f"trail_hit:{p['id']}", p["symbol"], "/trades", "critical",
             )  # fmt: skip

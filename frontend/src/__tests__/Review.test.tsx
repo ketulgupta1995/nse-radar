@@ -27,6 +27,7 @@ const review: WeeklyReview = {
   skipped: { skipped: 2, finished: 1, avg_return_pct: 8, waiting: 1, not_reached: 0, open: 0, target: 1, stop: 0, timed_out: 0, bought: 0, no_plan: 0 },
   skipped_week: { finished: 1, target: 1, stop: 0 },
   trades: { bought: 0, sold: 1, wins: 1 },
+  paper_trades: { bought: 2, sold: 0, wins: 0 },
 };
 
 const wrap = (client = makeQueryClient()) =>
@@ -50,6 +51,7 @@ test("shows verdicts, what alerts led to, skipped ideas and own trades", async (
   );
   expect(screen.getByTestId("review-skipped").textContent).toContain("You skipped 2 ideas: 1 hit the target, 1 still waiting");
   expect(screen.getByTestId("review-trades").textContent).toContain("sold 1 (1 at a profit)");
+  expect(screen.getByTestId("review-paper").textContent).toContain("Paper: you bought 2 stocks and sold 0");
 });
 
 test("turning a strategy off is a PATCH, then the review reloads", async () => {

@@ -66,6 +66,7 @@ LIGHT = [
     "/api/watchlist",
     "/api/trades/skipped",
     "/api/review",
+    "/api/paper/summary",
     "/api/positions",
     "/api/positions?status=closed",
     "/api/positions/checklist/questions",

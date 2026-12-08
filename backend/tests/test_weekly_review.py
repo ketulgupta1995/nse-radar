@@ -70,6 +70,10 @@ def world(client, monkeypatch):
             "INSERT INTO positions(symbol, qty, entry_date, entry_price, status, exit_date, exit_price, "
             "created_at) VALUES ('EEE', 5, '2026-12-01', 100, 'closed', '2026-12-09', 110, 't')"
         )
+        c.execute(
+            "INSERT INTO positions(symbol, qty, entry_date, entry_price, status, created_at, paper) "
+            "VALUES ('FFF', 5, '2026-12-08', 100, 'open', 't', 1)"
+        )  # paper: counted apart
     return {"good": good, "bad": bad, "new": new}
 
 
@@ -86,6 +90,7 @@ def test_build(world):
     assert (a["sent"], a["this_week"], a["closed"], a["target"], a["stop"], a["open"]) == (3, 2, 2, 1, 1, 1)
     assert a["avg_return_pct"] == 1.5
     assert r["trades"] == {"bought": 0, "sold": 1, "wins": 1}
+    assert r["paper_trades"] == {"bought": 1, "sold": 0, "wins": 0}
     assert r["skipped"]["skipped"] == 0
     want = "Weekly review: 1 strategy to turn off · last 4 weeks' alerts: 1 hit target, 1 hit stop"
     assert review.message(r) == want

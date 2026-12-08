@@ -4,7 +4,7 @@ import { RouterProvider, createMemoryRouter } from "react-router-dom";
 import { type MockInstance, afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { api } from "../api/client";
-import type { BacktestListItem, ModelSummary, ModelTrades, Strategy, StrategyRecord, StrategySignals } from "../api/types";
+import type { BacktestListItem, ModelSummary, ModelTrades, PaperSummary, Strategy, StrategyRecord, StrategySignals } from "../api/types";
 import { makeQueryClient } from "@/lib/query";
 import { sortStrategies } from "@/lib/strategies";
 import { routes } from "../routes";
@@ -218,6 +218,35 @@ test("model portfolio: numbers, chart lines, open positions with a plan bar, rep
   await screen.findByText("CL9");
   expect(get).toHaveBeenCalledWith("/model/trades?cursor=x%7C8");
   expect(screen.getAllByText(/\(replayed\)/)).toHaveLength(1);
+});
+
+test("your paper record sits next to the model portfolio", async () => {
+  const base = get.getMockImplementation()!;
+  get.mockImplementation((path: string) =>
+    path === "/paper/summary"
+      ? Promise.resolve({
+          since: "2026-12-01",
+          you: { closed: 3, win_rate: 66.7, avg_return_pct: 2.5, open: 1, pnl_inr: 1500, open_pnl_inr: -200 },
+          model: { closed: 5, win_rate: 40, avg_return_pct: 0.8 },
+        } satisfies PaperSummary)
+      : base(path));
+  mount("/strategies/model");
+  const card = await screen.findByTestId("paper-record");
+  expect(within(card).getByText(/Since your first paper trade on 2026-12-01/)).toBeTruthy();
+  expect(within(card).getByText("You (paper)")).toBeTruthy();
+  expect(within(card).getByText("67%")).toBeTruthy();
+  expect(within(card).getByText("40%")).toBeTruthy();
+  expect(within(card).getByText(/1 still open/)).toBeTruthy();
+});
+
+test("paper record before any paper trade", async () => {
+  const base = get.getMockImplementation()!;
+  get.mockImplementation((path: string) =>
+    path === "/paper/summary"
+      ? Promise.resolve({ since: null, you: { closed: 0, win_rate: null, avg_return_pct: null, open: 0, pnl_inr: 0, open_pnl_inr: null }, model: null } satisfies PaperSummary)
+      : base(path));
+  mount("/strategies/model");
+  expect(await screen.findByText(/No paper trades yet/)).toBeTruthy();
 });
 
 test("model portfolio before its first run", async () => {

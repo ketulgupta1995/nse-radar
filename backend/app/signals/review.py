@@ -134,13 +134,14 @@ def _skipped(conn: sqlite3.Connection, start: str, end: str) -> tuple[dict, dict
     }
 
 
-def _trades(conn: sqlite3.Connection, start: str, end: str) -> dict:
+def _trades(conn: sqlite3.Connection, start: str, end: str, paper: bool) -> dict:
+    """Own buys and sells in the week: real trades, or paper ones (SPEC §21), never both."""
     row = conn.execute(
         "SELECT SUM(CASE WHEN entry_date BETWEEN ? AND ? THEN 1 ELSE 0 END) AS bought, "
         "SUM(CASE WHEN exit_date BETWEEN ? AND ? THEN 1 ELSE 0 END) AS sold, "
         "SUM(CASE WHEN exit_date BETWEEN ? AND ? AND exit_price > entry_price THEN 1 ELSE 0 END) AS wins "
-        "FROM positions",
-        (start, end) * 3,
+        "FROM positions WHERE paper=?",
+        (*(start, end) * 3, int(paper)),
     ).fetchone()
     return {"bought": row["bought"] or 0, "sold": row["sold"] or 0, "wins": row["wins"] or 0}
 
@@ -154,7 +155,8 @@ def build(conn: sqlite3.Connection, today: date, at: str) -> dict:
         "strategies": _strategies(conn, start, end),
         "alerts": _alerts(conn, today),
         "skipped": summary, "skipped_week": week,
-        "trades": _trades(conn, start, end),
+        "trades": _trades(conn, start, end, False),
+        "paper_trades": _trades(conn, start, end, True),
     }  # fmt: skip
 
 

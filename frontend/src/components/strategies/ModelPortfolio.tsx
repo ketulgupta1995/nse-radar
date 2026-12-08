@@ -5,6 +5,7 @@ import type { ModelOpen, ModelSummary, ModelTrade, ModelTrades } from "../../api
 import Explain from "../Explain";
 import Num from "../Num";
 import ModelChart from "./ModelChart";
+import PaperRecord from "./PaperRecord";
 import { StockLink } from "@/components/stock/peek";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -106,9 +107,12 @@ export default function ModelPortfolio() {
   if (isLoading || !data) return <Skeleton className="h-64 w-full" />;
   if (data.equity.length === 0) {
     return (
-      <EmptyState title="The model portfolio has not started yet.">
-        It starts the first time the nightly “Model portfolio” job runs, by replaying the last 12 months.
-      </EmptyState>
+      <div className="flex flex-col gap-4">
+        <EmptyState title="The model portfolio has not started yet.">
+          It starts the first time the nightly “Model portfolio” job runs, by replaying the last 12 months.
+        </EmptyState>
+        <PaperRecord />
+      </div>
     );
   }
   const s = data.stats;
@@ -127,6 +131,7 @@ export default function ModelPortfolio() {
         <Tile label="Winning trades" value={s.win_rate} kind="pct" digits={0} explain={HELP.win} />
         <Tile label="Finished trades" value={s.trades} explain={HELP.trades} sub={`${s.open_n} still open`} />
       </div>
+      <PaperRecord />
       <Card>
         <h2 className="mb-2 mt-0 text-base font-semibold">
           Portfolio value against the Nifty 500

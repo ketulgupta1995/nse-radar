@@ -151,6 +151,11 @@ export default function Review() {
       <Card className="flex flex-col gap-2 p-3" data-testid="review-trades">
         <h2 className="m-0 text-base">Your trades</h2>
         <p className="m-0">{tradesSentence(data.trades)}</p>
+        {data.paper_trades && (data.paper_trades.bought > 0 || data.paper_trades.sold > 0) && (
+          <p className="m-0 text-sm text-muted-foreground" data-testid="review-paper">
+            Paper: {tradesSentence(data.paper_trades).replace(/^This week you/, "you")} <Link to="/strategies/model">See your paper record</Link>
+          </p>
+        )}
       </Card>
       <p className="m-0 text-xs text-muted-foreground">{DISCLAIMER}</p>
     </div>

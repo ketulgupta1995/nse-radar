@@ -10,7 +10,7 @@ from typing import Any
 
 from app import config, timeutil
 
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
 MIGRATIONS_DIR = Path(__file__).with_name("migrations")
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 PRESETS_DIR = Path(__file__).with_name("presets")
@@ -312,6 +312,20 @@ def fetchone_if_table(conn: sqlite3.Connection, sql: str, params: tuple = ()):
         if "no such table" in str(e).lower():
             return None
         raise
+
+
+_COLUMNS_SEEN: set[tuple[str, str]] = set()
+
+
+def has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
+    """True once `table.column` exists: Vercel can run new code before the drain adds it (SPEC §17.2).
+    A column that was found is remembered for the life of the process."""
+    if (table, column) in _COLUMNS_SEEN:
+        return True
+    found = any(r[1] == column for r in conn.execute(f"PRAGMA table_info({table})"))
+    if found:
+        _COLUMNS_SEEN.add((table, column))
+    return found
 
 
 def get_setting(key: str, conn: sqlite3.Connection | None = None) -> Any:

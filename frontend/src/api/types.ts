@@ -426,6 +426,8 @@ export interface Position {
   days_held: number;
   days_to_time_stop: number | null;
   next_results?: NextResults | null;
+  /** A practice trade, no money at risk (SPEC §21). */
+  paper?: boolean;
 }
 
 export interface GroupStats {
@@ -1333,4 +1335,18 @@ export interface WeeklyReview {
   skipped: SkippedSummary;
   skipped_week: { finished: number; target: number; stop: number };
   trades: { bought: number; sold: number; wins: number };
+  /** Missing in reviews stored before N051. */
+  paper_trades?: { bought: number; sold: number; wins: number };
+}
+
+/** SPEC §21: your paper record against the model portfolio over the same dates (N051). */
+export interface PaperRecord {
+  closed: number;
+  win_rate: number | null;
+  avg_return_pct: number | null;
+}
+export interface PaperSummary {
+  since: string | null;
+  you: PaperRecord & { open: number; pnl_inr: number; open_pnl_inr: number | null };
+  model: PaperRecord | null;
 }

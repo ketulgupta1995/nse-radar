@@ -12,11 +12,6 @@ router = APIRouter()
 KEY = "model_portfolio"  # internal setting written by the job: {started, levels}
 
 
-def _return_pct(t: dict, cost: dict) -> float:
-    spent = t["entry_price"] * t["qty"] + model.buy_cost(t, cost)
-    return round(model.pnl(t, cost) / spent * 100, 2)
-
-
 def _drawdown(values: list[float]) -> float | None:
     peak, worst = None, 0.0
     for v in values:
@@ -36,7 +31,7 @@ def _trade(t: dict, started: str | None, cost: dict) -> dict:
         out |= {
             "exit_date": t["exit_date"], "exit_price": round(t["exit_price"], 2),
             "exit_reason": t["exit_reason"], "pnl_inr": round(model.pnl(t, cost), 2),
-            "return_pct": _return_pct(t, cost),
+            "return_pct": model.net_return_pct(t, cost),
         }  # fmt: skip
     return out
 

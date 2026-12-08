@@ -151,6 +151,7 @@ class PositionIn(BaseModel):
     entry_date: str
     answers: dict[str, Any]
     ai_review: Any = None
+    paper: bool = False  # practice trade, no money at risk (SPEC §21)
 
 
 class CloseIn(BaseModel):
@@ -210,6 +211,7 @@ def _decorate(
         risk = entry - init
     end = date.fromisoformat(p["exit_date"]) if closed and p["exit_date"] else today
     p.update(
+        paper=bool(p.get("paper")),
         last_close=last,
         pnl_inr=round((last - entry) * qty, 2) if last is not None else None,
         pnl_pct=round((last / entry - 1) * 100, 2) if last is not None else None,
@@ -260,12 +262,11 @@ def create_position(body: PositionIn) -> dict:
             "INSERT INTO checklists(kind, symbol, answers, ai_review, created_at) VALUES ('entry',?,?,?,?)",
             (symbol, json.dumps(answers), _review(body.ai_review), now),
         )
-        pid = c.execute(
-            "INSERT INTO positions(symbol, qty, entry_date, entry_price, stop, target, time_stop_date, "
-            "entry_checklist_id, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-            (symbol, body.qty, body.entry_date, answers["entry_price"], answers["stop"], answers["target"],
-             time_stop, cur.lastrowid, now),
-        ).lastrowid  # fmt: skip
+        pid = _insert(c, {
+            "symbol": symbol, "qty": body.qty, "entry_date": body.entry_date,
+            "entry_price": answers["entry_price"], "stop": answers["stop"], "target": answers["target"],
+            "time_stop_date": time_stop, "entry_checklist_id": cur.lastrowid, "created_at": now,
+        }, body.paper)  # fmt: skip
     return _view(pid)
 
 
@@ -274,6 +275,17 @@ class QuickBuy(BaseModel):
     qty: int | None = Field(default=None, gt=0)
     entry_price: float | None = Field(default=None, gt=0)
     entry_date: str | None = None
+    paper: bool = False  # practice trade, no money at risk (SPEC §21)
+
+
+def _insert(c: sqlite3.Connection, cols: dict[str, Any], paper: bool) -> int:
+    """Insert one position; `paper` is written only once migration 026 has added the column."""
+    if db.has_column(c, "positions", "paper"):
+        cols = {**cols, "paper": int(paper)}
+    elif paper:
+        raise HTTPException(409, "Paper trades work after tonight's database update; try again tomorrow")
+    sql = f"INSERT INTO positions({', '.join(cols)}) VALUES ({','.join('?' * len(cols))})"
+    return c.execute(sql, tuple(cols.values())).lastrowid
 
 
 @router.post("/positions/quick")
@@ -306,12 +318,11 @@ def quick_buy(body: QuickBuy) -> dict:
     with db.tx() as c:
         weeks = float(db.get_setting("default_time_stop_weeks", c))
         time_stop = (date.fromisoformat(entry_date) + timedelta(days=round(weeks * 7))).isoformat()
-        pid = c.execute(
-            "INSERT INTO positions(symbol, qty, entry_date, entry_price, stop, target, time_stop_date, "
-            "source_strategy_id, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-            (symbol, qty, entry_date, round(entry, 2), stop, target, time_stop,
-             plan["strategy_id"] if plan else None, now),
-        ).lastrowid  # fmt: skip
+        pid = _insert(c, {
+            "symbol": symbol, "qty": qty, "entry_date": entry_date, "entry_price": round(entry, 2),
+            "stop": stop, "target": target, "time_stop_date": time_stop,
+            "source_strategy_id": plan["strategy_id"] if plan else None, "created_at": now,
+        }, body.paper)  # fmt: skip
     return _view(pid)
 
 
@@ -421,9 +432,14 @@ def _group(rows: list[dict], key: str) -> dict[str, dict]:
 
 
 @router.get("/journal/stats")
-def journal_stats() -> dict:
+def journal_stats(paper: bool = False) -> dict:
+    """Closed real trades, or with `paper=true` closed paper trades: the two are never mixed (SPEC §21)."""
     with db.tx() as c:
-        rows = c.execute("SELECT * FROM positions WHERE status='closed'").fetchall()
+        if db.has_column(c, "positions", "paper"):
+            sql = "SELECT * FROM positions WHERE status='closed' AND paper=?"
+            rows = c.execute(sql, (int(paper),)).fetchall()
+        else:
+            rows = [] if paper else c.execute("SELECT * FROM positions WHERE status='closed'").fetchall()
         answers = _checklist_answers(c, rows)
         recs = []
         for p in rows:

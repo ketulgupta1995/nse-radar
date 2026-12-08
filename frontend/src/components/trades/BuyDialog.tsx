@@ -3,6 +3,7 @@ import { ApiError, api } from "@/api/client";
 import type { Position, Suggest } from "@/api/types";
 import Explain from "@/components/Explain";
 import Modal from "@/components/checklist/Modal";
+import { Switch } from "@/components/strategies/Switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useApi } from "@/lib/query";
@@ -18,7 +19,8 @@ interface Props {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** "I bought" (Q7f): price, number of shares and date, prefilled. One button saves it. */
+/** "I bought" (Q7f): price, number of shares and date, prefilled. One button saves it.
+ * The Paper switch logs a practice trade instead, with no money at risk (SPEC §21). */
 export default function BuyDialog({ symbol, price, stop, onClose, onSaved }: Props) {
   const q = new URLSearchParams({ symbol });
   if (price != null) q.set("entry", String(price));
@@ -29,6 +31,7 @@ export default function BuyDialog({ symbol, price, stop, onClose, onSaved }: Pro
   const [date, setDate] = useState(today());
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [paper, setPaper] = useState(false);
 
   const shownPrice = entry ?? String(price ?? suggest?.last_close ?? "");
   const shownQty = qty ?? (suggest && suggest.qty > 0 ? String(suggest.qty) : "");
@@ -37,7 +40,7 @@ export default function BuyDialog({ symbol, price, stop, onClose, onSaved }: Pro
     setSaving(true);
     setError(null);
     try {
-      const body: Record<string, unknown> = { symbol, entry_date: date };
+      const body: Record<string, unknown> = { symbol, entry_date: date, paper };
       if (shownPrice) body.entry_price = Number(shownPrice);
       if (shownQty) body.qty = Number(shownQty);
       onSaved(await api.post<Position>("/positions/quick", body));
@@ -49,11 +52,18 @@ export default function BuyDialog({ symbol, price, stop, onClose, onSaved }: Pro
   };
 
   return (
-    <Modal title={`I bought ${symbol}`} onClose={onClose}>
+    <Modal title={paper ? `Paper buy: ${symbol}` : `I bought ${symbol}`} onClose={onClose}>
       <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2 text-sm">
+          <Switch checked={paper} onChange={setPaper} label="Paper trade" />
+          <span>
+            Paper trade
+            <Explain text="Practise without money: the trade goes through the same steps (alerts, I sold, results) but is kept apart from your real results. Your paper record is shown next to the model portfolio." />
+          </span>
+        </div>
         <label className="flex flex-col gap-1 text-sm">
           <span>
-            Price I paid per share
+            {paper ? "Price I would have paid per share" : "Price I paid per share"}
             <Explain text="What you actually paid for each share, in rupees. Pre-filled with the plan's buy price or the latest close." />
           </span>
           <Input type="number" inputMode="decimal" step="any" value={shownPrice} onChange={(e) => setEntry(e.target.value)} />
@@ -66,7 +76,7 @@ export default function BuyDialog({ symbol, price, stop, onClose, onSaved }: Pro
           <Input type="number" inputMode="numeric" step="1" value={shownQty} onChange={(e) => setQty(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1 text-sm">
-          <span>Date I bought</span>
+          <span>{paper ? "Date of the paper buy" : "Date I bought"}</span>
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
         {error && <p className="m-0 text-sm text-danger">{error}</p>}

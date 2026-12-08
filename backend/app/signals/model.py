@@ -138,6 +138,12 @@ def pnl(t: dict, model: dict) -> float:
     return (t["exit_price"] - t["entry_price"]) * t["qty"] - buy_cost(t, model) - sell_cost(t, model)
 
 
+def net_return_pct(t: dict, model: dict) -> float:
+    """A closed trade's net profit as a % of what it cost to buy, costs included."""
+    spent = t["entry_price"] * t["qty"] + buy_cost(t, model)
+    return round(pnl(t, model) / spent * 100, 2)
+
+
 def _qty(size: float, cash: float, fill: float, model: dict) -> int:
     qty = int(min(size, cash) // fill)
     while qty > 0 and fill * qty + trade_costs("buy", fill * qty, model) > cash:

@@ -7,7 +7,7 @@ import ExitChecklist from "@/components/checklist/ExitChecklist";
 import Explain from "@/components/Explain";
 import Num from "@/components/Num";
 import ResultsBadge from "@/components/ResultsBadge";
-import TradeCard from "@/components/positions/TradeCard";
+import TradeCard, { PaperBadge } from "@/components/positions/TradeCard";
 import { StockLink } from "@/components/stock/peek";
 import BuyDialog from "@/components/trades/BuyDialog";
 import NotesDialog from "@/components/trades/NotesDialog";
@@ -36,7 +36,7 @@ const STAGES: { id: Stage; label: string; help: string }[] = [
 const SOLD_DAYS = 30;
 
 const refresh = async () => {
-  await Promise.all([invalidate("/watchlist"), invalidate("/trades/skipped"), invalidate("/positions"), invalidate("/journal"), invalidate("/symbols/")]);
+  await Promise.all([invalidate("/watchlist"), invalidate("/trades/skipped"), invalidate("/positions"), invalidate("/journal"), invalidate("/paper"), invalidate("/symbols/")]);
 };
 
 const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : String(e));
@@ -153,6 +153,7 @@ function BoughtCard({ p, onNotes, onSell }: { p: Position; onNotes: (p: Position
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="inline-flex flex-wrap items-center gap-2">
           <StockLink symbol={p.symbol} className="font-mono font-semibold">{p.symbol}</StockLink>
+          {p.paper && <PaperBadge />}
           <ResultsBadge next={p.next_results} />
         </span>
         <span className="text-xs text-muted-foreground">{p.qty} × <Num value={p.entry_price} kind="inr" digits={2} /></span>
@@ -188,7 +189,10 @@ function Strip() {
   const reasons = Object.entries(s.by_exit_reason);
   return (
     <details className="mt-4 rounded-card border border-border bg-card p-3" data-testid="journal-strip">
-      <summary className="cursor-pointer text-sm font-medium">My results so far ({s.closed} closed trades)</summary>
+      <summary className="cursor-pointer text-sm font-medium">
+        My results so far ({s.closed} closed trades)
+        <Explain text="Real trades only. Paper trades have their own record, next to the model portfolio." />
+      </summary>
       <dl className="m-0 mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm md:grid-cols-4">
         <div>
           <dt className="text-xs text-muted-foreground">
@@ -269,7 +273,10 @@ export default function MyTrades() {
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1>My trades</h1>
-        <Link to="/review" className="text-sm">Weekly review</Link>
+        <span className="flex gap-3 text-sm">
+          <Link to="/strategies/model">Paper record</Link>
+          <Link to="/review">Weekly review</Link>
+        </span>
       </div>
       {total === 0 && (
         <EmptyState title="Nothing here yet.">Open a stock and press “Add to My trades”, or pick one on the Ideas page.</EmptyState>
@@ -309,7 +316,7 @@ export default function MyTrades() {
           onSaved={(p) => {
             setBuying(null);
             void refresh();
-            toast.success(`Logged your ${p.symbol} buy`);
+            toast.success(p.paper ? `Logged a paper buy of ${p.symbol}` : `Logged your ${p.symbol} buy`);
           }}
         />
       )}

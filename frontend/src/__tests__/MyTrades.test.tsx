@@ -98,6 +98,32 @@ test("I bought opens a prefilled dialog and saves a quick buy", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
+test("the Paper switch logs a practice buy", async () => {
+  serve(board);
+  const post = vi.spyOn(api, "post").mockResolvedValue(pos(9, "RRR", { paper: true }) as never);
+  wrap();
+  const card = (await screen.findAllByTestId("trade-card")).find((c) => c.textContent?.startsWith("RRR")) as HTMLElement;
+  fireEvent.click(within(card).getByText("I bought"));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("switch", { name: "Paper trade" }));
+  expect(within(dialog).getByText("Paper buy: RRR")).toBeTruthy();
+  await waitFor(() => expect((within(dialog).getAllByRole("spinbutton")[1] as HTMLInputElement).value).toBe("625"));
+  fireEvent.click(within(dialog).getByText("Save"));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect((post.mock.calls[0] as [string, Record<string, unknown>])[1]).toMatchObject({ symbol: "RRR", paper: true });
+});
+
+test("paper positions are tagged on the board", async () => {
+  serve({ open: [pos(1, "PPP", { paper: true }), pos(2, "RRR")], closed: [pos(3, "OLD", { paper: true, status: "closed", exit_date: today, exit_price: 120, exit_reason: "target" })] });
+  wrap();
+  const cards = await screen.findAllByTestId("trade-card");
+  const paper = cards.find((c) => c.textContent?.startsWith("PPP")) as HTMLElement;
+  const real = cards.find((c) => c.textContent?.startsWith("RRR")) as HTMLElement;
+  expect(within(paper).getByText("Paper")).toBeTruthy();
+  expect(within(real).queryByText("Paper")).toBeNull();
+  expect(screen.getAllByText("Paper")).toHaveLength(2); // the sold one too
+});
+
 test("star toggle patches the watchlist", async () => {
   serve(board);
   const patch = vi.spyOn(api, "patch").mockResolvedValue({} as never);

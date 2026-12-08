@@ -204,10 +204,10 @@ export default function SummaryStrip({ symbol, onAsk, className }: Props) {
           price={d?.last_close ?? null}
           stop={summary.watch?.plan?.stop ?? strategies[0]?.plan?.stop ?? null}
           onClose={() => setBuying(false)}
-          onSaved={async () => {
+          onSaved={async (p) => {
             setBuying(false);
             await Promise.all([invalidate("/symbols/"), invalidate("/positions"), invalidate("/watchlist")]);
-            toast.success(`Logged your ${sym} buy in My trades`);
+            toast.success(p.paper ? `Logged a paper buy of ${sym} in My trades` : `Logged your ${sym} buy in My trades`);
           }}
         />
       )}
