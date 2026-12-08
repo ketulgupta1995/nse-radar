@@ -1265,3 +1265,46 @@ export interface ModelTrades {
   rows: ModelTrade[];
   next_cursor: string | null;
 }
+
+/** SPEC §20.1: what a starred stock did after the star (N049). */
+export type SkippedOutcome =
+  | "pending" | "waiting" | "not_reached" | "open" | "target" | "stop" | "timed_out" | "bought" | "no_plan" | "no_data";
+
+export interface SkippedIdea {
+  id: number;
+  symbol: string;
+  strategy_name: string | null;
+  starred_at: string;
+  ref_date: string;
+  unstarred_at: string | null;
+  plan_entry: number | null;
+  plan_stop: number | null;
+  plan_target: number | null;
+  outcome: SkippedOutcome;
+  entry_date: string | null;
+  entry_fill: number | null;
+  exit_date: string | null;
+  exit_price: number | null;
+  return_pct: number | null;
+  last_bar: string | null;
+}
+
+export interface SkippedSummary {
+  skipped: number;
+  finished: number;
+  avg_return_pct: number | null;
+  waiting: number;
+  not_reached: number;
+  open: number;
+  target: number;
+  stop: number;
+  timed_out: number;
+  bought: number;
+  no_plan: number;
+}
+
+/** `GET /api/trades/skipped`. */
+export interface Skipped {
+  summary: SkippedSummary;
+  rows: SkippedIdea[];
+}

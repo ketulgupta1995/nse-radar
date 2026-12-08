@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app import bardb, db, timeutil
 from app.analytics import frames, summaries
+from app.signals import skipped
 
 router = APIRouter()
 
@@ -115,8 +116,15 @@ def patch(symbol: str, body: WatchPatch) -> dict:
                 "UPDATE watchlist SET plan_entry=?, plan_stop=?, plan_target=? WHERE symbol=?",
                 (body.plan.entry, body.plan.stop, body.plan.target, sym),
             )
+        was = c.execute("SELECT starred FROM watchlist WHERE symbol=?", (sym,)).fetchone()["starred"]
+        if body.plan:
+            skipped.refresh_plan(c, sym)
         if body.starred is not None:
             c.execute("UPDATE watchlist SET starred=? WHERE symbol=?", (int(body.starred), sym))
+            if body.starred and not was:  # SPEC §20.1: every star is logged, after the plan above
+                skipped.log_star(c, sym)
+            elif not body.starred and was:
+                skipped.log_unstar(c, sym)
         if body.note is not None:
             c.execute("UPDATE watchlist SET note=? WHERE symbol=?", (body.note or None, sym))
         row = c.execute(
@@ -129,6 +137,8 @@ def patch(symbol: str, body: WatchPatch) -> dict:
 @router.delete("/watchlist/{symbol}")
 def remove(symbol: str) -> dict:
     with db.tx() as c:
+        if c.execute("SELECT 1 FROM watchlist WHERE symbol=? AND starred=1", (symbol.upper(),)).fetchone():
+            skipped.log_unstar(c, symbol.upper())
         c.execute("DELETE FROM watchlist WHERE symbol=?", (symbol.upper(),))
     frames.invalidate()
     return {"ok": True}

@@ -10,6 +10,7 @@ import TradeCard from "@/components/positions/TradeCard";
 import { StockLink } from "@/components/stock/peek";
 import BuyDialog from "@/components/trades/BuyDialog";
 import NotesDialog from "@/components/trades/NotesDialog";
+import SkippedIdeas from "@/components/trades/SkippedIdeas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -34,7 +35,7 @@ const STAGES: { id: Stage; label: string; help: string }[] = [
 const SOLD_DAYS = 30;
 
 const refresh = async () => {
-  await Promise.all([invalidate("/watchlist"), invalidate("/positions"), invalidate("/journal"), invalidate("/symbols/")]);
+  await Promise.all([invalidate("/watchlist"), invalidate("/trades/skipped"), invalidate("/positions"), invalidate("/journal"), invalidate("/symbols/")]);
 };
 
 const fail = (e: unknown) => toast.error(e instanceof ApiError ? e.message : String(e));
@@ -46,7 +47,7 @@ function WatchCard({ item, onBought }: { item: WatchItem; onBought: (i: WatchIte
   const toggleStar = async () => {
     try {
       await api.patch(`/watchlist/${item.symbol}`, { starred: !item.starred });
-      await invalidate("/watchlist");
+      await Promise.all([invalidate("/watchlist"), invalidate("/trades/skipped")]);
     } catch (e) {
       fail(e);
     }
@@ -293,6 +294,7 @@ export default function MyTrades() {
           ))}
         </div>
       )}
+      <SkippedIdeas />
       <Strip />
       {buying && (
         <BuyDialog

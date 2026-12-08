@@ -235,3 +235,12 @@ CREATE TABLE IF NOT EXISTS model_trades (                                       
 CREATE INDEX IF NOT EXISTS model_trades_status ON model_trades(status, exit_date);
 CREATE TABLE IF NOT EXISTS model_equity (
   day TEXT PRIMARY KEY, equity REAL NOT NULL, nifty REAL) WITHOUT ROWID;               -- nifty = benchmark level that day
+CREATE TABLE IF NOT EXISTS star_log (                                               -- 025, N049 (SPEC §20.1)
+  id INTEGER PRIMARY KEY, symbol TEXT NOT NULL, strategy_id INTEGER,
+  starred_at TEXT NOT NULL, ref_date TEXT NOT NULL, ref_close REAL,                 -- ref = the bar the star was decided on
+  plan_entry REAL, plan_stop REAL, plan_target REAL, unstarred_at TEXT,             -- plan frozen at star time
+  outcome TEXT NOT NULL DEFAULT 'pending' CHECK (outcome IN
+    ('pending','waiting','not_reached','open','target','stop','timed_out','bought','no_plan','no_data')),
+  entry_date TEXT, entry_fill REAL, exit_date TEXT, exit_price REAL,
+  return_pct REAL, last_bar TEXT, updated_at TEXT,                                  -- price only; unrealised when open
+  UNIQUE (symbol, ref_date));

@@ -42,6 +42,7 @@ function serve(lists: { watch?: WatchItem[]; open?: Position[]; closed?: Positio
     if (p === "/positions?status=open") return (lists.open ?? []) as never;
     if (p === "/positions?status=closed") return (lists.closed ?? []) as never;
     if (p === "/journal/stats") return stats as never;
+    if (p === "/trades/skipped") return { summary: {}, rows: [] } as never;
     if (p.startsWith("/positions/suggest")) {
       return { last_close: 100, qty: 625, capital: 500000, risk_pct: 1, atr14: 4, suggested_stop: 92, suggested_target: 116, risk_per_share: 8, rr: 2 } as never;
     }

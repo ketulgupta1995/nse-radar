@@ -1891,3 +1891,58 @@ Visual language (N035): dark default; tokens for heat colours (5 steps each side
 NSE refuses the cloud worker (HTTP 403 since 2026-12-03): N038 first tries to fix it on GitHub (proxy rotation, archive host, headers) and always adds a laptop relay as the fallback.
 
 Before deploy, the full app runs against **`turso dev` serving a copy of the restored local DB** (`data/stock.db`, the Dec 2 backup plus the Dec 2–4 catch-up), so migrations 018+ and every route go through the libsql driver, not plain SQLite. No rollback plan: the owner keeps the full local copy and fixes phone issues after deploy.
+
+## §20 Honest feedback: skipped ideas and the weekly review (N049–N050)
+
+Owner request, 2026-12-08: show what happened to the stocks starred but not bought, and send one review every Sunday. Both are read-only feedback: they never change a strategy, a plan or a position on their own. The §19 rules (light routes, TanStack Query, disclaimer, plain language) apply.
+
+### §20.1 Star log (N049)
+Starring is a flag on `watchlist` with no history, so every star is also written to an append-only-in-spirit log (rows are graded in place, never re-dated):
+```sql
+CREATE TABLE star_log (
+  id INTEGER PRIMARY KEY,
+  symbol TEXT NOT NULL,
+  strategy_id INTEGER,                 -- the watchlist row's strategy at star time (no FK)
+  starred_at TEXT NOT NULL,            -- ISO timestamp
+  ref_date TEXT NOT NULL,              -- frames.last_trading_date() at star time: the bar the decision was made on
+  ref_close REAL,                      -- the symbol's adjusted close on ref_date at star time (split-proofing)
+  plan_entry REAL, plan_stop REAL, plan_target REAL,  -- frozen copy of the watchlist plan at star time
+  unstarred_at TEXT,
+  outcome TEXT NOT NULL DEFAULT 'pending' CHECK (outcome IN
+    ('pending','waiting','not_reached','open','target','stop','timed_out','bought','no_plan','no_data')),
+  entry_date TEXT, entry_fill REAL, exit_date TEXT, exit_price REAL,
+  return_pct REAL,                     -- price only, no costs; unrealised for 'open'
+  last_bar TEXT, updated_at TEXT,
+  UNIQUE (symbol, ref_date));
+```
+- `PATCH /api/watchlist/{sym}` with `starred: true` inserts a row (or clears `unstarred_at` on the row with the same `ref_date`); a plan sent in the same request is applied first. A plan change while a row is still `pending` refreshes its levels. `starred: false` (or `DELETE`) sets `unstarred_at`, or deletes the row while no bar after `ref_date` exists yet (changed mind the same evening).
+- Migration 025 creates the table and logs every currently starred row with `ref_date` = the last trading date at deploy (their real star dates were never stored).
+
+**Grading** (`signals/skipped.py: grade(frame, row) -> dict`, pure). Prices after `ref_date`, scaled by `ref_close / frame close on ref_date` so a later split or bonus keeps the plan's price scale.
+1. No complete plan → `no_plan`. No bars → `no_data`. No bar after `ref_date` → `pending`.
+2. **Entry** within `ENTRY_DAYS = 10` bars: if `plan_entry >= ref_close` the plan buys strength: filled the first day `high >= entry` at `max(open, entry)`; otherwise it buys a dip: filled the first day `low <= entry` at `min(open, entry)`. Not filled: `waiting` while fewer than 10 bars exist, else `not_reached`.
+3. **Exit** from the entry day: stop first (`low <= stop`: at `stop` on the entry day, else `min(open, stop)`), then target (`high >= target`: at `target` on the entry day, else `max(open, target)`); after `HOLD_DAYS = 60` bars held → `timed_out` at that close; otherwise `open` at the last close.
+4. **Bought** overrides all: a position in the symbol with `entry_date <= starred_at date + 30 days` and (`exit_date IS NULL` or `exit_date >= ref_date`).
+
+Job `skipped_track` (daily 21:45 IST, weekdays) grades the rows in `pending`, `waiting`, `open` or `no_data`; the other outcomes are final. It loads one frame per open row, from `ref_date - 10 days`.
+
+`GET /api/trades/skipped` → `{summary, rows}`. `summary = {skipped, target, stop, timed_out, open, not_reached, waiting, bought, no_plan, avg_return_pct, finished}` where `skipped` counts every row except `bought`, `no_plan`, `no_data`, `pending`, and `avg_return_pct` averages finished rows (`target`, `stop`, `timed_out`). `rows` are the newest 200 with the strategy name.
+
+UI: a **"Ideas you skipped"** card under the My trades board: one plain sentence ("You skipped 6 ideas: 4 hit the target, 1 hit the stop, 1 never reached your buy price.") plus a table (stock, starred, plan, result, return). Hidden when the log is empty. Disclaimer; return labelled "before costs".
+
+### §20.2 Weekly review (N050)
+Job `weekly_review` (weekly, Sunday 10:00 IST) writes setting `weekly_review` and one alert (`kind='weekly_review'`, dedupe `weekly_review:{date}`, link `/review`, severity info). Setting shape (`signals/review.py: build(conn, today) -> dict`):
+```
+{at, from, to,                                   -- the 7 days ending today
+ strategies: [{id, name, style, pinned, live: {n, win_rate, avg_r}, bt12_win_rate,
+               week: {signals, closed, wins, avg_return_pct}, verdict, why}],   -- enabled strategies only
+ alerts: {days: 28, sent, closed, target, stop, other, open, avg_return_pct, this_week},
+ skipped: <the §20.1 summary>, skipped_week: {finished, target, stop},
+ trades: {bought, sold, wins}}                   -- the owner's own positions in the 7 days
+```
+- **Verdict** (constants in `review.py`): pinned → `keep` ("pinned"); live `n < 20` → `early`; live `win_rate < 40` or `avg_r < 0` → `turn_off`; `bt12_win_rate` known and live `win_rate < bt12_win_rate - 15` → `turn_off` ("doing much worse than its backtest"); else `keep`. Never switches anything off by itself.
+- **What alerts led to:** discovery alerts of the last 28 days (`dedupe_key = discover:{sym}:{as_of}`), each judged by the signal on `(sym, as_of)` of its strategy with the best live win rate (ties: lowest id), the same pick as `best_plan`: `target` / `stop` / other closed / `open`.
+- Alert text: `Weekly review: 2 strategies to turn off · last 4 weeks' alerts: 3 hit target, 2 hit stop · 4 skipped ideas`.
+- The job's own log line never names stocks or money (§17.8).
+
+`GET /api/review` → the setting (or `null`). Page `/review` (not in the menu; reached from the alert and a link on My trades): verdict table first (turn off, then early, then keep, each with a "Turn off" button that PATCHes the strategy), then alerts, skipped ideas and own trades.
