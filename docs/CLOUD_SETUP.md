@@ -123,6 +123,8 @@ Every week the cloud worker saves an encrypted copy of the database as a GitHub 
 
 ## 8. NSE data from the laptop (the relay)
 
+> Step-by-step guide for running it yourself: **[NSE_RELAY.md](NSE_RELAY.md)**. As of 2026-12-08 NSE answers GitHub again, so the relay is only a fallback.
+
 Since 2026-12-03 NSE's website refuses GitHub's computers (HTTP 403), so the cloud keeps the source "NSE website data" switched off. Your laptop still gets through from home, so it fetches that data instead and writes it to Turso: quarterly results, company announcements, the board-meeting calendar, splits and bonuses, and NSE's four-level company classification.
 
 Run it from the repo folder (it reads the Turso URL and token from `.env.local`):
