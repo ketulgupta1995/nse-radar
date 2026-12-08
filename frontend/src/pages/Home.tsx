@@ -346,7 +346,9 @@ export function AlertCards({ alerts, loading }: { alerts: Alert[]; loading: bool
               </div>
               <ul className="m-0 list-none break-words p-0 text-sm">
                 {g.alerts.map((a) => (
-                  <li key={a.id} className={a.severity === "critical" ? "text-danger" : undefined}>{a.message}</li>
+                  <li key={a.id} className={a.severity === "critical" ? "text-danger" : undefined}>
+                    {a.link && !g.symbol ? <Link to={a.link}>{a.message}</Link> : a.message}
+                  </li>
                 ))}
               </ul>
             </li>

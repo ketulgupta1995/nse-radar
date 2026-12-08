@@ -211,3 +211,15 @@ def log_unstar(conn, symbol: str) -> None:
     open_row = "symbol=? AND unstarred_at IS NULL"
     conn.execute(f"DELETE FROM star_log WHERE {open_row} AND ref_date >= ?", (symbol, last))
     conn.execute(f"UPDATE star_log SET unstarred_at=? WHERE {open_row}", (timeutil.now_iso(), symbol))
+
+
+def load_rows(conn) -> list[dict]:
+    """Every star_log row with its strategy name, newest first (empty before migration 025)."""
+    if not db.fetchone_if_table(conn, "SELECT 1 FROM star_log LIMIT 1"):
+        return []
+    return [dict(r) for r in conn.execute(
+        "SELECT l.id, l.symbol, s.name AS strategy_name, l.starred_at, l.ref_date, l.unstarred_at, "
+        "l.plan_entry, l.plan_stop, l.plan_target, l.outcome, l.entry_date, l.entry_fill, l.exit_date, "
+        "l.exit_price, l.return_pct, l.last_bar FROM star_log l LEFT JOIN strategies s ON s.id=l.strategy_id "
+        "ORDER BY l.starred_at DESC, l.id DESC"
+    )]  # fmt: skip

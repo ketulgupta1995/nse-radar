@@ -1,5 +1,6 @@
 import { Star } from "lucide-react";
 import { useState, type ReactElement } from "react";
+import { Link } from "react-router-dom";
 import { ApiError, api } from "@/api/client";
 import type { JournalStats, Position, WatchItem } from "@/api/types";
 import ExitChecklist from "@/components/checklist/ExitChecklist";
@@ -266,7 +267,10 @@ export default function MyTrades() {
   const shown = phone ? STAGES.filter((s) => s.id === stage) : STAGES;
   return (
     <div>
-      <h1>My trades</h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1>My trades</h1>
+        <Link to="/review" className="text-sm">Weekly review</Link>
+      </div>
       {total === 0 && (
         <EmptyState title="Nothing here yet.">Open a stock and press “Add to My trades”, or pick one on the Ideas page.</EmptyState>
       )}

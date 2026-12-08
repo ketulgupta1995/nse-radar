@@ -64,7 +64,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N047 | Six-page navigation and cleanup | N042–N046 | sonnet → opus review | done |
 | N048 | Pre-deploy check on a local Turso, then deploy | N047 | Opus + owner | todo |
 | N049 | Ideas you skipped (star log) | N044 | opus | done |
-| N050 | Weekly review | N049 | opus | todo |
+| N050 | Weekly review | N049 | opus | done |
 
 N012–N017 don't depend on the cloud tickets and can run while N001 waits on the owner.
 

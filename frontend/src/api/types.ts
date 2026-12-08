@@ -1308,3 +1308,29 @@ export interface Skipped {
   summary: SkippedSummary;
   rows: SkippedIdea[];
 }
+
+/** SPEC §20.2: one enabled strategy in the weekly review; `enabled` is read live by `GET /api/review`. */
+export interface ReviewStrategy {
+  id: number;
+  name: string;
+  style: StrategyStyle;
+  pinned: boolean;
+  enabled: boolean;
+  live: { n: number; win_rate: number | null; avg_r: number | null };
+  bt12_win_rate: number | null;
+  week: { signals: number; closed: number; wins: number; avg_return_pct: number | null };
+  verdict: "turn_off" | "early" | "keep";
+  why: string;
+}
+
+/** `GET /api/review` (N050); null before the first Sunday run. */
+export interface WeeklyReview {
+  at: string;
+  from: string;
+  to: string;
+  strategies: ReviewStrategy[];
+  alerts: { days: number; sent: number; closed: number; target: number; stop: number; other: number; open: number; avg_return_pct: number | null; this_week: number };
+  skipped: SkippedSummary;
+  skipped_week: { finished: number; target: number; stop: number };
+  trades: { bought: number; sold: number; wins: number };
+}

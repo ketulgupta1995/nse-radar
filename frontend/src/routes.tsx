@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { JSX } from "react";
 import Alerts from "./pages/Alerts";
+import Review from "./pages/Review";
 import Backtests from "./pages/Backtests";
 import BatchList from "./pages/BatchList";
 import BatchOverview from "./pages/BatchOverview";
@@ -56,5 +57,6 @@ export const routes: AppRoute[] = [
   { path: "/strategies/backtests/:id", label: "Backtest", nav: false, element: inStrategies("backtests", <Backtests />) },
   { path: "/strategies/:id", label: "Strategy", nav: false, element: <StrategyDetail /> },
   { path: "/alerts", label: "Alerts", nav: false, element: <Alerts /> }, // the bell icon opens it
+  { path: "/review", label: "Weekly review", nav: false, element: <Review /> }, // the Sunday alert and My trades link here
   { path: "*", label: "Not found", nav: false, element: <NotFound /> }, // keep last
 ];
