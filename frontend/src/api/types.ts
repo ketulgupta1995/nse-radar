@@ -772,7 +772,7 @@ export interface DashboardSince {
   last_visit_at: string;
   alerts: Alert[];
   new_in_screens: { screen: string; symbols: string[] }[];
-  positions: { symbol: string; change_pct_since_visit: number }[];
+  positions: { symbol: string; change_pct_since_visit: number; paper?: boolean }[];
   announcements: { id: number; symbol: string; ts: string; category: string; headline: string; url: string | null }[];
 }
 

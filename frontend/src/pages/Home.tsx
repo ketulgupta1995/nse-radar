@@ -99,9 +99,11 @@ export function SinceStrip({ since }: { since: DashboardSince | null }) {
             <details>
               <summary>{moves.length} position move{moves.length === 1 ? "" : "s"}</summary>
               <ul>
-                {moves.map((p) => (
-                  <li key={p.symbol}>
-                    <StockLink symbol={p.symbol}>{p.symbol}</StockLink> <Num value={p.change_pct_since_visit} kind="pct" colored />
+                {moves.map((p, i) => (
+                  <li key={`${p.symbol}-${i}`}>
+                    <StockLink symbol={p.symbol}>{p.symbol}</StockLink>
+                    {p.paper && <span className="text-muted-foreground"> (paper)</span>}{" "}
+                    <Num value={p.change_pct_since_visit} kind="pct" colored />
                   </li>
                 ))}
               </ul>

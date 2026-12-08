@@ -76,7 +76,7 @@ def test_since_filters_by_last_visit(world, client):
     assert [a["headline"] for a in s["announcements"]] == ["new results"]
     assert s["new_in_screens"][0]["symbols"] == ["UP"]
     # last bar is 2026-11-06, the visit day -> no move yet
-    assert s["positions"] == [{"symbol": "UP", "change_pct_since_visit": 0.0}]
+    assert s["positions"] == [{"symbol": "UP", "change_pct_since_visit": 0.0, "paper": False}]
     db.set_setting("last_visit_at", "2026-11-02T18:00:00+05:30")
     moved = client.get("/api/home").json()["since"]["positions"][0]["change_pct_since_visit"]
     assert moved > 0

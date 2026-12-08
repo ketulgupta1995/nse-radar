@@ -48,7 +48,8 @@ def _moves(c, open_positions: list[dict], visit_day: str) -> list[dict]:
     for p in held:
         then, now = before.get(p["symbol"].upper()), p.get("last_close")
         if then and now is not None:
-            moves.append({"symbol": p["symbol"], "change_pct_since_visit": round((now / then - 1) * 100, 2)})
+            change = round((now / then - 1) * 100, 2)
+            moves.append({"symbol": p["symbol"], "change_pct_since_visit": change, "paper": bool(p["paper"])})
     return moves
 
 
