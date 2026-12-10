@@ -906,6 +906,17 @@ Built-in v1 indicators. Windows are in trading days.
 | `industry_rs` | n=63 [5–252] | stock return_pct(n) − its industry's median (T103). Stocks without `symbols.industry` (e.g. delisted names in liquid500) are all-NaN |
 | `industry_strength` | n=63 [5–252] | industry median return_pct(n) − market median (T103) |
 
+Smart-money concepts (owner request 2026-12-10), from `smc.series(frame, swing)`: the same swings and breaks as the chart's `smc.read` (§18), but **point in time**: a swing at bar j is known at j+swing, a zone is usable from the bar after it is known, and nothing reads a later bar (tested by rewriting the future). Zones and swing lows expire after `ZONE_MAX_AGE` = 250 bars. All take `swing` = 3 [2–10] (bars each side of a pivot); the first 2·swing bars are NaN. Results are cached per frame by a hash of its OHLC.
+
+| name | definition |
+|---|---|
+| `smc_trend` | +1 from an upward break (close above the last confirmed swing high) until a downward one, −1 the other way, 0 before any |
+| `smc_bull_choch_days` | bars since the latest upward break taken while the trend was down (CHoCH); NaN before the first |
+| `smc_bull_break_days` | bars since the latest upward break (BOS or CHoCH); NaN before the first |
+| `smc_bull_ob` | 1 when low ≤ top of a live bullish order block (the last red candle within 15 bars before an upward break at k; live from k+1 until a close below its low) and the close is not below its bottom |
+| `smc_bull_fvg` | 1 when low ≤ top of an unfilled bullish gap (low[g] > high[g−2]; live from g+1) and low > its bottom (a low at or below the bottom fills it) |
+| `smc_sweep_low` | 1 on the first bar after a swing low is confirmed that trades below it and closes back above (either way that low is then used up) |
+
 ### §8.2 Rule DSL (`analytics/rules.py`)
 
 ```jsonc

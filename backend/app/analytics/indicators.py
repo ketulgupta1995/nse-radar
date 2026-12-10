@@ -519,6 +519,42 @@ def _swing_defs() -> list[IndicatorDef]:
     ]
 
 
+def _smc(field: str) -> Callable[..., pd.Series]:
+    def fn(f, b, swing):
+        from app.analytics import smc  # smc has no dependency on this module; import on first use
+
+        return smc.series(f, int(swing))[field]
+
+    return fn
+
+
+def _smc_defs() -> list[IndicatorDef]:
+    """Smart-money concepts as rule inputs (each day sees only bars up to that day)."""
+    sw = (_p("swing", 3, 2, 10, "Swing size (bars each side)"),)
+    D = IndicatorDef
+    return [
+        D("smc_trend", "Structure trend (SMC)",
+          "+1 after price last broke above a swing high, -1 after it broke below a swing low, 0 before any.",
+          sw, _smc("trend"), "separate"),
+        D("smc_bull_choch_days", "Days since bullish CHoCH",
+          "Trading days since price broke above a swing high while the structure was down: a turn to up.",
+          sw, _smc("bull_choch_days"), "none"),
+        D("smc_bull_break_days", "Days since upward break",
+          "Trading days since the close last broke above a swing high (BOS or CHoCH).",
+          sw, _smc("bull_break_days"), "none"),
+        D("smc_bull_ob", "In bullish order block",
+          "1 when today dips into a bullish order block (last red candle before an upward break) and holds.",
+          sw, _smc("ob"), "none"),
+        D("smc_bull_fvg", "In bullish fair-value gap",
+          "1 when today dips into an open bullish fair-value gap (a 3-candle price gap) without filling it.",
+          sw, _smc("fvg"), "none"),
+        D("smc_sweep_low", "Swept a swing low",
+          "1 when today trades below a recent swing low but closes back above it: stops taken, "
+          "then a bounce.",
+          sw, _smc("sweep"), "none"),
+    ]
+
+
 _BUILTINS = [
     *(
         IndicatorDef(
@@ -607,6 +643,7 @@ _BUILTINS = [
                  "Trading days since the latest quarterly results became public (0 = that day).",
                  (), _days_since_results, "none"),
     *_swing_defs(),
+    *_smc_defs(),
 ]
 for _d in _BUILTINS:
     register(_d)

@@ -7,6 +7,8 @@ breaks and sweeps are only looked for after that confirmation.
 
 from __future__ import annotations
 
+import hashlib
+
 import numpy as np
 import pandas as pd
 
@@ -179,3 +181,147 @@ def read(frame: pd.DataFrame, swing: int = 3, lookback: int = 250) -> dict:
         "sweeps": _sweeps(d, sw, swing),
         "trend": trend,
     }
+
+
+# --- Point-in-time series for strategy rules (each day sees only bars up to that day) ---------------
+
+ZONE_MAX_AGE = 250  # bars an order block, gap or swing low stays usable (the chart's look-back)
+_CACHE: dict[tuple, dict[str, np.ndarray]] = {}
+_CACHE_MAX = 64
+
+
+def _days_since(marks: np.ndarray) -> np.ndarray:
+    """Bars since the latest True at or before each bar; NaN before the first."""
+    out = np.full(len(marks), np.nan)
+    last = -1
+    for i, m in enumerate(marks):
+        if m:
+            last = i
+        if last >= 0:
+            out[i] = i - last
+    return out
+
+
+def _ob_touch(d: pd.DataFrame, events: list[dict]) -> np.ndarray:
+    """1 when the day dips into a live bullish order block and closes at or above its bottom.
+
+    A block is the last red candle within IMPULSE_BARS before an upward break at bar k. It is usable
+    from bar k+1 (the break is known at k's close) until the first close below its bottom."""
+    o, h, lo, c = (d[k].to_numpy() for k in ("open", "high", "low", "close"))
+    starts: dict[int, list[tuple[float, float]]] = {}
+    for e in events:
+        if e["dir"] != "up":
+            continue
+        k = e["i"]
+        j = next((m for m in range(k - 1, max(k - IMPULSE_BARS, 0), -1) if c[m] < o[m]), None)
+        if j is not None:
+            starts.setdefault(k + 1, []).append((float(lo[j]), float(h[j])))
+    out = np.zeros(len(d))
+    live: list[tuple[int, float, float]] = []  # (first usable bar, bottom, top)
+    for i in range(len(d)):
+        live += [(i, b, t) for b, t in starts.get(i, [])]
+        keep = []
+        for born, bottom, top in live:
+            if i - born > ZONE_MAX_AGE:
+                continue
+            if c[i] < bottom:  # broken today: not a touch, and gone from now on
+                continue
+            if lo[i] <= top:
+                out[i] = 1.0
+            keep.append((born, bottom, top))
+        live = keep
+    return out
+
+
+def _fvg_touch(d: pd.DataFrame) -> np.ndarray:
+    """1 when the day dips into an unfilled bullish fair-value gap without filling it.
+
+    A gap forms at bar g when low[g] > high[g-2]; it is usable from g+1 until a low reaches its bottom."""
+    h, lo = d["high"].to_numpy(), d["low"].to_numpy()
+    out = np.zeros(len(d))
+    live: list[tuple[int, float, float]] = []
+    for i in range(len(d)):
+        keep = []
+        for born, bottom, top in live:
+            if i - born > ZONE_MAX_AGE or lo[i] <= bottom:  # too old, or filled today
+                continue
+            if lo[i] <= top:
+                out[i] = 1.0
+            keep.append((born, bottom, top))
+        live = keep
+        if i >= 2 and lo[i] > h[i - 2]:
+            live.append((i + 1, float(h[i - 2]), float(lo[i])))
+    return out
+
+
+def _sweep_low(d: pd.DataFrame, sw: list[dict], n: int) -> np.ndarray:
+    """1 on the first day after a swing low is confirmed that trades below it but closes back above."""
+    lo, c = d["low"].to_numpy(), d["close"].to_numpy()
+    by_conf: dict[int, list[float]] = {}
+    for s in sw:
+        if s["kind"] == "low":
+            by_conf.setdefault(s["i"] + n + 1, []).append(s["price"])
+    out = np.zeros(len(d))
+    live: list[tuple[int, float]] = []
+    for i in range(len(d)):
+        live += [(i, p) for p in by_conf.get(i, [])]
+        keep = []
+        for born, price in live:
+            if i - born > ZONE_MAX_AGE:
+                continue
+            if lo[i] < price:  # poked: a sweep if it closed back above; either way it is used up
+                if c[i] > price:
+                    out[i] = 1.0
+                continue
+            keep.append((born, price))
+        live = keep
+    return out
+
+
+def series(frame: pd.DataFrame, swing: int = 3) -> dict[str, pd.Series]:
+    """The SMC rule indicators for a whole OHLC frame, aligned to its index, without look-ahead.
+
+    trend: +1 after an upward break, -1 after a downward one, 0 before any; bull_choch_days and
+    bull_break_days: bars since the latest upward CHoCH / any upward break; ob, fvg, sweep: 0/1 flags.
+    Swings are confirmed `swing` bars after the pivot, so nothing uses a later bar."""
+    idx = frame.index
+    ohlc = np.ascontiguousarray(frame[["open", "high", "low", "close"]].to_numpy(dtype=float))
+    digest = hashlib.blake2b(ohlc.tobytes(), digest_size=16).digest()  # the data itself: ids get reused
+    key = (len(idx), idx[0] if len(idx) else None, idx[-1] if len(idx) else None, digest, swing)
+    hit = _CACHE.get(key)
+    if hit is None:
+        hit = _compute(frame, swing)
+        if len(_CACHE) >= _CACHE_MAX:
+            _CACHE.pop(next(iter(_CACHE)))
+        _CACHE[key] = hit
+    return {k: pd.Series(v, index=idx) for k, v in hit.items()}
+
+
+def _compute(frame: pd.DataFrame, swing: int) -> dict[str, np.ndarray]:
+    n_all = len(frame)
+    ok = frame[["open", "high", "low", "close"]].notna().all(axis=1).to_numpy()
+    d = frame[["open", "high", "low", "close"]][ok]
+    names = ("trend", "bull_choch_days", "bull_break_days", "ob", "fvg", "sweep")
+    full = {k: np.full(n_all, np.nan) for k in names}
+    if len(d) < 2 * swing + 2:
+        return full
+    sw = _swings(d, swing)
+    ev = _events(d, sw, swing)
+    trend = np.zeros(len(d))
+    up_any = np.zeros(len(d), dtype=bool)
+    up_choch = np.zeros(len(d), dtype=bool)
+    for e in ev:
+        trend[e["i"]:] = 1.0 if e["dir"] == "up" else -1.0
+        if e["dir"] == "up":
+            up_any[e["i"]] = True
+            up_choch[e["i"]] |= e["kind"] == "CHoCH"
+    got = {
+        "trend": trend, "bull_choch_days": _days_since(up_choch), "bull_break_days": _days_since(up_any),
+        "ob": _ob_touch(d, ev), "fvg": _fvg_touch(d), "sweep": _sweep_low(d, sw, swing),
+    }  # fmt: skip
+    warm = 2 * swing  # no swing can be confirmed before this bar
+    for k, v in got.items():
+        v = v.astype(float)
+        v[:warm] = np.nan
+        full[k][ok] = v
+    return full
