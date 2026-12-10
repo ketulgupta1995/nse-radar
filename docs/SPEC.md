@@ -1815,7 +1815,7 @@ CREATE TABLE strategies (
   entry_rule TEXT NOT NULL,          -- rule JSON (§8.2)
   exits TEXT NOT NULL,               -- exit list JSON (§12.2), never empty
   origin TEXT NOT NULL CHECK (origin IN ('screen','swing','user','ai')),
-  enabled INTEGER NOT NULL DEFAULT 1, -- owner's on/off switch; off = never alerts, not in Ideas, not in the model portfolio
+  enabled INTEGER NOT NULL DEFAULT 1, -- owner's on/off switch; off = never alerts, not in Home/Ideas/shortlist, not in the model portfolio, but still measured (§22.0)
   pinned INTEGER NOT NULL DEFAULT 0,  -- owner forces it to count in every alert mode's gate
   is_preset INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL
@@ -1967,3 +1967,102 @@ Practise the whole loop (find, plan, buy, review) with no money at risk, and see
 - Paper positions show a Paper tag.
 - The My trades results strip says it is real trades only, and My trades links to the paper record.
 - The record card "Your paper record against the model" sits on the model portfolio page.
+
+## §22 Trust: fewer, proven strategies and one next step (N052–N059)
+
+Owner decisions, 2026-12-10. Problem: after §19 the app has fewer pages, but Home still names 50+ stocks with equal weight, and 34 strategies are switched on, about 20 of which lose money in their own backtests (e.g. Supertrend flip −25% a year vs the market's +9%, 2024–2026). Their ideas feed the plan cards and "N strategies agree", so the app shows ideas its own tests reject. The owner still has 0 real trades. Goal: the app only shows ideas from strategies that passed an honest test, tells the owner the one next step, and walks them from paper trades to small real money on evidence.
+
+Rules for every §22 ticket: §19's rules apply (build first, light routes, TanStack Query, `<Num>` + `<Explain>`, disclaimer).
+
+### §22.0 Every strategy is measured; only switched-on ones are shown
+
+Owner decision 2026-12-10, done the same day (before N052). `enabled` decides what the owner **sees**, never what is **measured**:
+- Measured for every strategy, switched on or off: `strategies_run` (so `strategy_results` stays current), the live signal log (`signals/log.py`, so the track record keeps growing), the swing replay, `backtests_weekly`, and the §22.2 search.
+- Shown only for switched-on strategies (each reader filters `strategies.enabled=1`): Home plan and summaries, Ideas, discovery alerts, the shortlist and its saved prices, "since you were away", alert-mode comparison, the model portfolio and the weekly review's keep/turn-off list.
+- A strategy switched off before this change has a gap in its live record from the day it was switched off to the day this change deployed; the replay only fills days before a strategy's first live signal.
+
+### §22.1 One yardstick (N052)
+
+Found 2026-12-10: weekly 4-year runs compare against two different "market" numbers (16.2% and 25.0% a year) because some strategies borrow `universe="current"` from an old backtest. `current` is today's 500 stocks, so it skips companies that later fell out (survivorship bias) and flatters the strategy and its benchmark alike.
+
+- Every run used to judge a strategy (weekly job, §22.2 search, §22.3 verdicts, report cards) uses `universe="liquid500"` (point in time) and the equal-weight Nifty 500 of the same universe, dates and §12.1 costs. `backtests_weekly.make_rows` forces `liquid500`, whatever setup it borrows.
+- A backtest on `current` still runs (manual exploring), but its result carries the warning "Uses today's 500 stocks, so past failures are missing and results look better than they were" and is never used by a verdict, score or report card.
+- The market line on every result reads "Market (same stocks, same dates): X% a year".
+
+### §22.2 Strategy search (N053)
+
+Tries many combinations of entry thresholds, indicator periods, exits and portfolio settings per strategy, but **only on the training period** (`start` 2012-01-01 → the day before `holdout_start`, 2022-01-01). Trying every combination is impossible (millions of runs at about 15 core-seconds each) and would mostly find luck, so the search is staged and every candidate is checked for luck in §22.3.
+
+**Where.** On the laptop: `scripts/strategy_search.py` (replaces `scripts/grid_search.py`, which is deleted; its resumable jsonl output, `--dry-run`, `--summary`, `--list`, `--delete` carry over). Not on GitHub Actions (the drain has 1 worker and a 6 h limit). Workers default to CPU count − 2. Target: the whole search for every strategy, switched on or off (a switched-off strategy can earn its way back), in about two nights (≈ 20,000 runs); the ticket measures the real speed and sets the per-strategy budget from it. `--strategy KEY` limits it to one or more strategies.
+
+**Search space** (`backtest/search.py`, `space(strategy) -> list[Knob]`). Each knob is a list of values:
+- *Entry thresholds*: every condition comparing against a non-zero number gets 5 levels: as is, ±20%, ±40% (percentile ranks: ±5, ±10, clamped 1–99).
+- *Indicator periods*: every integer `params` value in the entry rule gets the nearest 5 rungs of the ladder 2, 3, 5, 10, 14, 20, 30, 50, 63, 100, 126, 150, 200, 252.
+- *Exits*, one choice from each group: stop: `stop_atr` k ∈ {1.5, 2, 2.5, 3, 4} or `stop_pct` ∈ {5, 8, 12} (always a stop); trailing: none or `stop_trail_atr` k ∈ {3, 4, 5, 6}; target: none or `target_atr` k ∈ {3, 5, 8}; time: `time_stop` days ∈ {10, 20, 40, 60, 120}; rule exit: none or close below SMA ∈ {20, 50, 100, 200}.
+- *Portfolio*: `max_positions` ∈ {5, 8, 10, 15}; `sizing` ∈ {equal, risk 0.5%, risk 1%}; `regime_scale` ∈ {none, breadth below 40 → 0%, breadth below 50 → 50%}; `rank_by` rel_strength n ∈ {63, 126}.
+
+**Stages** (per strategy; budget split ≈ 50/35/15):
+1. *Wide*: a fixed-seed random sample of the full space (the strategy's current settings always included).
+2. *Refine*: from the 10 best by training score, change one knob at a time to its neighbouring values; keep improvements; at most 3 rounds.
+3. *Neighbours*: for the 5 best, run every one-notch neighbour (one knob one step up or down). This is what §22.3's plateau check reads.
+
+**Training score** = excess CAGR over the market (§22.1) ÷ |max drawdown|; a config needs ≥ 100 trades in training to rank. The test period is never simulated by the search.
+
+**Output.** Every run goes to `data/search/<run>/` (jsonl + `all_results.csv` + `summary.md`). The search writes to the database (local, or Turso with `--remote`) only a summary per strategy in `strategy_search` (migration 027): `run_name, strategy_id, tried, best_config, best_training, neighbours (JSON: score list), yearly_excess (JSON: training calendar years), candidates (JSON: top 5 with training metrics), finished_at`. One row per strategy per run.
+
+### §22.3 Verdicts (N054)
+
+For each strategy, the winner of the last search is chosen by **robust score** = median training score of its stage-3 neighbours (the centre of a good area, not a lone peak). The winner then gets **one** final test on 2022-01-01 → today through the existing §12.6 final mechanism (so the attempt counter and warnings stay honest). The verdict job `strategy_verdicts` (job, not a route) writes `strategy_verdicts` (migration 027): `strategy_id, search_run, final_backtest_id, verdict ('pass' | 'watch' | 'fail'), checks (JSON), reason (one plain sentence), decided_at, applied_at`.
+
+Checks (all are settings, defaults shown):
+| Check | Passes when | Plain words |
+|---|---|---|
+| beats_market | test excess CAGR > 2 points | "Beat the market by X points a year in 2022–2026, a period it was not tuned on." |
+| profit_factor | test profit factor ≥ 1.2 and ≥ 30 test trades | "Winners outweighed losers 1.4 to 1 over 63 trades." |
+| drawdown | test max drawdown ≥ −25% | "Its worst fall was 18%." |
+| plateau | ≥ 75% of neighbours profitable in training and robust score ≥ 60% of the winner's | "Similar settings work too, so it is not a lucky setting." |
+| consistency | positive excess in ≥ 60% of training years | "Beat the market in 7 of 10 years." |
+| luck | deflated Sharpe ratio ≥ 0.90, N = configs tried for this strategy (Bailey & López de Prado 2014) | "After allowing for the 612 settings tried, the result is unlikely to be luck." |
+
+`pass` = all six. `watch` = the first three pass, a robustness check fails. `fail` = otherwise. Strategies with fundamentals that are thin before 2020 or with industry data for today only (the old `SCREEN_NOTES`) get `watch` at best, with that reason.
+
+**Applying.** Nothing switches by itself. Strategies gets a **Verdicts** tab (`StrategyShell` tab `verdicts`): one row per strategy with verdict, reason, the six checks and "settings changed: stop 3 → 2.5 ATR, …". Buttons: "Use the new settings" per strategy, and "Switch on the N that passed, switch off the rest" (inline confirm). Using new settings updates `entry_rule`/`exits` and sets `applied_at`. The live record restarts for that strategy (new `rule_hash`) and its report card says "New settings since DATE".
+
+### §22.4 Report card (N055)
+
+`symbol_summary` strategy entries and `GET /strategies/{id}` gain `card`: `{verdict, test: {from, to, start_inr: 100000, end_inr, market_end_inr, max_drawdown, trades, win_rate, profit_factor} | null, live: {since, closed, avg_excess_pct, enough: closed >= 30}}`. Shown as `<ReportCard>` on idea cards, the stock page and strategy detail: one line for the test ("Tested 2022–2026 on stocks it was not tuned on: ₹1 lakh → ₹2.4 lakh; the market → ₹1.8 lakh. Worst fall 18%.") and one live line ("Live since 9 Nov: 12 ideas, +3.1 points vs Nifty. Too early to judge: needs 30."). No verdict → "Not tested yet".
+
+### §22.5 Home: one next step (N056)
+
+Home order: the **next step card**, the plan (now the **top 3**, `CARDS_MAX = 3` with "See all N in Ideas"), alert cards, one market sentence. The four regime tiles and Leaders and laggards move to Markets. The since-you-were-away strip folds into the next step card ("2 things changed since yesterday" link).
+
+`GET /home` adds `next_step: {kind, title, body, action: {label, to} | null, symbol | null}`, computed in order (first match wins):
+1. `stop_hit` / `target_near`: an open position (real or paper) is at its stop or within 1 ATR of its target → "TCS reached its stop. Sell at the open." → My trades.
+2. `buy_today`: morning (09:00–15:30 IST) and a starred stock with a plan → "Buy RELIANCE at or below ₹2,850, stop ₹2,760." → the order slip (§22.7).
+3. `pick_one`: evening and nothing starred → "Look at these 3 ideas and star one for tomorrow."
+4. `hold`: open positions, nothing to do → "Nothing to do today. Your 2 trades are inside their plans."
+5. `wait`: no ideas from passing strategies → "No strong ideas today. Doing nothing is a fine trade."
+
+Only ideas from enabled strategies count; once N054's switch is used, that means passing strategies. "N strategies agree" counts enabled strategies only.
+
+The market becomes one sentence from the regime: "Market is choppy: breakout ideas work less well now." with an Explain that lists the four numbers.
+
+### §22.6 Quieter alerts (N057)
+
+`screen_new` (a stock newly flagged by a strategy) no longer creates an alert unless the stock is on the watchlist or held; instead the evening plan shows them. Alerts are for held or starred stocks, data or job problems, and the weekly review. Existing unseen `screen_new` alerts are marked seen by migration 028.
+
+### §22.7 Paper buy in one tap and the order slip (N058)
+
+- Idea cards get **Paper buy** (and **Buy** from ladder stage 2, §22.8). Quantity comes from the existing `suggest()` (§13.1: `capital_inr` × `risk_per_trade_pct` ÷ (entry − stop)), capped so one trade is ≤ 20% of `capital_inr`. At ladder stage 2 the risk is capped at ₹500 a trade whatever the setting says.
+- **Order slip** (`/trades/slip/:symbol`, sheet on phone): limit price (the plan's entry), quantity, stop, target, "Copy for your broker" (plain text), and "I placed it" which opens the existing BuyDialog prefilled.
+
+### §22.8 Trust ladder (N059)
+
+`GET /ladder` → `{stage: 1 | 2 | 3, progress: {...}, next: {needs: [plain sentences]}}`, from closed positions (paper and real kept apart):
+| Stage | You do | Move up when |
+|---|---|---|
+| 1 Paper | Paper-buy ideas from passing strategies exactly as planned | ≥ 6 weeks since the first paper trade, ≥ 15 closed, average excess within 2 points of the model's over the same dates (§21 record) |
+| 2 Small | Real trades, at most ₹500 lost per trade if the stop is hit | ≥ 3 months and ≥ 15 closed real trades, real average within 2 points of paper |
+| 3 Normal | Risk per trade follows `risk_per_trade_pct`; raise it a step at a time | stays while the last 20 real trades stay within 3 points of the model; else back to stage 2, with the reason |
+
+The stage is advice, never a lock, except that **Buy** (real) appears on idea cards only from stage 2. A ladder strip sits on Home under the next step card ("Stage 1 of 3: 6 of 15 paper trades closed") and the weekly review reports progress.
