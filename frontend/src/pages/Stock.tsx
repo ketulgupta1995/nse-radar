@@ -17,7 +17,8 @@ import ClassificationChips from "../components/stock/ClassificationChips";
 import ResearchNote from "../components/stock/ResearchNote";
 import QuarterlyTable from "../components/stock/QuarterlyTable";
 import ShareholdingMini from "../components/stock/ShareholdingMini";
-import SummaryStrip, { DISCLAIMER } from "../components/stock/SummaryStrip";
+import { DISCLAIMER } from "../components/stock/SummaryStrip";
+import DecisionCard from "../components/stock/DecisionCard";
 import WatchlistToggle from "../components/WatchlistToggle";
 import ResultsBadge from "../components/ResultsBadge";
 import { Badge } from "@/components/ui/badge";
@@ -30,7 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { invalidate, useApi } from "@/lib/query";
 import { useIsPhone } from "@/lib/useIsPhone";
-import { ClipboardCheck, MoreHorizontal, XCircle } from "lucide-react";
+import { MoreHorizontal, Sparkles } from "lucide-react";
 
 /** "Max" asks from the first stored bar (2010). */
 const MAX_START = "2010-01-01";
@@ -154,6 +155,19 @@ export default function Stock() {
   const [strategy, setStrategy] = useState(loadStrategy);
   const phone = useIsPhone();
   const [menu, setMenu] = useState(false);
+  const [selectedIdeaId, setSelectedIdeaId] = useState<number | null>(null);
+  // The laptop header wraps on narrow widths, so the decision card's sticky offset follows its measured height.
+  const [headerEl, setHeaderEl] = useState<HTMLElement | null>(null);
+  const [headerH, setHeaderH] = useState(96);
+  useEffect(() => {
+    if (!headerEl) return;
+    const measure = () => setHeaderH(headerEl.offsetHeight || 96);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(headerEl);
+    return () => ro.disconnect();
+  }, [headerEl]);
 
   const infoQ = useApi<SymbolInfo>(`/symbols/${sym}`);
   const info = infoQ.data ?? null;
@@ -285,6 +299,29 @@ export default function Stock() {
       )}
     </section>
   );
+  const asOf = info.last_date
+    ? new Date(`${info.last_date}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+    : null;
+  const askButton = (
+    <Button variant="outline" size="sm" onClick={() => setAskOpen(true)}>
+      <Sparkles size={14} aria-hidden="true" /> Ask Claude
+    </Button>
+  );
+  const checklistButton = position ? (
+    <Button variant="outline" size="sm" onClick={() => setDialog("exit")}>Close…</Button>
+  ) : (
+    <Button size="sm" onClick={() => setDialog("entry")}>Start checklist</Button>
+  );
+  const decision = (
+    <DecisionCard
+      key={info.symbol}
+      sym={info.symbol}
+      inWatchlist={Boolean(info.in_watchlist)}
+      selectedIdeaId={selectedIdeaId}
+      onSelectIdea={setSelectedIdeaId}
+      onClosePosition={() => setDialog("exit")}
+    />
+  );
   const phoneHeader = (
     <header className="sticky top-0 z-20 -mx-4 -mt-4 mb-3 flex flex-col gap-1 border-b border-border bg-background px-4 py-2">
       <div className="flex items-center gap-2">
@@ -292,6 +329,9 @@ export default function Stock() {
           <span className="font-mono">{info.symbol}</span> <span className="muted text-sm font-normal">{info.name}</span>
         </h1>
         {watchToggle}
+        <Button variant="outline" size="icon" className="h-10 w-10" aria-label="More" aria-expanded={menu} title="More" onClick={() => setMenu((m) => !m)}>
+          <MoreHorizontal size={18} aria-hidden="true" />
+        </Button>
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {info.last_close != null && (
@@ -300,29 +340,18 @@ export default function Stock() {
           </span>
         )}
         {info.change_pct != null && <Num value={info.change_pct} kind="pct" colored />}
-        {info.bars_source && <Badge>data: {labels[info.bars_source] ?? info.bars_source}</Badge>}
-        {info.trade_for_trade && <Badge variant="warning">Trade-for-trade</Badge>}
-        <ResultsBadge next={info.next_results} />
-        <ClassificationChips value={info.classification} />
-        <div className="ml-auto flex items-center gap-1">
-          {position ? (
-            <Button variant="outline" size="icon" className="h-10 w-10" aria-label="Close position" title="Close position" onClick={() => setDialog("exit")}>
-              <XCircle size={18} aria-hidden="true" />
-            </Button>
-          ) : (
-            <Button variant="outline" size="icon" className="h-10 w-10" aria-label="Start checklist" title="Start checklist" onClick={() => setDialog("entry")}>
-              <ClipboardCheck size={18} aria-hidden="true" />
-            </Button>
-          )}
-          <Button variant="outline" size="icon" className="h-10 w-10" aria-label="More" aria-expanded={menu} title="More" onClick={() => setMenu((m) => !m)}>
-            <MoreHorizontal size={18} aria-hidden="true" />
-          </Button>
-        </div>
+        {asOf && <span className="muted text-xs">{asOf} close</span>}
       </div>
       {menu && (
-        <div className="flex flex-wrap gap-3 py-1 text-sm">
+        <div className="flex flex-wrap items-center gap-3 py-1 text-sm">
+          {askButton}
+          {checklistButton}
           <a href={`https://www.screener.in/company/${encodeURIComponent(info.symbol.toUpperCase())}/consolidated/`} target="_blank" rel="noopener noreferrer">Screener.in ↗</a>
           <a href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(`NSE:${info.symbol.toUpperCase()}`)}`} target="_blank" rel="noopener noreferrer">TradingView ↗</a>
+          {info.bars_source && <Badge>data: {labels[info.bars_source] ?? info.bars_source}</Badge>}
+          {info.trade_for_trade && <Badge variant="warning">Trade-for-trade</Badge>}
+          <ResultsBadge next={info.next_results} />
+          <ClassificationChips value={info.classification} />
           {position && <span>Open position: {position.qty} @ <Num value={position.entry_price} kind="inr" digits={2} /></span>}
         </div>
       )}
@@ -357,56 +386,53 @@ export default function Stock() {
   return (
     <div>
       {phone && phoneHeader}
-      {!phone && <header className="sticky top-0 z-20 -mx-6 -mt-6 mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-background px-6 py-3">
-        <h1 className="m-0 text-xl">
-          <span className="font-mono">{info.symbol}</span> <span className="muted text-base font-normal">{info.name}</span>
-        </h1>
-        <div className="flex items-baseline gap-2">
-          {info.last_close != null && (
-            <span className="text-lg font-semibold">
-              <Num value={info.last_close} kind="inr" digits={2} delta={info.change_pct} />
-            </span>
-          )}
-          {info.change_pct != null && <Num value={info.change_pct} kind="pct" colored />}
-          <span className="muted">{info.last_date ? `as of ${info.last_date}` : "no prices yet"}</span>
-          {info.bars_source && <Badge>data: {labels[info.bars_source] ?? info.bars_source}</Badge>}
-          {info.trade_for_trade && (
-            <span className="inline-flex items-center gap-1">
-              <Badge variant="warning">Trade-for-trade</Badge>
-              <Explain
-                text={`NSE moved this stock to the ${info.series} series: every trade must be delivered (no buying and selling the same day), and it is often under extra surveillance with tighter price limits.`}
-              />
-            </span>
-          )}
-          <ResultsBadge next={info.next_results} />
-          <ClassificationChips value={info.classification} />
-          <a
-            href={`https://www.screener.in/company/${encodeURIComponent(info.symbol.toUpperCase())}/consolidated/`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Screener.in ↗
-          </a>
-          <a
-            href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(`NSE:${info.symbol.toUpperCase()}`)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            TradingView ↗
-          </a>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          {watchToggle}
-          {position ? (
-            <span className="flex items-center gap-2">
-              Open position: {position.qty} @ <Num value={position.entry_price} kind="inr" digits={2} />
-              <Button variant="outline" size="sm" onClick={() => setDialog("exit")}>Close…</Button>
-            </span>
-          ) : (
-            <Button onClick={() => setDialog("entry")}>Start checklist</Button>
-          )}
-        </div>
-      </header>}
+      {!phone && (
+        <header ref={setHeaderEl} className="sticky top-0 z-20 -mx-6 -mt-6 mb-4 flex flex-col gap-1 border-b border-border bg-background px-6 py-2">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <h1 className="m-0 text-xl">
+              <span className="font-mono">{info.symbol}</span> <span className="muted text-base font-normal">{info.name}</span>
+            </h1>
+            {info.last_close != null && (
+              <span className="text-lg font-semibold">
+                <Num value={info.last_close} kind="inr" digits={2} delta={info.change_pct} />
+              </span>
+            )}
+            {info.change_pct != null && <Num value={info.change_pct} kind="pct" colored />}
+            <span className="muted">{asOf ? `Prices as of the ${asOf} close` : "no prices yet"}</span>
+            <div className="ml-auto flex items-center gap-2">
+              {askButton}
+              {watchToggle}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {info.bars_source && <Badge>data: {labels[info.bars_source] ?? info.bars_source}</Badge>}
+            {info.trade_for_trade && (
+              <span className="inline-flex items-center gap-1">
+                <Badge variant="warning">Trade-for-trade</Badge>
+                <Explain
+                  text={`NSE moved this stock to the ${info.series} series: every trade must be delivered (no buying and selling the same day), and it is often under extra surveillance with tighter price limits.`}
+                />
+              </span>
+            )}
+            <ResultsBadge next={info.next_results} />
+            <ClassificationChips value={info.classification} />
+            <a href={`https://www.screener.in/company/${encodeURIComponent(info.symbol.toUpperCase())}/consolidated/`} target="_blank" rel="noopener noreferrer">
+              Screener.in ↗
+            </a>
+            <a
+              href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(`NSE:${info.symbol.toUpperCase()}`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              TradingView ↗
+            </a>
+            <div className="ml-auto flex items-center gap-2">
+              {position && <span>Open position: {position.qty} @ <Num value={position.entry_price} kind="inr" digits={2} /></span>}
+              {checklistButton}
+            </div>
+          </div>
+        </header>
+      )}
       {dialog === "entry" && (
         <EntryChecklist
           symbol={info.symbol}
@@ -427,11 +453,23 @@ export default function Stock() {
           }}
         />
       )}
-      <div className="flex min-w-0 flex-col gap-4">
-        <SummaryStrip symbol={info.symbol} onAsk={() => setAskOpen(true)} />
-        {chartCard}
-        {detailTabs}
-      </div>
+      {phone ? (
+        <div className="flex min-w-0 flex-col gap-4">
+          {decision}
+          {chartCard}
+          {detailTabs}
+        </div>
+      ) : (
+        <>
+          <div className="flex min-w-0 items-start gap-4">
+            <div className="min-w-0 flex-1">{chartCard}</div>
+            <aside aria-label="Decision card" className="sticky w-[392px] shrink-0 self-start" style={{ top: headerH + 16, maxHeight: `calc(100vh - ${headerH + 32}px)`, overflowY: "auto" }}>
+              {decision}
+            </aside>
+          </div>
+          <div className="mt-4">{detailTabs}</div>
+        </>
+      )}
       <SidePanel open={askOpen} onOpenChange={setAskOpen} title="Ask Claude">
         {askPanel}
       </SidePanel>

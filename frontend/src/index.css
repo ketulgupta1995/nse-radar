@@ -24,6 +24,7 @@
   --success: #3fbf93;
   --danger: #ef6b5c;
   --warning: #e0a63d;
+  --orange: #e07a3a;
   --info: #6c93f0;
   --pos: #3fbf93;
   --neg: #ef6b5c;
@@ -65,6 +66,7 @@
   --success: #12805c;
   --danger: #c0392b;
   --warning: #b7791f;
+  --orange: #c05621;
   --info: #3b6fd4;
   --pos: #12805c;
   --neg: #c0392b;
@@ -104,6 +106,7 @@
   --color-success: var(--success);
   --color-danger: var(--danger);
   --color-warning: var(--warning);
+  --color-orange: var(--orange);
   --color-info: var(--info);
   --color-pos: var(--pos);
   --color-neg: var(--neg);

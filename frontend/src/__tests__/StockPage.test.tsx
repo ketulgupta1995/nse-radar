@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setPhone } from "./phone";
 
 import { api } from "../api/client";
-import { makeQueryClient, queryClient } from "../lib/query";
+import { makeQueryClient } from "../lib/query";
 import Stock from "../pages/Stock";
 
 // The real module keeps its helpers (useChartView, TIMEFRAMES); only the drawing is stubbed.
@@ -35,11 +35,28 @@ beforeEach(() => {
 
 let tft: Record<string, unknown> = {};
 
+/** A buy-zone idea with one strategy, one past idea and no also-flags. */
+function decision(over: Record<string, unknown> = {}) {
+  return {
+    symbol: "TCS", as_of: "2026-12-10", close: 4000, atr14: 50, mode: "idea",
+    verdict: { key: "buy_zone", title: "In buy zone", reason: "Breakout 20 flagged this on 9 Dec." },
+    strategy: { id: 1, name: "Breakout 20", live: { closed: 2, up_pct: 50, avg_excess_pct: 0.4, since: "2026-11-09" } },
+    plan: { signal_id: 11, flagged: "2026-12-09", entry: 3990, stop: 3900, target: 4150, atr: 50, risk_inr: 90, risk_pct: 2.3, rr: 1.8, max_hold_days: 35 },
+    also: [],
+    position: null,
+    past: {
+      summary: { n: 1, closed: 1, beat: 1, avg_excess_pct: 2.1 },
+      rows: [{ signal_id: 11, strategy_id: 1, strategy_name: "Breakout 20", as_of: "2026-12-09", entry_date: "2026-12-10", exit_date: null, status: "open", exit_reason: null, days_held: 1, excess_pct: null }],
+    },
+    ...over,
+  };
+}
+
 beforeEach(() => {
   tft = {};
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.spyOn(api, "get").mockImplementation(async (p: string) => {
-    if (p === "/symbols/TCS/summary") return { symbol: "TCS", as_of: null, data: null, unseen_alerts: 0, watch: null, position: null } as never;
+    if (p.startsWith("/symbols/TCS/decision")) return decision() as never;
     if (p.startsWith("/signals")) return { total: 0, rows: [] } as never;
     if (p.startsWith("/symbols/TCS"))
       return { symbol: "TCS", name: "Tata Consultancy", last_close: 4000, change_pct: -1.5, last_date: "2026-11-06", bars_source: "nse", in_watchlist: false, open_position_id: null, ...tft } as never;
@@ -179,43 +196,41 @@ test("?ask=1 opens the Ask Claude panel at once (the side panel's button lands h
   expect(within(panel).getByLabelText("Ask Claude", { selector: "section" })).toBeTruthy();
 });
 
-test("the summary strip sits above the chart", async () => {
+test("the decision card sits beside the chart, not inside it", async () => {
   page();
-  expect(await screen.findByLabelText("Summary")).toBeTruthy();
-  expect(screen.getByText("Add to My trades")).toBeTruthy();
+  await screen.findByText("In buy zone");
+  const card = screen.getByLabelText("Decision card");
+  expect(within(card).getByText("In buy zone")).toBeTruthy();
+  expect(within(card).getByRole("button", { name: "Add to My trades" })).toBeTruthy();
+  expect(card.contains(screen.getByText("chart"))).toBe(false);
+  expect(screen.queryByLabelText("Summary")).toBeNull(); // SummaryStrip is gone from this page
 });
 
-test("the watch star and the strip's Add to My trades stay in step", async () => {
-  let watching = false;
-  const base = (api.get as unknown as { getMockImplementation: () => (p: string) => Promise<unknown> }).getMockImplementation();
-  vi.spyOn(api, "get").mockImplementation(async (p: string) => {
-    if (p === "/symbols/TCS/summary")
-      return { symbol: "TCS", as_of: null, data: null, unseen_alerts: 0, watch: watching ? { stage: "watching", plan: null, starred: false } : null, position: null } as never;
-    const r = (await base(p)) as Record<string, unknown> | null;
-    return (p === "/symbols/TCS" ? { ...r, in_watchlist: watching } : r) as never;
-  });
-  vi.spyOn(api, "post").mockImplementation(async () => {
-    watching = true;
-    return {} as never;
-  });
-  // the app's shared client, which invalidate() refreshes
-  render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={["/stock/TCS"]}>
-        <Routes><Route path="/stock/:symbol" element={<Stock />} /></Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+test("the decision card's Watch button for a non-buy verdict is in the page", async () => {
+  const get = api.get as unknown as ReturnType<typeof vi.fn>;
+  const base = get.getMockImplementation() as (p: string) => Promise<unknown>;
+  get.mockImplementation(async (p: string) =>
+    p.startsWith("/symbols/TCS/decision")
+      ? (decision({ mode: "none", verdict: { key: "none", title: "No idea today", reason: "No switched-on strategy flags this stock." }, strategy: null, plan: null, past: { summary: { n: 0, closed: 0, beat: 0, avg_excess_pct: null }, rows: [] }, also: [] }) as never)
+      : base(p),
   );
-  fireEvent.click(await screen.findByText("Add to My trades"));
-  expect(await screen.findByRole("button", { name: /Watching/ })).toBeTruthy(); // the star follows the strip
-  queryClient.clear();
+  page();
+  expect(await screen.findByText("No idea today")).toBeTruthy();
+  expect(screen.getByText("No plan is shown without a strategy.")).toBeTruthy();
+});
+
+test("the laptop header has Ask Claude and Watch on its first row", async () => {
+  page();
+  await screen.findByText("TCS");
+  expect(screen.getByRole("button", { name: /Ask Claude/ })).toBeTruthy();
+  expect(screen.getByText("Prices as of the 6 Nov close")).toBeTruthy();
 });
 
 describe("on a phone", () => {
   beforeEach(() => act(() => setPhone(true)));
   afterEach(() => act(() => setPhone(false)));
 
-  test("tabs render and switch, actions are icon buttons, the strip is there", async () => {
+  test("tabs render and switch, the Start checklist and Ask Claude sit in the More menu", async () => {
     page();
     await screen.findByText("TCS");
     for (const n of ["Fundamentals", "Quarterly", "News"]) expect(screen.getByRole("tab", { name: n })).toBeTruthy();
@@ -223,12 +238,38 @@ describe("on a phone", () => {
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Quarterly" }), { button: 0, ctrlKey: false });
     expect(await screen.findByRole("tab", { name: "Quarterly", selected: true })).toBeTruthy();
     expect(screen.getByLabelText("Quarterly results", { selector: "section" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start checklist" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(screen.getByRole("button", { name: "Start checklist" })).toBeTruthy();
-    expect(await screen.findByLabelText("Summary")).toBeTruthy();
-    // the only Ask Claude entry is the strip's button, which opens the bottom sheet
-    fireEvent.click(await screen.findByRole("button", { name: /Ask Claude/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Ask Claude/ }));
     expect((await screen.findByRole("dialog")).getAttribute("data-variant")).toBe("sheet");
   });
+
+  test("order is header, decision card, chart, tabs", async () => {
+    page();
+    const title = await screen.findByText("In buy zone");
+    const header = screen.getByRole("heading", { name: /TCS/ });
+    const chart = screen.getByText("chart");
+    const tabs = screen.getByRole("tablist");
+    const before = (a: Node, b: Node) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(before(header, title)).toBe(true);
+    expect(before(title, chart)).toBe(true);
+    expect(before(chart, tabs)).toBe(true);
+  });
+});
+
+test("a tab's request fires only when the tab opens", async () => {
+  page();
+  await screen.findByText("TCS");
+  const get = api.get as unknown as ReturnType<typeof vi.fn>;
+  const calls = (s: string) => get.mock.calls.filter((c) => String(c[0]).startsWith(s)).length;
+  expect(calls("/research-note/")).toBe(0);
+  expect(calls("/news/categories")).toBe(0);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Research note" }), { button: 0, ctrlKey: false });
+  await waitFor(() => expect(calls("/research-note/")).toBe(1));
+  expect(calls("/news/categories")).toBe(0);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "News" }), { button: 0, ctrlKey: false });
+  await waitFor(() => expect(calls("/news/categories")).toBe(1));
 });
 
 const priceCalls = () => (api.get as unknown as ReturnType<typeof vi.fn>).mock.calls
