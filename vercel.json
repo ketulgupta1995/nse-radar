@@ -28,6 +28,8 @@
     { "path": "/api/cloud/tick", "schedule": "0 5 * * *" },
     { "path": "/api/cloud/tick", "schedule": "0 7 * * *" },
     { "path": "/api/cloud/tick", "schedule": "0 10 * * *" },
+    { "path": "/api/cloud/tick", "schedule": "0 12 * * 1-5" },
+    { "path": "/api/cloud/tick", "schedule": "0 13 * * 1-5" },
     { "path": "/api/cloud/tick", "schedule": "0 14 * * *" },
     { "path": "/api/cloud/tick", "schedule": "0 15 * * *" },
     { "path": "/api/cloud/tick", "schedule": "0 16 * * *" },

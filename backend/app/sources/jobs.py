@@ -40,9 +40,10 @@ CAP_LABEL = {
 # capability -> (stage, follow-up jobs enqueued when the run stored >= 1 row)
 STAGES: dict[str, tuple[int, tuple[str, ...]]] = {
     "universe": (0, ()),
-    "symbol_changes": (0, ("price_checks", "strategies_run")),
-    "bars": (1, ("event_factors", "price_checks", "strategies_run")),
-    "index": (1, ("strategies_run",)),
+    # strategies and everything after them run once an evening, in evening_build (SPEC §22.9)
+    "symbol_changes": (0, ("price_checks",)),
+    "bars": (1, ("event_factors", "price_checks")),
+    "index": (1, ()),
     "actions": (2, ("event_factors", "price_checks")),
     "events": (3, ()),
     "research": (3, ()),
@@ -352,6 +353,10 @@ def run_source_job(ctx: JobContext, source: str, capability: str, variant: JobVa
         try:
             records = _fetch(source, capability, key, variant)
         except NotFound as e:
+            if registry.spec(source, capability).mode == "by_date" and key == timeutil.today().isoformat():
+                # today's file is not published yet: not a holiday, so try again next run (§22.9)
+                ctx.item(key, "skipped", "not published yet")
+                continue
             with db.tx() as conn:
                 _record_fetch(conn, source, capability, key, "not_found", 0)
             ctx.item(key, "skipped", str(e) or "not found")

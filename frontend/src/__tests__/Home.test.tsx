@@ -9,7 +9,7 @@ import type { Alert, DashboardSince, HomeData, PlanCard } from "../api/types";
 import StatusIndicator from "../components/StatusIndicator";
 import { formatDay } from "../lib/dates";
 import { makeQueryClient } from "../lib/query";
-import Home, { SinceStrip, groupBySymbol, isPlanTime, sinceCount } from "../pages/Home";
+import Home, { SinceStrip, groupBySymbol, isPlanTime, planReadyText, sinceCount } from "../pages/Home";
 
 beforeEach(() => {
   localStorage.clear();
@@ -214,4 +214,17 @@ test("phone: regime, plan, alerts, leaders stack in order; Refresh is an icon bu
   for (let i = 1; i < order.length; i++) expect(before(order[i - 1], order[i])).toBe(true);
   expect(screen.getByRole("button", { name: "Refresh now" }).textContent).toBe("");
   await act(async () => setPhone(false));
+});
+
+// ---- evening build line (SPEC §22.9) ----
+
+const BUILT = { day: "2026-11-09", at: "2026-11-09T18:52:00+05:30", minutes: 19.5 };
+
+test("plan line: ready today, not ready yet in the evening, else when it was last built", () => {
+  // 2026-11-09 is a Monday; times are UTC (IST = UTC + 5:30)
+  expect(planReadyText(BUILT, new Date("2026-11-09T14:00:00Z"))).toBe("Today's ideas are ready (built at 18:52)");
+  expect(planReadyText(BUILT, new Date("2026-11-10T13:00:00Z"))).toMatch(/^Today's ideas are not ready yet/); // Tue 18:30
+  expect(planReadyText(BUILT, new Date("2026-11-10T11:30:00Z"))).toBe(`Ideas last built ${formatDay("2026-11-09")} at 18:52`); // Tue 17:00
+  expect(planReadyText(BUILT, new Date("2026-11-14T14:00:00Z"))).toBe(`Ideas last built ${formatDay("2026-11-09")} at 18:52`); // Saturday
+  expect(planReadyText(null, new Date("2026-11-10T11:30:00Z"))).toBe("Ideas not built yet");
 });

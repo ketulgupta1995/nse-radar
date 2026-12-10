@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { RefreshCw, Star, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, api } from "../api/client";
-import type { Alert, DashboardSince, HomeData, LeaderRow, PlanCard, Regime } from "../api/types";
+import type { Alert, DashboardSince, HomeData, LeaderRow, PlanBuilt, PlanCard, Regime } from "../api/types";
 import Explain from "../components/Explain";
 import FirstRunPanel from "../components/FirstRunPanel";
 import Num from "../components/Num";
@@ -439,6 +439,29 @@ export function LeadersBoard({ leaders, laggards, loading }: { leaders: LeaderRo
 
 // ---- freshness --------------------------------------------------------------------------------------
 
+/** The India date (YYYY-MM-DD), whatever the browser's time zone is. */
+function istDate(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(now);
+}
+
+/** One plain line: are today's ideas ready, and when were they built (SPEC §22.9)? */
+export function planReadyText(built: PlanBuilt | null | undefined, now: Date = new Date()): string {
+  const today = istDate(now);
+  const weekday = !["Sat", "Sun"].includes(
+    new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "Asia/Kolkata" }).format(now),
+  );
+  const evening = istHour(now) >= 18 || (istHour(now) === 17 && istMinute(now) >= 30); // from 17:30
+  if (built && built.day === today) return `Today's ideas are ready (built at ${built.at.slice(11, 16)})`;
+  if (weekday && evening) {
+    return "Today's ideas are not ready yet: they are built about 20 minutes after NSE publishes the day's prices.";
+  }
+  return built ? `Ideas last built ${formatDay(built.day)} at ${built.at.slice(11, 16)}` : "Ideas not built yet";
+}
+
+function istMinute(now: Date): number {
+  return Number(new Intl.DateTimeFormat("en-GB", { minute: "2-digit", timeZone: "Asia/Kolkata" }).format(now));
+}
+
 function FreshnessLine({ data, updating }: { data: HomeData | undefined; updating: boolean }) {
   return (
     <>
@@ -446,6 +469,7 @@ function FreshnessLine({ data, updating }: { data: HomeData | undefined; updatin
         Prices up to {formatDay(data?.data.last_trading_date)}
         {data?.data.stale ? " (out of date)" : ""}
       </span>
+      <span data-testid="plan-ready">{planReadyText(data?.data.plan_built)}</span>
       {updating && <span role="status">Updating…</span>}
       {!!data?.data.checks_open && (
         <Link to="/settings?tab=jobs">{data.data.checks_open} price check{data.data.checks_open === 1 ? "" : "s"} need a look</Link>

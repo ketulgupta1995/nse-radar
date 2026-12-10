@@ -49,6 +49,5 @@ register(
         fn=run,
         default_schedule={"kind": "manual"},  # fundamentals/quarters jobs queue it when they finish
         stage=6,
-        followups=("strategies_run",),
     )
 )

@@ -73,7 +73,7 @@ def test_scan_finds_one_triggered_and_one_forming(radar_world):
 
 def test_job_stores_setting(radar_world):
     sched = registry.get("swing_radar").default_schedule
-    assert sched == {"kind": "daily", "at_time": "21:45", "weekdays_only": 1}
+    assert sched == {"kind": "manual"}  # the evening build runs it (SPEC §22.9)
     runner.enqueue("swing_radar")
     runner.run_one()
     with db.tx() as c:

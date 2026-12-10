@@ -23,7 +23,7 @@ register(
         title="Swing radar",
         description="Checks every stock against the swing strategies at the latest close.",
         fn=run,
-        default_schedule={"kind": "daily", "at_time": "21:45", "weekdays_only": 1},
+        default_schedule={"kind": "manual"},  # run by evening_build (SPEC §22.9)
         stage=7,
     )
 )

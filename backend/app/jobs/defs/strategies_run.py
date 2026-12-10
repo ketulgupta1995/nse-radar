@@ -47,7 +47,7 @@ register(
         description="Runs every strategy's buy rule (switched off ones too, to keep their live record) "
         "over the whole universe on the latest prices.",
         fn=run,
-        default_schedule={"kind": "daily", "at_time": "21:30", "weekdays_only": 1},
+        default_schedule={"kind": "manual"},  # run by evening_build (SPEC §22.9)
         stage=7,
         followups=("signals_track",),
     )

@@ -824,8 +824,21 @@ export interface HomeData {
   changed_overnight: { symbol: string; reason: string }[];
   watchlist_stages: Record<"watching" | "ready" | "bought" | "sold", number>;
   unseen_alerts: number;
-  data: { last_trading_date: string | null; stale: boolean; updating: boolean; checks_open: number };
+  data: {
+    last_trading_date: string | null;
+    stale: boolean;
+    updating: boolean;
+    checks_open: number;
+    /** When the evening build last finished (SPEC §22.9); null before the first one. */
+    plan_built?: PlanBuilt | null;
+  };
   since: DashboardSince | null;
+}
+
+export interface PlanBuilt {
+  day: string;
+  at: string;
+  minutes: number | null;
 }
 
 export interface JobsStatus {

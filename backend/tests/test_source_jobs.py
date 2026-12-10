@@ -135,7 +135,7 @@ def test_job_names_titles_and_metadata():
     j = jobs_registry.get("bars.fakesym")
     assert j.title == "Fake symbols: daily prices (all)"
     assert (j.group, j.stage, j.lane) == ("source:fakesym", 1, "background")
-    assert j.followups == ("event_factors", "price_checks", "strategies_run")
+    assert j.followups == ("event_factors", "price_checks")  # strategies: once, in evening_build (§22.9)
     assert jobs_registry.get("announcements.fakesym.watch").followups == ("alerts_scan",)
     assert jobs_registry.get("announcements.fakesym.watch").stage == 3
     assert jobs_registry.get("actions.fakesym").stage == 2
@@ -312,6 +312,18 @@ def test_by_date_not_found_never_retried():
     assert "2026-11-06" not in again["items"]
 
 
+def test_todays_missing_file_is_not_published_yet_and_retried():
+    """§22.9: a 404 for today's file means NSE has not published it yet, never a holiday."""
+    BEHAVIOUR[TODAY.isoformat()] = NotFound("not there")
+    first = run("bars.fakedate.daily")
+    assert first["items"][TODAY.isoformat()]["detail"] == "not published yet"
+    assert fetch_row("fakedate", "bars", TODAY.isoformat()) is None
+    BEHAVIOUR.clear()
+    again = run("bars.fakedate.daily")
+    assert again["items"][TODAY.isoformat()]["status"] == "ok"
+    assert fetch_row("fakedate", "bars", TODAY.isoformat())["status"] == "ok"
+
+
 def test_announcement_since_from_last_ok():
     seed_universe("AAA")
     with db.tx() as c:
@@ -332,7 +344,7 @@ def test_retry_keys_override():
 
 
 def test_followups_only_when_rows_stored():
-    for name in ("event_factors", "price_checks", "strategies_run"):
+    for name in ("event_factors", "price_checks"):
         jobs_registry.register(
             jobs_registry.JobDef(name, name, "stub", lambda ctx: None, {"kind": "manual"})
         )
@@ -349,7 +361,7 @@ def test_followups_only_when_rows_stored():
     with db.tx() as c:
         c.execute("DELETE FROM source_fetch")
     run("bars.fakesym")
-    assert sorted(queued()) == ["event_factors", "price_checks", "strategies_run"]
+    assert sorted(queued()) == ["event_factors", "price_checks"]
 
 
 # ---- re-download after a recent split/bonus ----

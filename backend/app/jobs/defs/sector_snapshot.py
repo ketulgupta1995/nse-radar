@@ -21,7 +21,7 @@ register(
         title="Sector map",
         description="Ranks NSE sectors against the market and finds the themes that are leading.",
         fn=run,
-        default_schedule={"kind": "daily", "at_time": "21:40", "weekdays_only": 1},
+        default_schedule={"kind": "manual"},  # run by evening_build (SPEC §22.9)
         stage=7,
     )
 )

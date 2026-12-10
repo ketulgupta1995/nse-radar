@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from app import db
@@ -79,8 +81,12 @@ def test_refresh_and_status(c):
         with db.tx() as conn:
             q = "SELECT job FROM job_runs WHERE id=?"
             queued = sorted(conn.execute(q, (i,)).fetchone()[0] for i in ids)
-        # every job flagged refresh (including generated source jobs) is queued once
-        assert queued == sorted(j.name for j in registry.all_jobs() if j.refresh)
+        # every job flagged refresh (including generated source jobs) is queued once, then one forced
+        # evening build that does not fetch again (SPEC §22.9)
+        assert queued == sorted([*(j.name for j in registry.all_jobs() if j.refresh), "evening_build"])
+        with db.tx() as conn:
+            build = conn.execute("SELECT params FROM job_runs WHERE job='evening_build'").fetchone()
+        assert json.loads(build[0]) == {"fetch": False, "force": True}
         assert "fresh" in queued
         s = c.get("/api/jobs/status").json()
         assert s["updating"] is True and s["background"]["queued"] == len(ids)

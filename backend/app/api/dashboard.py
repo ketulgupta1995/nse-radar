@@ -16,12 +16,25 @@ STALE_DAYS = 4  # a weekend plus one holiday; older than this and prices look ou
 LIST_LIMIT = 20
 
 
+def _plan_built(c) -> dict | None:
+    """When the evening build (SPEC §22.9) last finished: {day, at, minutes}, or None before the first."""
+    try:
+        built = db.get_setting("evening_build", c)
+    except KeyError:
+        return None
+    if not built or "day" not in built:
+        return None
+    return {"day": built["day"], "at": built["at"], "minutes": built.get("minutes")}
+
+
 def _data_facts() -> dict:
-    """The two `/data/health` numbers the dashboard shows, without the rest of its counts."""
+    """The two `/data/health` numbers the dashboard shows, without the rest of its counts, and when
+    tonight's plan was built."""
     with db.read() as c:
         return {
             "last_trading_date": frames.last_trading_date(c),
             "checks_open": c.execute("SELECT COUNT(*) FROM price_checks WHERE status='open'").fetchone()[0],
+            "plan_built": _plan_built(c),
         }
 
 
@@ -37,6 +50,7 @@ def _data_status() -> dict:
         "stale": stale,
         "updating": status["updating"],
         "checks_open": last["checks_open"],
+        "plan_built": last.get("plan_built"),
     }
 
 

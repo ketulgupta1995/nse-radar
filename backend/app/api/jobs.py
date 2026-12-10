@@ -154,11 +154,14 @@ def pause(body: Annotated[dict[str, Any], Body()]) -> dict:
 
 @router.post("/jobs/refresh")
 def refresh() -> dict:
+    """The refresh jobs, then one forced evening build (SPEC §22.9). The price jobs are stage 1, so they run
+    before the build (stage 7), which therefore does not fetch again."""
     jobs = [j for j in registry.all_jobs() if j.refresh]
     off = _disabled_sources(jobs)
-    on = [j for j in jobs if _source_of(j.group) not in off]
+    items = [{"job": j.name, "trigger": "manual"} for j in jobs if _source_of(j.group) not in off]
+    items.append({"job": "evening_build", "params": {"force": True, "fetch": False}, "trigger": "manual"})
     # one transaction and one dispatch for the whole batch (SPEC §17.5, N021)
-    return {"run_ids": runner.enqueue_many([{"job": j.name, "trigger": "manual"} for j in on])}
+    return {"run_ids": runner.enqueue_many(items)}
 
 
 def _source_of(group: str) -> str | None:

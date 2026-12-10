@@ -184,7 +184,7 @@ def test_disabled_strategy_is_ignored(uni):
 
 
 def test_job_writes_rows_home_and_changes(uni):
-    assert registry.get("summaries_build").default_schedule["kind"] == "daily"
+    assert registry.get("summaries_build").default_schedule["kind"] == "manual"  # evening build (§22.9)
     brk = _strategy("breakout")
     _fire(brk["id"], "A1")
     with db.tx() as c:

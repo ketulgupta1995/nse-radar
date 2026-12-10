@@ -111,7 +111,7 @@ def test_small_groups_are_dropped(sector_world):
 
 def test_job_stores_setting(sector_world):
     sched = registry.get("sector_snapshot").default_schedule
-    assert sched == {"kind": "daily", "at_time": "21:40", "weekdays_only": 1}
+    assert sched == {"kind": "manual"}  # the evening build runs it (SPEC §22.9)
     with db.tx() as c:
         c.execute("UPDATE symbols SET in_universe=0 WHERE symbol='S00'")
     runner.enqueue("sector_snapshot")

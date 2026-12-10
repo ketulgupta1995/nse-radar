@@ -32,8 +32,8 @@ class NseBhav(BaseSource):
                 JobVariant(
                     suffix="daily",
                     title="daily",
-                    schedule={"kind": "daily", "at_time": "19:30", "weekdays_only": 1},
-                    params={"recent_days": 30, "not_before": "18:30", "weekends": True},
+                    # run by evening_build every 15 minutes from 17:30 (SPEC §22.9)
+                    params={"recent_days": 30, "not_before": "17:30", "weekends": True},
                     refresh=True,
                 ),
                 JobVariant(

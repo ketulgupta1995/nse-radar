@@ -49,10 +49,8 @@ class NseArchives(BaseSource):
             "index",
             "whole",
             (
-                JobVariant(
-                    schedule={"kind": "daily", "at_time": "20:00", "weekdays_only": 1},
-                    refresh=True,
-                ),
+                # run by evening_build, which retries until today's file is out: no minimum gap (§22.9)
+                JobVariant(refresh=True, min_age_hours=0),
             ),
         ),
         CapabilitySpec(

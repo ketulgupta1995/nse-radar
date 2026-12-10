@@ -55,8 +55,18 @@ def test_home_carries_freshness_and_no_since_without_a_visit(world, client):
     d = client.get("/api/home").json()
     assert d["since"] is None
     assert d["data"]["last_trading_date"] == DAYS[-1] and d["data"]["stale"] is False
-    assert set(d["data"]) == {"last_trading_date", "stale", "updating", "checks_open"}
+    assert set(d["data"]) == {"last_trading_date", "stale", "updating", "checks_open", "plan_built"}
+    assert d["data"]["plan_built"] is None  # no evening build yet
     assert client.get("/api/dashboard").status_code == 404
+
+
+def test_home_says_when_the_evening_build_finished(world, client):
+    frames.invalidate()
+    built = {"day": "2026-11-09", "at": "2026-11-09T18:52:00+05:30", "minutes": 19.5, "failed": [],
+             "closed_day": "2026-11-10"}  # fmt: skip
+    db.set_setting("evening_build", built)
+    got = client.get("/api/home").json()["data"]["plan_built"]
+    assert got == {"day": "2026-11-09", "at": "2026-11-09T18:52:00+05:30", "minutes": 19.5}
 
 
 def test_stale_when_prices_are_old(world, client, monkeypatch):

@@ -54,7 +54,7 @@ def test_parse_symbol_changes_rejects_unknown_header():
 def test_symbol_changes_job_exists(job):
     j = jobs_registry.get("symbol_changes.nse_archives")
     assert j.stage == 0
-    assert set(j.followups) == {"price_checks", "strategies_run"}
+    assert set(j.followups) == {"price_checks"}
 
 
 def test_parse_rejects_garbage():

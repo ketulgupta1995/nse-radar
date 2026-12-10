@@ -153,6 +153,33 @@ def run_one(lane: str = "background") -> int | None:
     return run_id
 
 
+def run_inline(job: str, *, params: dict | None = None, trigger: str = "system") -> tuple[str, str | None]:
+    """Run `job` now, in this process, as its own job_runs row; its follow-ups are NOT enqueued.
+
+    For a job that runs other jobs in a fixed order (the evening build, SPEC §22.9): each step stays
+    visible on the Jobs page with its own items, and nothing it would normally trigger runs twice.
+    Returns (status, message)."""
+    pj = _params_json(params)
+    with db.tx() as c:
+        cur = c.execute(
+            "INSERT INTO job_runs(job, params, trigger, status, queued_at, started_at) "
+            "VALUES (?,?,?,'running',?,?)",
+            (job, pj, trigger, timeutil.now_iso(), timeutil.now_iso()),
+        )
+        run_id = int(cur.lastrowid)
+    ctx = JobContext(run_id, params or {}, job)
+    status, message = "done", None
+    try:
+        message = registry.get(job).fn(ctx)
+    except StopRequested:
+        status, message = "cancelled", "stopped"
+    except Exception as e:
+        status, message = "failed", f"{type(e).__name__}: {e}"
+        ctx.log(traceback.format_exc(), "error")
+    _finish(run_id, status, message)
+    return status, message
+
+
 def _enqueue_followups(run_id: int, job_name: str) -> None:
     try:
         followups = registry.get(job_name).followups

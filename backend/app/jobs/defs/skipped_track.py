@@ -19,7 +19,7 @@ register(
         description="Checks what happened to the stocks you starred: did they reach your buy price, then the "
         "target or the stop? Stocks you bought are left out.",
         fn=run,
-        default_schedule={"kind": "daily", "at_time": "21:45", "weekdays_only": 1},
+        default_schedule={"kind": "manual"},  # run by evening_build (SPEC §22.9)
         stage=8,
     )
 )

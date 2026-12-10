@@ -74,6 +74,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N057 | Quieter alerts | N056 | sonnet → opus review | todo |
 | N058 | Paper buy in one tap and the order slip | N057 | sonnet → opus review | todo |
 | N059 | Trust ladder | N058 | sonnet → opus review | todo |
+| N060 | Evening build: ideas ready soon after NSE publishes | — | opus (inline) | done |
 
 N012–N017 don't depend on the cloud tickets and can run while N001 waits on the owner.
 

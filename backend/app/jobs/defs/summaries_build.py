@@ -28,7 +28,7 @@ register(
         description="Works out each stock's one-line summary, the market mood and the Home page snapshot, "
         "so pages read one row.",
         fn=run,
-        default_schedule={"kind": "daily", "at_time": "21:50", "weekdays_only": 1},
+        default_schedule={"kind": "manual"},  # run by evening_build (SPEC §22.9)
         stage=8,
     )
 )
