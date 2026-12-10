@@ -7,7 +7,7 @@ import {
 } from "lightweight-charts";
 import type { IChartApi, SeriesMarker, Time } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
-import type { IndicatorDef, PriceSeries, SmcRead, SmcZone, StrategyTrade } from "../../api/types";
+import type { BuySignal, IndicatorDef, PriceSeries, SmcRead, SmcZone, StrategyTrade } from "../../api/types";
 import { Button } from "@/components/ui/button";
 import { chartColors, useThemeVersion, withAlpha } from "@/lib/chartTheme";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -22,9 +22,14 @@ interface Props {
   catalogue: IndicatorDef[];
   smc?: SmcRead | null;
   trades?: StrategyTrade[];
+  /** The strategy's buy signal at the last close, drawn on the last candle. */
+  signal?: BuySignal | null;
   /** The side panel's small chart: 6 months, short, no toolbar or key. */
   mini?: boolean;
 }
+
+/** Empty space right of the last candle (4% of the bars shown, at least 4), so a label on it ("Buy signal") is not cut off. */
+const rightPad = (shown: number) => Math.max(4, Math.round(shown * 0.04));
 
 export const TIMEFRAMES: [string, number | null][] = [["1M", 30], ["3M", 91], ["6M", 182], ["1Y", 365], ["All", null]];
 
@@ -93,7 +98,7 @@ export function pickZones(zones: SmcZone[], close: number, detail: Detail): { zo
   ];
 }
 
-export default function PriceChart({ data, active, catalogue, smc, trades, mini }: Props) {
+export default function PriceChart({ data, active, catalogue, smc, trades, signal, mini }: Props) {
   const mainRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -108,8 +113,9 @@ export default function PriceChart({ data, active, catalogue, smc, trades, mini 
   const applyRange = (chart: IChartApi, key: string) => {
     const days = TIMEFRAMES.find(([k]) => k === key)?.[1] ?? null;
     const from = rangeFrom(data.bars, days);
-    if (from === null) chart.timeScale().fitContent();
-    else chart.timeScale().setVisibleRange({ from: from as Time, to: data.bars[data.bars.length - 1].t as Time });
+    const first = from === null ? 0 : Math.max(0, data.bars.findIndex((b) => b.t === from));
+    const last = data.bars.length - 1;
+    chart.timeScale().setVisibleLogicalRange({ from: first, to: last + rightPad(last - first + 1) });
   };
 
   useEffect(() => {
@@ -213,6 +219,7 @@ export default function PriceChart({ data, active, catalogue, smc, trades, mini 
         markers.push({
           time: tr.entry_date as Time, position: "belowBar", shape: "arrowUp", color: c.accent, text: "Buy",
         });
+        if (tr.open) continue; // still in the trade: no sell yet, the box runs to today
         markers.push({
           time: tr.exit_date as Time, position: "aboveBar", shape: "arrowDown", color: tr.pnl_pct >= 0 ? c.up : c.down,
           text: "Sell",
@@ -229,13 +236,27 @@ export default function PriceChart({ data, active, catalogue, smc, trades, mini 
       const withLines = boxed.some((tr) => tr.stop !== null || tr.target !== null);
       if (shown.length) {
         key.push({ mark: "▲ Buy", color: c.accent, text: "the strategy would have bought here" });
-        key.push({ mark: "▼ Sell", color: c.up, text: "it would have sold here; the % is the result (green = profit, red = loss)" });
+        if (shown.some((tr) => !tr.open))
+          key.push({ mark: "▼ Sell", color: c.up, text: "it would have sold here; the % is the result (green = profit, red = loss)" });
       }
+      const open = shown.find((tr) => tr.open);
+      if (open)
+        key.push({
+          mark: "● Open", color: c.accent,
+          text: `the strategy is still in a trade bought on ${open.entry_date} at ${fmt(open.entry)}; no sell yet, the % is the result so far`,
+        });
       if (withLines)
         key.push({
           mark: "▮ Boxes", color: c.up,
           text: `${simple ? "on the latest trade" : "on each trade"}: the green box runs from the buy price up to the profit target, the red box down to the stop-loss (sell to cap the loss); the % at the right edge is the result`,
         });
+    }
+    if (signal && at(signal.date)) {
+      markers.push({ time: signal.date as Time, position: "belowBar", shape: "arrowUp", color: c.accent, text: "Buy signal" });
+      key.push({
+        mark: "▲ Buy signal", color: c.accent,
+        text: `the strategy's buy rule fired at the close of ${signal.date}; it would buy at the next day's open`,
+      });
     }
     if (smc) {
       if (!simple) {
@@ -332,7 +353,7 @@ export default function PriceChart({ data, active, catalogue, smc, trades, mini 
       subChart.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, active, catalogue, theme, phone, smc, trades, detail, mini]);
+  }, [data, active, catalogue, theme, phone, smc, trades, signal, detail, mini]);
 
   const pickRange = (key: string) => {
     setRange(key);
@@ -349,7 +370,7 @@ export default function PriceChart({ data, active, catalogue, smc, trades, mini 
     }
   };
 
-  const layered = Boolean(smc) || Boolean(trades?.length);
+  const layered = Boolean(smc) || Boolean(trades?.length) || Boolean(signal);
   const actions = data.actions.filter((a, i, all) => all.findIndex((x) => x.ex_date === a.ex_date) === i);
   return (
     <div className="price-chart">

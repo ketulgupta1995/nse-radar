@@ -36,7 +36,10 @@ def strategy_trades(sym: str, preset: str) -> dict:
             if c.execute("SELECT 1 FROM symbols WHERE symbol=?", (sym,)).fetchone() is None:
                 raise HTTPException(404, f"Unknown symbol {sym}")
         trades: list[dict] = []
+        signal = None
     else:
         bench = frames.load_benchmark() if single.uses_bench(found["entry_rule"], found["exits"]) else None
         trades = single.trades_on(frame, found["entry_rule"], found["exits"], bench)
-    return {"preset": preset, "trades": trades, "summary": _summary(trades)}
+        signal = single.buy_signal(frame, found["entry_rule"], trades, bench)
+    # signal: the entry rule fired at the last close, so the strategy would buy at the next open
+    return {"preset": preset, "trades": trades, "signal": signal, "summary": _summary(trades)}

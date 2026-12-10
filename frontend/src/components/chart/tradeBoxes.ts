@@ -31,9 +31,10 @@ export interface TradeBox {
   win: boolean;
 }
 
-/** The label at the exit: the result of the trade, in percent. */
+/** The label at the exit: the result of the trade, in percent ("so far" while the trade is still open). */
 export function resultLabel(t: StrategyTrade): string {
-  return `${t.pnl_pct >= 0 ? "+" : ""}${t.pnl_pct.toFixed(1)}%`;
+  const pct = `${t.pnl_pct >= 0 ? "+" : ""}${t.pnl_pct.toFixed(1)}%`;
+  return t.open ? `${pct} so far` : pct;
 }
 
 /**

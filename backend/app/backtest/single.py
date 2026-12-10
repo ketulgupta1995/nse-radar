@@ -97,6 +97,7 @@ def trades_on(
                 "target": pos["target"],
                 "pnl_pct": round((proceeds - invested) / invested * 100, 3),
                 "days": t - pos["t"],
+                "open": reason == "still open",
             }
         )
         pos, pending_sell = None, None
@@ -138,3 +139,16 @@ def trades_on(
     if pos is not None:  # still open at the end: shown at the last close
         close_trade(n - 1, c[n - 1], "still open", slip=False)
     return trades
+
+
+def buy_signal(frame: pd.DataFrame, entry_rule: dict, trades: list[dict], bench=None) -> dict | None:
+    """The entry rule fired at the last close while not in a trade: the strategy would buy at the next open.
+
+    Returns the signal day and its close, or None (no signal, ATR not warmed up, or already holding)."""
+    if frame.empty or (trades and trades[-1]["open"]):
+        return None
+    entry = _bool_array(entry_rule, frame, bench)
+    atr = indicators.compute("atr", frame, bench, n=14).to_numpy(dtype=float)
+    if not (entry[-1] and math.isfinite(atr[-1])):
+        return None
+    return {"date": frame.index[-1].strftime("%Y-%m-%d"), "close": round(float(frame["close"].iloc[-1]), 4)}

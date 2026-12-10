@@ -85,9 +85,25 @@ interface PastAsk {
 const ASK_LABELS: Record<string, string> = { stock_brief: "Brief", thesis_draft: "Draft thesis", checklist_challenge: "Challenge" };
 
 function StrategySummary({ data }: { data: StrategyTrades }) {
-  const { summary: s } = data;
+  const { summary: s, signal } = data;
+  const open = data.trades.find((t) => t.open);
   return (
     <section aria-label="Strategy results" className="mt-2 text-sm">
+      {signal && (
+        <p className="m-0 mb-1" data-testid="strategy-signal">
+          <span className="font-semibold">Buy signal:</span> the strategy's buy rule fired at the close of {signal.date} (
+          <Num value={signal.close} kind="inr" digits={2} />
+          ). It would buy at the next day's open.
+        </p>
+      )}
+      {open && (
+        <p className="m-0 mb-1" data-testid="strategy-open">
+          <span className="font-semibold">Still in a trade:</span> bought on {open.entry_date} at <Num value={open.entry} kind="inr" digits={2} />,{" "}
+          <Num value={open.pnl_pct} kind="pct" colored /> so far after {open.days} days.
+          {open.stop !== null && <> Stop <Num value={open.stop} kind="inr" digits={2} />.</>}
+          {open.target !== null && <> Target <Num value={open.target} kind="inr" digits={2} />.</>}
+        </p>
+      )}
       {s.trades === 0 ? (
         <p className="muted">This strategy would not have taken any trade on this stock.</p>
       ) : (
@@ -220,7 +236,7 @@ export default function Stock() {
       </div>
       {chartError && <p className="neg">{chartError}</p>}
       {!series && !chartError && <Skeleton className="mt-2 h-80" />}
-      {series && series.bars.length > 0 && <PriceChart data={series} active={active} catalogue={catalogue} smc={smcOn ? smc : null} trades={strat?.trades} />}
+      {series && series.bars.length > 0 && <PriceChart data={series} active={active} catalogue={catalogue} smc={smcOn ? smc : null} trades={strat?.trades} signal={strat?.signal} />}
       {strategy && strat && <StrategySummary data={strat} />}
       {series && series.bars.length === 0 && <EmptyState title="No prices for this stock yet." className="mt-2" />}
     </Card>

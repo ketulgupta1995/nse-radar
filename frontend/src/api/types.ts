@@ -349,11 +349,20 @@ export interface StrategyTrade {
   target: number | null;
   pnl_pct: number;
   days: number;
+  /** Still in the trade: exit_date/exit are the last close, pnl_pct is the result so far. */
+  open?: boolean;
+}
+
+/** The entry rule fired at the last close while not in a trade: the strategy would buy at the next open. */
+export interface BuySignal {
+  date: string;
+  close: number;
 }
 
 export interface StrategyTrades {
   preset: string;
   trades: StrategyTrade[];
+  signal?: BuySignal | null;
   summary: { trades: number; win_rate: number | null; avg_pct: number | null; total_pct: number | null };
 }
 

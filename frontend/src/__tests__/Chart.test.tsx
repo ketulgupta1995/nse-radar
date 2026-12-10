@@ -8,8 +8,7 @@ import { chartColors } from "../lib/chartTheme";
 // A stand-in for lightweight-charts: records calls so the toolbar and legend can be checked without a canvas.
 const h = vi.hoisted(() => ({
   primitives: [] as { trades: { entry_date: string }[] }[],
-  setVisibleRange: vi.fn(),
-  fitContent: vi.fn(),
+  setVisibleLogicalRange: vi.fn(),
   series: [] as object[],
   markers: [] as { time: string }[][],
   crosshair: null as null | ((p: unknown) => void),
@@ -32,10 +31,8 @@ vi.mock("lightweight-charts", () => ({
       return s;
     },
     timeScale: () => ({
-      fitContent: h.fitContent,
-      setVisibleRange: h.setVisibleRange,
       subscribeVisibleLogicalRangeChange: () => undefined,
-      setVisibleLogicalRange: () => undefined,
+      setVisibleLogicalRange: h.setVisibleLogicalRange,
     }),
     subscribeCrosshairMove: (fn: (p: unknown) => void) => {
       h.crosshair = fn;
@@ -50,8 +47,7 @@ beforeEach(() => {
   h.series.length = 0;
   h.primitives.length = 0;
   h.markers.length = 0;
-  h.setVisibleRange.mockClear();
-  h.fitContent.mockClear();
+  h.setVisibleLogicalRange.mockClear();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 });
 afterEach(() => {
@@ -84,12 +80,13 @@ test("rangeFrom picks the first bar inside the window, or null for All", () => {
 
 test("timeframe buttons set the visible range without new data", () => {
   render(<PriceChart data={data} active={[]} catalogue={[]} />);
-  // default 1Y: one year before 2026-11-06 is 2025-11-06, so the first bar from then on is 2026-10-01
-  expect(h.setVisibleRange).toHaveBeenLastCalledWith({ from: "2026-10-01", to: "2026-11-06" });
+  // default 1Y: one year before 2026-11-06 is 2025-11-06, so the first bar from then on is 2026-10-01 (bar 1);
+  // the range ends 4 empty bars past the last candle (bar 2) so a label there is not cut off
+  expect(h.setVisibleLogicalRange).toHaveBeenLastCalledWith({ from: 1, to: 6 });
   fireEvent.click(screen.getByRole("button", { name: "1M" }));
-  expect(h.setVisibleRange).toHaveBeenLastCalledWith({ from: "2026-11-06", to: "2026-11-06" });
+  expect(h.setVisibleLogicalRange).toHaveBeenLastCalledWith({ from: 2, to: 6 });
   fireEvent.click(screen.getByRole("button", { name: "All" }));
-  expect(h.fitContent).toHaveBeenCalled();
+  expect(h.setVisibleLogicalRange).toHaveBeenLastCalledWith({ from: 0, to: 6 });
 });
 
 test("legend shows the last bar, then the hovered bar", () => {
@@ -173,6 +170,26 @@ test("simple mode boxes the latest trade only, detailed boxes every trade", () =
   fireEvent.click(screen.getByRole("button", { name: "Detailed" }));
   expect(h.primitives.map((p) => p.trades.map((t) => t.entry_date))).toEqual([["2025-01-02", "2026-11-06"]]);
   expect(screen.getByLabelText("Chart key").textContent).toContain("green box");
+});
+
+test("an open trade gets a buy arrow but no sell, and a fresh signal marks the last candle", () => {
+  const trades = [
+    { entry_date: "2026-10-01", entry: 3, exit_date: "2026-11-06", exit: 5, reason: "still open", stop: 2, target: 6, pnl_pct: 4.2, days: 1, open: true },
+  ];
+  render(<PriceChart data={data} active={[]} catalogue={[]} trades={trades} />);
+  let m = h.markers[h.markers.length - 1];
+  expect(m.map((x) => (x as { text?: string }).text)).toEqual(["Buy"]);
+  expect(h.primitives[0].trades.map((t) => t.entry_date)).toEqual(["2026-10-01"]);
+  let keyText = screen.getByLabelText("Chart key").textContent ?? "";
+  expect(keyText).toContain("still in a trade");
+  expect(keyText).not.toContain("Sell");
+  cleanup();
+  render(<PriceChart data={data} active={[]} catalogue={[]} trades={[]} signal={{ date: "2026-11-06", close: 5 }} />);
+  m = h.markers[h.markers.length - 1];
+  expect(m.map((x) => [x.time, (x as { text?: string }).text])).toEqual([["2026-11-06", "Buy signal"]]);
+  keyText = screen.getByLabelText("Chart key").textContent ?? "";
+  expect(keyText).toContain("next day's open");
+  expect(screen.getByRole("button", { name: "Detailed" })).toBeTruthy();
 });
 
 test("the mini chart has no toolbar or key and starts at 6 months", () => {

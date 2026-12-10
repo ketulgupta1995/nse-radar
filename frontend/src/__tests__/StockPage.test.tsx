@@ -109,6 +109,25 @@ test("choosing a strategy fetches its trades, shows the summary and is remembere
   expect(screen.queryByLabelText("Strategy results")).toBeNull();
 });
 
+test("the strategy summary shows a trade still open and a fresh buy signal", async () => {
+  const get = api.get as unknown as ReturnType<typeof vi.fn>;
+  const base = get.getMockImplementation() as (p: string) => Promise<unknown>;
+  get.mockImplementation(async (p: string) =>
+    p.includes("/strategy-trades")
+      ? ({
+          preset: "breakout20",
+          trades: [{ entry_date: "2026-10-01", entry: 3900, exit_date: "2026-11-06", exit: 4000, reason: "still open", stop: 3700, target: null, pnl_pct: 2.5, days: 25, open: true }],
+          signal: { date: "2026-11-06", close: 4000 },
+          summary: { trades: 1, win_rate: 100, avg_pct: 2.5, total_pct: 2.5 },
+        } as never)
+      : base(p),
+  );
+  page();
+  fireEvent.change(await screen.findByRole("combobox", { name: /Strategy/ }), { target: { value: "breakout20" } });
+  expect((await screen.findByTestId("strategy-open")).textContent).toContain("bought on 2026-10-01");
+  expect(screen.getByTestId("strategy-signal").textContent).toContain("close of 2026-11-06");
+});
+
 test("trade-for-trade badge shows only for BE/BZ stocks", async () => {
   page();
   await screen.findByText("TCS");

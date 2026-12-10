@@ -98,6 +98,30 @@ def test_too_short_a_frame_has_no_trades():
     assert single.trades_on(frame([], pre=0).iloc[:1], SIGNAL, [STOP5], cost_model=FREE) == []
 
 
+def test_open_trade_is_flagged():
+    t = run([FLAT, FLAT], [STOP5, TARGET10])[-1]
+    assert t["open"] is True and t["reason"] == "still open"
+    done = run([(99, 100, 94, 96)], [STOP5, TARGET10])[0]
+    assert done["open"] is False
+
+
+def test_buy_signal_on_the_last_close_when_flat():
+    rows = [(100, 101, 99, 100)] * 20 + [(100, 106, 99, 105)]  # the rule fires on the very last bar
+    idx = pd.bdate_range("2026-01-01", periods=len(rows))
+    f = pd.DataFrame(rows, index=idx, columns=["open", "high", "low", "close"])
+    trades = single.trades_on(f, SIGNAL, [STOP5], cost_model=FREE)
+    assert trades == []
+    assert single.buy_signal(f, SIGNAL, trades) == {"date": "2026-01-29", "close": 105.0}
+    assert single.buy_signal(f.iloc[:-1], SIGNAL, []) is None  # no signal on a quiet close
+
+
+def test_no_buy_signal_while_holding():
+    f = frame([FLAT])
+    trades = single.trades_on(f, ALWAYS, [STOP5], cost_model=FREE)
+    assert trades[-1]["open"]
+    assert single.buy_signal(f, ALWAYS, trades) is None
+
+
 def test_bench_is_only_needed_for_index_rules():
     rs = {"all": [{"left": {"ind": "rel_strength", "params": {"n": 63}}, "op": ">", "right": {"value": 0}}]}
     assert single.uses_bench(rs, [STOP5])
@@ -139,7 +163,9 @@ def test_route_returns_trades_and_summary(stock, client):
             "target",
             "pnl_pct",
             "days",
+            "open",
         }
+    assert "signal" in body
     if s["trades"]:
         assert s["total_pct"] == pytest.approx(sum(t["pnl_pct"] for t in body["trades"]), abs=0.05)
 
