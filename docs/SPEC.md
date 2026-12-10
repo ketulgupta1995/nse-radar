@@ -2019,11 +2019,11 @@ Tries many combinations of entry thresholds, indicator periods, exits and portfo
 
 **Training score** = excess CAGR over the market (§22.1) ÷ |max drawdown|; a config needs ≥ 100 trades in training to rank. The test period is never simulated by the search.
 
-**Output.** Every run goes to `data/search/<run>/` (jsonl + `all_results.csv` + `summary.md`). The search writes to the database (local, or Turso with `--remote`) only a summary per strategy in `strategy_search` (migration 028): `run_name, strategy_id, tried, best_config, best_training, neighbours (JSON: score list), yearly_excess (JSON: training calendar years), candidates (JSON: top 5 with training metrics), finished_at`. One row per strategy per run.
+**Output.** Every run goes to `data/search/<run>/` (jsonl + `all_results.csv` + `summary.md`). The search writes to the database (local, or Turso with `--remote`) only a summary per strategy in `strategy_search` (migration 029): `run_name, strategy_id, tried, best_config, best_training, neighbours (JSON: score list), yearly_excess (JSON: training calendar years), candidates (JSON: top 5 with training metrics), finished_at`. One row per strategy per run.
 
 ### §22.3 Verdicts (N054)
 
-For each strategy, the winner of the last search is chosen by **robust score** = median training score of its stage-3 neighbours (the centre of a good area, not a lone peak). The winner then gets **one** final test on 2022-01-01 → today through the existing §12.6 final mechanism (so the attempt counter and warnings stay honest). The verdict job `strategy_verdicts` (job, not a route) writes `strategy_verdicts` (migration 028): `strategy_id, search_run, final_backtest_id, verdict ('pass' | 'watch' | 'fail'), checks (JSON), reason (one plain sentence), decided_at, applied_at`.
+For each strategy, the winner of the last search is chosen by **robust score** = median training score of its stage-3 neighbours (the centre of a good area, not a lone peak). The winner then gets **one** final test on 2022-01-01 → today through the existing §12.6 final mechanism (so the attempt counter and warnings stay honest). The verdict job `strategy_verdicts` (job, not a route) writes `strategy_verdicts` (migration 029): `strategy_id, search_run, final_backtest_id, verdict ('pass' | 'watch' | 'fail'), checks (JSON), reason (one plain sentence), decided_at, applied_at`.
 
 Checks (all are settings, defaults shown):
 | Check | Passes when | Plain words |
@@ -2060,7 +2060,7 @@ The market becomes one sentence from the regime: "Market is choppy: breakout ide
 
 ### §22.6 Quieter alerts (N057)
 
-`screen_new` (a stock newly flagged by a strategy) no longer creates an alert unless the stock is on the watchlist or held; instead the evening plan shows them. Alerts are for held or starred stocks, data or job problems, and the weekly review. Existing unseen `screen_new` alerts are marked seen by migration 029.
+`screen_new` (a stock newly flagged by a strategy) no longer creates an alert unless the stock is on the watchlist or held; instead the evening plan shows them. Alerts are for held or starred stocks, data or job problems, and the weekly review. Existing unseen `screen_new` alerts are marked seen by migration 030.
 
 ### §22.7 Paper buy in one tap and the order slip (N058)
 
@@ -2096,3 +2096,109 @@ Owner decision 2026-12-10. Measured on Dec 7–9: the work takes about 20 minute
 - Ticks: Vercel crons added at 12 and 13 UTC on weekdays (17:30–19:29 IST windows). For exact times, the owner can point a free external scheduler at `GET /api/cloud/tick` with `Authorization: Bearer $CRON_SECRET`, weekdays 18:00–20:30 IST every 15 minutes (no code needed).
 - `GET /home` `data.plan_built` = `{day, at, minutes} | null`. Home's freshness line says "Today's ideas are ready (built at 18:52)", or in a weekday evening before that "Today's ideas are not ready yet: they are built about 20 minutes after NSE publishes the day's prices", else when they were last built.
 
+
+## §23 Stock page: decide, then watch (N061–N066)
+
+Owner decisions, 2026-12-11 (design session, mockups: https://claude.ai/artifact/BrnMbcYu9sf8k7ps9Thxu3, private to the owner). Problem: the stock page (§19, N040) shows the facts but does not answer "act or not, and at what levels". The chart's toolbar is crowded on a phone, the Strategy dropdown starts at "None" and lists every strategy, the chart only loads 5 years, there is no way to see how past ideas on the stock went, and everything loads up front.
+
+**What the page is for:** first, deciding on an idea (buy now, wait, or skip, with entry, stop and target); second, watching a stock you hold. Research stays in the tabs below.
+
+Rules for every §23 ticket: §19's rules apply (build first, light routes, TanStack Query, `<Num>` + `<Explain>`, disclaimer, plain language). Only switched-on strategies are shown (§22.0). Prices are end of day; the page says "Prices as of the 10 Dec close". Out of scope: live/intraday prices, delivery %, official NSE sector indices. Unchanged: Ask Claude, the five tabs' contents, the entry and exit checklists, the Watch toggle, the side panel (`peek.tsx` keeps `SummaryStrip`).
+
+### §23.1 Layout
+
+- **Laptop** (≥ md): sticky header in two rows (row 1: symbol, name, price, change, "Prices as of the D Mon close", then Ask Claude and Watch on the right; row 2: badges, classification chips, Screener.in ↗, TradingView ↗). Below: the chart card (`flex: 1`) and the **decision card** (`aside`, 392 px, `position: sticky` under the header) side by side; the tabs card full width under both.
+- **Phone**: compact sticky header (symbol, name, Watch, ⋯; price, change, "D Mon close"), then the decision card **collapsed** (verdict, one plan line "Entry · Stop · Target · R:R", the main button, "Why, and past ideas ▾"), then the chart full width (one row: timeframes + a Layers icon button), then the tabs.
+- The price is shown once: `SummaryStrip`'s price line is not on this page.
+- Tabs load their data only when opened (Fundamentals is the default tab, so it loads first; the others on first open).
+
+### §23.2 Decision: `GET /symbols/{sym}/decision`
+
+Light route, reads only. One answer for the card and the chart:
+
+```
+{ symbol, as_of, close, atr14,
+  mode: "idea" | "holding" | "none",
+  verdict: { key, title, reason },            // key below
+  strategy: { id, name, live } | null,         // the strategy whose plan is shown
+  plan: { signal_id, flagged, entry, stop, target, atr, risk_inr, risk_pct, rr, max_hold_days } | null,
+  also: [ { id, name, live, signal_id } ],     // other switched-on strategies with an open idea here
+  position: { id, qty, entry_date, entry_price, stop, target, pnl_inr, pnl_pct,
+              to_stop_atr, to_target_atr, days_held, max_hold_days } | null,
+  past: { summary: { n, closed, beat, avg_excess_pct }, rows: [ PastIdea ] } }
+PastIdea = { signal_id, strategy_id, strategy_name, as_of, entry_date, exit_date,
+             status, exit_reason, days_held, excess_pct }
+live = { closed, up_pct, avg_excess_pct, since }   // from signals/track.py, live rows only
+```
+
+**Where the plan comes from.** Not from `symbol_summary` (its plan is recomputed from each evening's close, so it would always look "in the buy zone"). An idea is a row in `signals` with `source='strategy'` (logged once, on the day the strategy first matches, §16.2) for a **switched-on** strategy, whose `signal_outcomes.status` is `pending` or `open`, or which is `closed` within the last 5 trading days (so "Plan broken" can still be shown). `plan` = that row's `planned_entry`, `planned_stop`, `planned_target`, `atr14`; `flagged` = `as_of`; `max_hold_days` from its `exit_config` `time_stop` (none → the `default_time_stop_weeks` setting × 5).
+
+**Which strategy leads.** Of the strategies with an idea on this stock, the one with the best live record (`avg_excess_pct` of closed live ideas; ties and no record → more closed ideas, then lower strategy id). The others go to `also`. `?strategy=ID` picks another one (the card's "also flagged by" buttons).
+
+**Verdict** (`mode: "idea"`), first match wins; x = (close − entry) ÷ atr:
+| key | Title | When |
+|---|---|---|
+| `broken` | Plan broken | outcome closed by the stop, or close < stop |
+| `too_old` | Too old | trading days since `flagged` > `max_hold_days`, or outcome closed by time |
+| `extended` | Extended, skip | x > `verdict_extended_atr` (1.5), or close > entry + (target − entry) ÷ 2 |
+| `wait` | Wait for a dip | x > `verdict_zone_atr` (0.5) |
+| `buy_zone` | In buy zone | otherwise (includes flagged today) |
+`mode: "none"` → `{key: "none", title: "No idea today", reason: "No switched-on strategy flags this stock."}`, `plan: null`. `reason` is one plain sentence with the numbers, e.g. "Steady quality leaders flagged this on 8 Dec. Today's close is 0.1 ATR above its entry." Settings `verdict_zone_atr` 0.5 and `verdict_extended_atr` 1.5 go in `DEFAULT_SETTINGS` and Settings → Strategies.
+
+**Holding** (`mode: "holding"`): an open position (real or paper) on the stock. `position` filled; stop and target from the position, else from its strategy's (`source_strategy_id`) latest idea on the stock; `max_hold_days` from `time_stop_date`, else that strategy's `time_stop`; ATR from today's frame. Verdict, first match: `stop_hit` "Stop hit" (close ≤ stop), `target_hit` "Target reached" (close ≥ target), `exit_signal` "Exit signal" (the position's `source_strategy_id` strategy has an exit rule that fired at the last close, checked with the same exit code the backtest uses), else `hold` "Hold". `plan` and `also` stay filled when an idea also exists, so the chart can still draw it on request.
+
+**Past ideas** (`past`): only live ideas (`source='strategy'`, never `replay`, `screen` or `shortlist`) from switched-on strategies on this stock, newest first, all of them (the UI shows 3 and "Show all"). Each row joins `signal_outcomes`. `summary`: n ideas, closed, how many closed ones beat Nifty (`excess_pct > 0`), average `excess_pct` of closed ones.
+
+### §23.3 Decision card (`components/stock/DecisionCard.tsx`)
+
+As in the mockups. Parts, top to bottom:
+1. **Verdict**: a coloured dot + title (Space Grotesk; colours: buy_zone `--pos`, wait amber, extended orange, broken `--neg`, too_old and none `--muted-foreground`; holding: hold `--pos`, exit_signal amber, stop_hit `--neg`, target_hit `--pos`) and `reason`.
+2. **Plan**: Entry / Stop / Target, chips "Risk ₹X a share · Y%" and "Reward : risk Z", and a bar from stop to target with entry and "now" marked. Not shown when `plan` is null ("No plan is shown without a strategy.").
+3. **Main button**, one: `buy_zone` → "Add to My trades" (filled, adds with the leading strategy's id, as `SummaryStrip.add` does); every other idea verdict and `none` → "Watch" (outline; toggles the watchlist); holding → "Close position" (opens `ExitChecklist`). "Start checklist" stays in the header (laptop) and ⋯ (phone).
+4. **Can I trust it?**: two tiles from `strategy.live`: "N% of this strategy's live ideas went up" and "+X pts vs Nifty 500, live since D Mon". Fewer than 1 closed → "No closed live ideas yet."
+5. **Past ideas on this stock**: the summary line ("3 live ideas since 9 Nov: 1 of 2 closed beat Nifty, average +0.4 pts"), then rows (date · strategy · result "+2.1 pts vs Nifty" green/red, or "open"; second line how it ended: "Exit rule · 9 days", "Stopped out · 4 days", "Hit target · …", "Time · …", "Still open · N days"). 3 newest, then "Show all N". A row is a `<button aria-pressed>`; pressing selects it on the chart (§23.4), pressing again clears. None → "No live ideas on this stock yet from your switched-on strategies."
+6. **Also flagged by**: one button per `also` entry ("Quality trend riders · +3.3 pts live · use this plan"), which refetches with `?strategy=ID`.
+7. Disclaimer.
+
+Holding mode replaces 2–3 with: P&L ₹ and %, "N shares bought at ₹X on D Mon", three tiles (to stop in ATR + ₹, to target in ATR + ₹, held N days of M max) and "Close position" (outline, `--neg`). Parts 4–6 stay, behind "Strategy record and past ideas ▾" on the phone.
+
+Phone: collapsed by default (verdict row with the strategy name on the right, plan line, main button, expand toggle); expanded shows everything. Laptop: always expanded.
+
+### §23.4 Chart
+
+**Timeframes and candles.** Buttons 1M · 3M · 6M · 1Y · 5Y · Max; **6M is the default** (the last choice is remembered in `localStorage`, as now). Max = all history (from 2010). Candles D / W / M: picking a timeframe sets D for ≤ 1Y, W for 5Y, M for Max; the owner can override (remembered per timeframe until the page is left). Log scale: a toggle, **off** by default.
+
+**Loading.** `GET /prices/{sym}` gains `interval=d|w|m` (default d). W and M bars are built on the server from daily bars (open first, high max, low min, close last, volume sum; dated by the period's first trading day; indicators computed on the resampled frame). The page first asks for the last 1 year daily; it asks for more only when a longer timeframe is picked (5Y weekly; Max monthly) and keeps each answer cached by TanStack Query.
+
+**Defaults on the chart:** candles, volume, SMA 50, SMA 200, plan lines, past ideas, corporate actions. RSI is no longer in `DEFAULT_INDICATORS` (owners with a saved selection keep theirs).
+
+**Plan lines** (from `/decision`): entry (solid, accent), stop (dashed `--neg`), target (dashed `--pos`); the band entry→stop tinted `--neg` at 10%, entry→target `--pos` at 7%. Holding: "Your buy", "Your stop" and target from the position instead.
+
+**Trade lines and markers:**
+- Today's idea: a blue ▲ under the flag-day candle and a dashed vertical line labelled "Today's idea · flagged 8 Dec". Holding: "Bought 18 Nov" at the entry day instead.
+- Each past idea: a grey ▲ under its entry candle and a grey ▼ over its exit candle (open ideas: ▲ only), joined by a thin dotted line. **Result colours (green/red) appear only in the card, never on the chart.**
+- Selecting a past idea (card row): two dashed vertical lines "Past idea · in 16 Nov" and "Past idea · out 27 Nov", the held days shaded (accent at 12%), and today's idea line faded to 40%. The chart scrolls so the selection is in view.
+
+**Drawing rules** (no overlapping text):
+- Vertical-line labels sit as small tags in a band above the candles; a tag that would overlap the one before it moves to the next row. The band's height grows with the rows.
+- Price tags at the right edge (target, entry, stop, now) are pushed apart to at least 20 px; a moved tag gets a thin connector to its true price. A price-axis number within 16 px of a tag is hidden.
+- The visible price range includes the plan lines and the SMA lines.
+
+Lightweight Charts has no "tag band": the vertical lines, tags, span shading and trade connectors are drawn by a series primitive (like `TradeBoxesPrimitive`); price tags use `createPriceLine` with `axisLabelVisible` and the push-apart done in the primitive.
+
+### §23.5 Layers menu
+
+One **Layers** button (laptop: popover; phone: bottom sheet) replaces the indicator chips, the Smart money button and the Strategy dropdown in the toolbar. Laptop keeps timeframes, D/W/M and Log in the toolbar; on the phone D/W/M and Log move into the sheet. Rows, in order (defaults in brackets):
+1. Plan lines [on] · 2. Past ideas [on] · 3. Strategy trades [off; the strategy is picked by itself: the decision's leading strategy, else the first switched-on strategy; a picker lists switched-on strategies, with "Show switched-off" for the rest; no longer remembered across stocks] · 4. vs Nifty 500 [off] · 5. vs sector [off] · 6. Indicators (the current `IndicatorPicker`) · 7. Smart money [off] · 8. Corporate actions [on] · 9. Simple / Detailed.
+Each choice is remembered in `localStorage` as today. The Layers button shows how many are on ("4 on").
+
+### §23.6 Comparison lines
+
+Drawn in a pane under the volume, rising = the stock beats the comparison: (stock close ÷ comparison) rebased to 100 at the first visible bar, with the change since then at the right ("+18%").
+- **vs Nifty 500**: from `index_bars` NIFTY 500 (already loaded for `rel_strength`).
+- **vs sector**: the equal-weight average of the stock's NSE sector (`sectors._group_of`, made public as `group_of`; ≥ 5 members, the stock itself left out), as a daily index. Built by `sector_snapshot` in the evening build and stored in `sector_lines` (migration 028: `sector TEXT, day INTEGER, ret REAL, n INTEGER, PRIMARY KEY (sector, day)`: the members' mean daily return and how many members had a return that day), from 2010. The route leaves the stock out with one load of its own frame: ex-stock return = (n × ret − own return) ÷ (n − 1), compounded into an index; it never loads the other members' frames. Fewer than 5 members → the row says "Not enough stocks in this sector" and is disabled.
+- `GET /prices/{sym}/relative?vs=nifty500|sector&interval=&start=` → `{vs, label, points: [{t, v}]}`.
+
+### §23.7 Checks for every §23 ticket
+
+Backend unit tests (verdict boundaries at exactly 0.5 and 1.5 ATR and halfway to target, every holding state, leading-strategy choice and ties, past ideas exclude replay/screen/shortlist and switched-off strategies, W/M resampling and Max range, sector line leaves the stock out), frontend tests (card in every state, defaults of the Layers menu, phone vs laptop order, label layout never overlaps in a fixture with three close lines), and headless screenshots at 390 px and 1440 px on a **copy** of `data/stock.db` (never Turso) for: a stock in the buy zone, an extended one, a held one, one with no idea, and Max on monthly candles. The owner checks phone and laptop after the deploy.

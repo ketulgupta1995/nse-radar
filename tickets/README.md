@@ -75,6 +75,12 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N058 | Paper buy in one tap and the order slip | N057 | sonnet → opus review | todo |
 | N059 | Trust ladder | N058 | sonnet → opus review | todo |
 | N060 | Evening build: ideas ready soon after NSE publishes | — | opus (inline) | done |
+| N061 | Full history, weekly and monthly candles, 6M default | N052 (order) | sonnet → opus review | todo |
+| N062 | The decision: verdict, plan, holding and past ideas | N061 | sonnet → opus review | todo |
+| N063 | Decision card and the new page layout | N062 | sonnet → opus review | todo |
+| N064 | Plan and trade lines on the chart, and the Layers menu | N063 | sonnet → opus review | todo |
+| N065 | vs Nifty 500 and vs sector lines | N064 | sonnet → opus review | todo |
+| N066 | Screenshots on a database copy, then deploy | N061–N065 | Opus + owner | todo |
 
 N012–N017 don't depend on the cloud tickets and can run while N001 waits on the owner.
 
@@ -84,3 +90,8 @@ N022–N033 port market-lab's daily-data features (SPEC §18). Implemented by So
 ## The redesign (N035–N048, SPEC §19)
 
 Decided in the 2026-12-06 design session. Built in full, deployed once (N048). For each "sonnet → opus review" ticket: a Sonnet session implements it (AGENTS.md, one commit), then an Opus session reviews that commit against the ticket and SPEC §19 and fixes or sends back what's wrong. The next ticket starts only after the review passes and all checks are green.
+
+
+## Stock page: decide, then watch (N061–N066, SPEC §23)
+
+Decided in the 2026-12-11 design session (mockups: https://claude.ai/artifact/BrnMbcYu9sf8k7ps9Thxu3). Built after N052 and before N053, same "sonnet → opus review" rule as §19; one deploy at N066.
