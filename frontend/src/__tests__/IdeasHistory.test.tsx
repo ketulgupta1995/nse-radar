@@ -37,7 +37,7 @@ const closedIdea: Idea = {
 
 function mock(rows: Idea[]) {
   return vi.spyOn(api, "get").mockImplementation((path: string) => {
-    if (path === "/strategies") return Promise.resolve([{ id: 1, name: "Momentum" }, { id: 7, name: "Swing dip" }]);
+    if (path === "/strategies") return Promise.resolve([{ id: 1, name: "Momentum", enabled: true }, { id: 7, name: "Swing dip", enabled: false }]);
     const page: IdeasPage = { total: rows.length, counts: { open: 4, pending: 2, closed: 7, no_data: 0 }, rows };
     if (path.includes("status=closed")) return Promise.resolve({ ...page, rows: [closedIdea] });
     return Promise.resolve(page);
@@ -112,4 +112,16 @@ test("replayed signals are labelled and can be asked for", async () => {
   expect(screen.getAllByText("Swing dip (replayed)").length).toBeGreaterThan(0);
   fireEvent.change(screen.getByLabelText(/^Source/), { target: { value: "replay" } });
   await waitFor(() => expect(ideaCalls(spy).some((p) => p.includes("source=replay"))).toBe(true));
+});
+
+test("only switched on: asks for only_on and narrows the strategy list", async () => {
+  localStorage.clear();
+  const spy = mock([idea]);
+  view();
+  await waitFor(() => expect(screen.getAllByText("TCS").length).toBeGreaterThan(0));
+  expect(screen.getByRole("option", { name: "Swing dip" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Only switched on" }));
+  await waitFor(() => expect(ideaCalls(spy).some((p) => p.includes("only_on=true"))).toBe(true));
+  expect(screen.queryByRole("option", { name: "Swing dip" })).toBeNull();
+  localStorage.clear();
 });

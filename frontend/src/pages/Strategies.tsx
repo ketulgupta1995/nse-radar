@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TrackRecord } from "@/components/ui/track-record";
+import { useOnlyOn } from "@/lib/onlyOn";
 import { useApi } from "@/lib/query";
 import { STYLE_HELP, STYLE_LABEL, STYLE_ORDER, type SortKey, sortStrategies } from "@/lib/strategies";
 import { cn } from "@/lib/utils";
@@ -60,15 +61,26 @@ function AllStrategies() {
   const { data, error, isLoading } = useApi<Strategy[]>("/strategies");
   const [style, setStyle] = useState<StrategyStyle | null>(null);
   const [sort, setSort] = useState<SortKey>("live");
+  const [onlyOn, setOnlyOn] = useOnlyOn();
   if (error) return <p className="text-danger" role="alert">{error.message}</p>;
   if (isLoading || !data) return <Skeleton className="h-48 w-full" />;
+  const base = onlyOn ? data.filter((s) => s.enabled) : data;
   const counts = new Map<StrategyStyle, number>();
-  for (const s of data) counts.set(s.style, (counts.get(s.style) ?? 0) + 1);
-  const shown = sortStrategies(data.filter((s) => style === null || s.style === style), sort);
+  for (const s of base) counts.set(s.style, (counts.get(s.style) ?? 0) + 1);
+  const shown = sortStrategies(base.filter((s) => style === null || s.style === style), sort);
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Chip active={style === null} count={data.length} onClick={() => setStyle(null)}>
+        <Chip
+          active={onlyOn}
+          count={data.filter((s) => s.enabled).length}
+          onClick={() => setOnlyOn(!onlyOn)}
+          title="Show only the strategies that are switched on"
+        >
+          Only switched on
+        </Chip>
+        <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+        <Chip active={style === null} count={base.length} onClick={() => setStyle(null)}>
           All
         </Chip>
         {STYLE_ORDER.filter((k) => counts.has(k)).map((k) => (
@@ -88,7 +100,7 @@ function AllStrategies() {
       </div>
       {shown.length === 0 ? (
         <EmptyState title="No strategies here.">
-          Pick another style, or make one with <Link to="/strategies/new">New strategy</Link>.
+          {onlyOn ? "Turn off “Only switched on”, pick another style," : "Pick another style,"} or make one with <Link to="/strategies/new">New strategy</Link>.
         </EmptyState>
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">

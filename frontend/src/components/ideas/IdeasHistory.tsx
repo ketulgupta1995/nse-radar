@@ -7,6 +7,8 @@ import type { Idea, IdeasPage, Strategy } from "@/api/types";
 import Explain from "@/components/Explain";
 import Num from "@/components/Num";
 import { BEST_WORST, R, StatusPill, ideaStatus, seenLabel } from "@/components/track/IdeaPanel";
+import { Chip } from "@/components/ui/chip";
+import { useOnlyOn } from "@/lib/onlyOn";
 import { useApi } from "@/lib/query";
 import { Badge } from "@/components/ui/badge";
 import { PlanBar } from "@/components/ui/plan-bar";
@@ -107,7 +109,9 @@ function LoggedIdeas() {
   const page = Number(params.get("page") ?? "0") || 0;
 
   const [qInput, setQInput] = useState(q);
-  const strategies = useApi<Strategy[]>("/strategies").data ?? [];
+  const allStrategies = useApi<Strategy[]>("/strategies").data ?? [];
+  const [onlyOn, setOnlyOnRaw] = useOnlyOn();
+  const strategies = onlyOn ? allStrategies.filter((g) => g.enabled) : allStrategies;
 
   const update = (patch: Record<string, string>, keepPage = false) => {
     setParams(
@@ -124,6 +128,11 @@ function LoggedIdeas() {
     );
   };
 
+  const setOnlyOn = (on: boolean) => {
+    setOnlyOnRaw(on);
+    update({}); // back to the first page
+  };
+
   // debounce the search box into the URL
   useEffect(() => {
     if (qInput === q) return;
@@ -136,6 +145,7 @@ function LoggedIdeas() {
   if (source) query.set("source", source);
   if (screenId) query.set("strategy_id", screenId);
   if (q) query.set("q", q);
+  if (onlyOn) query.set("only_on", "true");
   if (range !== "0") query.set("since", daysBefore(todayIso(), Number(range)));
   query.set("limit", String(PER_PAGE));
   query.set("offset", String(page * PER_PAGE));
@@ -294,6 +304,9 @@ function LoggedIdeas() {
             className="w-full pl-8 md:w-64"
           />
         </label>
+        <Chip active={onlyOn} onClick={() => setOnlyOn(!onlyOn)} title="Show only ideas from strategies that are switched on now">
+          Only switched on
+        </Chip>
         <label className="flex items-center gap-2 text-muted-foreground">
           Source
           <Select value={source} onChange={(e) => update(e.target.value === "shortlist" ? { source: e.target.value, screen: "" } : { source: e.target.value })}>

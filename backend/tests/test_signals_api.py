@@ -102,3 +102,18 @@ def test_strategy_source_covers_rows_logged_as_screen_before_n036(client):
     assert client.get("/api/signals?source=strategy").json()["total"] == 2
     assert client.get("/api/signals?source=shortlist").json()["total"] == 1
     assert client.get("/api/signals/ideas?source=strategy").json()["total"] == 2
+
+
+def test_ideas_only_on_keeps_ideas_from_switched_on_strategies(client):
+    with db.tx() as c:
+        ids = [r["id"] for r in c.execute("SELECT id FROM strategies ORDER BY id LIMIT 2")]
+        on, off = ids
+        c.execute("UPDATE strategies SET enabled = (id = ?)", (on,))
+        _sig(c, strategy_id=off, name="Off", symbol="AAA", as_of="2026-01-05")
+        _sig(c, strategy_id=on, name="On", symbol="AAA", as_of="2026-01-06")  # joins AAA's idea
+        _sig(c, strategy_id=off, name="Off", symbol="BBB", as_of="2026-01-05")
+        _sig(c, source="replay", strategy_id=on, name="On", symbol="CCC", as_of="2026-01-05")
+        _sig(c, source="shortlist", strategy_id=0, name=None, symbol="DDD", as_of="2026-01-05", rank=1)
+    body = client.get("/api/signals/ideas?only_on=true").json()
+    assert sorted(r["symbol"] for r in body["rows"]) == ["AAA", "CCC"] and body["total"] == 2
+    assert client.get("/api/signals/ideas").json()["total"] == 4

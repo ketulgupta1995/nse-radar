@@ -140,6 +140,21 @@ test("filter by style and sort by live win rate or backtest edge", async () => {
   expect(sortStrategies(LIST, "name").map((s) => s.name)).toEqual(["Breakout 20", "Dip buyer", "Quality uptrend"]);
 });
 
+test("only switched on: hides off strategies and is remembered", async () => {
+  localStorage.clear();
+  mount("/strategies");
+  await screen.findByLabelText("Breakout 20");
+  const order = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+  const chip = screen.getByRole("button", { name: /Only switched on/ });
+  expect(chip.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(chip);
+  expect(order()).toEqual(["Breakout 20", "Quality uptrend"]); // Dip buyer is off
+  expect(localStorage.getItem("only-switched-on")).toBe("1");
+  fireEvent.click(screen.getByRole("button", { name: /Only switched on/ }));
+  expect(order()).toEqual(["Breakout 20", "Quality uptrend", "Dip buyer"]);
+  localStorage.clear();
+});
+
 test("the on/off switch and the pin button PATCH the strategy", async () => {
   mount("/strategies");
   await screen.findByLabelText("Breakout 20");
@@ -247,6 +262,29 @@ test("paper record before any paper trade", async () => {
       : base(path));
   mount("/strategies/model");
   expect(await screen.findByText(/No paper trades yet/)).toBeTruthy();
+});
+
+test("start over: asks first, then resets the model portfolio", async () => {
+  const post = vi.spyOn(api, "post").mockResolvedValue({ run_id: 9 });
+  mount("/strategies/model");
+  fireEvent.click(await screen.findByRole("button", { name: "Start over with my current strategies" }));
+  const box = screen.getByRole("group", { name: "Confirm start over" });
+  expect(within(box).getByText(/can't be undone/)).toBeTruthy();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(within(box).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("group", { name: "Confirm start over" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Start over with my current strategies" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, start over" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/model/reset"));
+  await waitFor(() => expect(screen.queryByRole("group", { name: "Confirm start over" })).toBeNull());
+});
+
+test("start over: shows why it was refused", async () => {
+  vi.spyOn(api, "post").mockRejectedValue(new Error("The portfolio is being updated right now. Try again in a few minutes."));
+  mount("/strategies/model");
+  fireEvent.click(await screen.findByRole("button", { name: "Start over with my current strategies" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, start over" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/being updated right now/);
 });
 
 test("model portfolio before its first run", async () => {

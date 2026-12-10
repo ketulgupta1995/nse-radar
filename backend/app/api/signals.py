@@ -133,9 +133,12 @@ def list_ideas(
     since: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    only_on: bool = False,
 ) -> dict:
+    """`only_on`: keep ideas that at least one switched-on strategy logged (shortlist-only ideas drop out)."""
     with db.read() as c:
         rows = [_idea_row(i) for i in ideas.group_ideas(_all_loggings(c))]
+        on = {r["id"] for r in c.execute("SELECT id FROM strategies WHERE enabled=1")} if only_on else set()
 
     needle = (q or "").strip().lower()
 
@@ -146,6 +149,10 @@ def list_ideas(
         if strategy_id is not None and not any(
             s["source"] in (*STRATEGY_SOURCES, "replay") and s["strategy_id"] == strategy_id
             for s in r["seen"]
+        ):
+            return False
+        if only_on and not any(
+            s["source"] in (*STRATEGY_SOURCES, "replay") and s["strategy_id"] in on for s in r["seen"]
         ):
             return False
         if needle and needle not in r["symbol"].lower() and needle not in (r["name"] or "").lower():
