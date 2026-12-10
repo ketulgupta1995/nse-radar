@@ -1,4 +1,7 @@
-"""Run enabled strategies' buy rules over the universe (SPEC §10, §19.1)."""
+"""Run every strategy's buy rule over the universe (SPEC §10, §19.1, §22).
+
+Switched-off strategies run too, so their live record keeps growing and they can earn their way back;
+what the owner sees (Home, Ideas, alerts, shortlist) filters on `enabled` where it reads the results."""
 
 from app import db
 from app.analytics import score, strategies
@@ -7,16 +10,16 @@ from app.jobs.registry import JobDef, register
 
 
 def _selected(params: dict) -> list[tuple[int, str]]:
-    """Every enabled strategy; or the named ones (an explicit request runs a disabled one too)."""
+    """Every strategy, switched on or off; or the named ones."""
     with db.tx() as c:
-        rows = c.execute("SELECT id, name, enabled FROM strategies ORDER BY id").fetchall()
+        rows = c.execute("SELECT id, name FROM strategies ORDER BY id").fetchall()
     if params.get("strategy_ids"):
         ids = {int(i) for i in params["strategy_ids"]}
         return [(r["id"], r["name"]) for r in rows if r["id"] in ids]
     if params.get("keys"):  # retry: failed item keys are strategy names
         names = set(params["keys"])
         return [(r["id"], r["name"]) for r in rows if r["name"] in names]
-    return [(r["id"], r["name"]) for r in rows if r["enabled"]]
+    return [(r["id"], r["name"]) for r in rows]
 
 
 def run(ctx: JobContext) -> str | None:
@@ -41,7 +44,8 @@ register(
     JobDef(
         name="strategies_run",
         title="Run strategies",
-        description="Runs every enabled strategy's buy rule over the whole universe on the latest prices.",
+        description="Runs every strategy's buy rule (switched off ones too, to keep their live record) "
+        "over the whole universe on the latest prices.",
         fn=run,
         default_schedule={"kind": "daily", "at_time": "21:30", "weekdays_only": 1},
         stage=7,

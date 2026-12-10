@@ -223,14 +223,16 @@ def test_presets_cannot_be_deleted(client):
     assert any(s["id"] == pid for s in client.get("/api/strategies").json())
 
 
-def test_job_runs_enabled_strategies_and_has_followup(world):
+def test_job_runs_every_strategy_and_has_followup(world):
     with db.tx() as c:
         c.execute("UPDATE strategies SET enabled=0 WHERE origin='swing'")  # 11 screens stay on
+        total = c.execute("SELECT COUNT(*) FROM strategies").fetchone()[0]
     rid = runner.enqueue("strategies_run")
     assert runner.run_one() == rid
     with db.tx() as c:
         run = dict(c.execute("SELECT * FROM job_runs WHERE id=?", (rid,)).fetchone())
-    assert run["status"] == "done" and run["ok"] == 11 and run["failed"] == 0  # swing ones were skipped
+    assert total > 11  # switched-off swing ones run too, to keep their live record (§22)
+    assert run["status"] == "done" and run["ok"] == total and run["failed"] == 0
     from app.jobs import registry as jobs
 
     job = jobs.get("strategies_run")
@@ -270,16 +272,10 @@ def test_rank_operand_picks_top_of_25(client, monkeypatch):
         frames.invalidate()
 
 
-def test_job_skips_disabled_but_runs_an_explicit_request(world):
+def test_job_runs_an_explicit_request_only(world):
     with db.tx() as c:
         c.execute("UPDATE strategies SET enabled=0")
-        c.execute("UPDATE strategies SET enabled=1 WHERE name='Quality in uptrend'")
-    rid = runner.enqueue("strategies_run")
-    assert runner.run_one() == rid
-    with db.tx() as c:
-        assert c.execute("SELECT ok, total FROM job_runs WHERE id=?", (rid,)).fetchone()[:] == (1, 1)
         off = c.execute("SELECT id FROM strategies WHERE name='Breakout on volume'").fetchone()[0]
-    runner.run_one()  # the follow-up job of the first run
     rid = runner.enqueue("strategies_run", params={"strategy_ids": [off]})
     assert runner.run_one() == rid
     with db.tx() as c:

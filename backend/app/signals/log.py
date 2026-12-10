@@ -101,10 +101,10 @@ def _read_inputs(today: str) -> tuple[list[dict], dict[str, str], dict, dict]:
     with db.tx() as c:
         strategy_rows = [
             dict(r)
-            for r in c.execute(
+            for r in c.execute(  # switched-off strategies too, so their live record keeps growing (§22)
                 "SELECT r.strategy_id, s.name, s.entry_rule, s.exits, r.symbol, r.as_of "
                 "FROM strategy_results r JOIN strategies s ON s.id=r.strategy_id "
-                "WHERE r.first_seen=? AND s.enabled=1 ORDER BY r.strategy_id, r.symbol",
+                "WHERE r.first_seen=? ORDER BY r.strategy_id, r.symbol",
                 (today,),
             )
         ]

@@ -18,7 +18,6 @@ def _db():
         c.execute("DELETE FROM strategies")
         c.execute("DELETE FROM backtests")
         add_strategy(c, "Dips", RULE)
-        add_strategy(c, "Off", RULE, enabled=0)
 
 
 def _rows():
@@ -52,6 +51,15 @@ def test_replaces_last_week_and_keeps_other_backtests():
     assert [r["name"] for r in rows] == ["Mine", "Weekly 12m: Dips", "Weekly 4y: Dips"]
     assert json.loads(rows[1]["config"])["start"] == "2025-11-29"
     assert json.loads(rows[1]["config"])["max_positions"] == 5  # setup borrowed from "Mine"
+
+
+def test_switched_off_strategies_are_backtested_too():
+    """§22: every strategy gets fresh weekly numbers, so a switched-off one can earn its way back."""
+    with db.tx() as c:
+        add_strategy(c, "Off", RULE, enabled=0)
+    weekly.make_rows(date(2026, 11, 29))
+    names = [r["name"] for r in _rows()]
+    assert names == ["Weekly 12m: Dips", "Weekly 4y: Dips", "Weekly 12m: Off", "Weekly 4y: Off"]
 
 
 def test_clears_running_rows_left_by_an_earlier_crash():

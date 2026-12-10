@@ -39,7 +39,7 @@ def _read(start: str) -> tuple[list[str], list[dict], dict[int, str], set[tuple]
             dict(r)
             for r in c.execute(
                 "SELECT id, name, entry_rule, exits FROM strategies "
-                "WHERE origin='swing' AND enabled=1 ORDER BY id"
+                "WHERE origin='swing' ORDER BY id"
             )
         ]
         live_first = {

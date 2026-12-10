@@ -93,6 +93,22 @@ def test_discover_one_alert_per_symbol_and_never_watchlisted(world):  # noqa: F8
     assert read(discover.scan) == []  # mode E sends no discovery alerts
 
 
+def test_discover_ignores_switched_off_strategies(world):  # noqa: F811
+    """§22: switched-off strategies keep running (to keep their live record) but never raise alerts."""
+    with db.tx() as c:
+        on = add_strategy(c, "On")
+        off = add_strategy(c, "Off", enabled=0)
+        for sid in (on, off):
+            result(c, sid, "OLD", first_seen="2026-11-02")  # both ran before: new matches are news
+        result(c, on, "AAA")
+        result(c, off, "BBB")
+        c.execute("UPDATE strategies SET pinned=1")
+    set_mode("walkforward")
+    drafts = {d.symbol: d for d in read(discover.scan)}
+    assert set(drafts) == {"AAA"}
+    assert drafts["AAA"].message.startswith("AAA: 1 strategy (On)")
+
+
 def test_discover_only_new_today_and_dedupe_across_scans(world):  # noqa: F811
     with db.tx() as c:
         sid = add_strategy(c, "Mine")

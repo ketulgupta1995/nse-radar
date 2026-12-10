@@ -9,7 +9,7 @@ import { invalidate } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 const HELP_ON =
-  "On: the strategy's stocks appear in Ideas, in alerts and in the model portfolio. Off: it is ignored from the next nightly run. Positions the model portfolio already holds still play out.";
+  "On: the strategy's stocks appear on Home, in Ideas, in alerts and in the model portfolio. Off: you no longer see its stocks, but it keeps running in the background so its track record and weekly backtests stay up to date, and it can earn its way back. Positions the model portfolio already holds still play out.";
 const HELP_PIN =
   "Pinned strategies always count when alerts decide which stocks are worth a notification, whatever the alert mode on the Settings page says.";
 

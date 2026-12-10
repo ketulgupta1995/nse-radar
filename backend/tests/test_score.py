@@ -140,3 +140,12 @@ def world(client, monkeypatch):
     yield sid
     registry.clear()
     frames.invalidate()
+
+
+def test_switched_off_strategy_stays_out_of_the_shortlist(world):
+    """§22: switched-off strategies keep running, but their matches never reach the shortlist."""
+    assert set(score.candidates_frame().index) == {"UP", "FLAT"}
+    with db.tx() as c:
+        c.execute("UPDATE strategies SET enabled=0 WHERE id=?", (world,))
+    assert score.candidates_frame().empty
+    assert score.save_prices() == 0

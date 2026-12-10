@@ -93,11 +93,11 @@ def test_replay_stops_for_every_swing_strategy_once_any_went_live(world):
     assert rows == [("S00", "2026-11-10"), ("S00", "2026-11-10")]  # one per strategy, nothing on 11-11
 
 
-def test_replay_ignores_non_swing_and_disabled_strategies(world):
+def test_replay_ignores_non_swing_but_keeps_switched_off_strategies(world):
     with db.tx() as c:
         add_strategy(c, "Old screen", RULE, origin="screen", exits=ONE_DAY)
         add_strategy(c, "Off", RULE, origin="swing", enabled=0, exits=ONE_DAY)
-    assert replay.replay()["strategies"] == 1
+    assert replay.replay()["strategies"] == 2  # switched off still builds its record (§22)
 
 
 def test_replayed_rows_are_counted_in_replayed_n_not_n(world):

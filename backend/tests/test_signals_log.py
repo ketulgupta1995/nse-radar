@@ -113,11 +113,11 @@ def test_levels_exit_config_and_days(world):
     assert len(days) == 1 and days[0]["as_of"] == DAYS[-1] and days[0]["logged"] == 1
 
 
-def test_disabled_strategy_logs_nothing(world):
+def test_switched_off_strategy_still_logs_its_signals(world):
     with db.tx() as c:
         c.execute("UPDATE strategies SET enabled=0 WHERE id=?", (world,))
     add_result(world, "S00", "2026-11-09")
-    assert siglog.log_signals([])["strategy"] == 0 and rows() == []
+    assert siglog.log_signals([])["strategy"] == 1 and len(rows()) == 1  # its live record keeps growing (§22)
 
 
 def test_score_carried_only_when_in_shortlist(world):
