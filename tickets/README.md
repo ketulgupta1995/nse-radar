@@ -78,7 +78,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N061 | Full history, weekly and monthly candles, 6M default | N052 (order) | sonnet → opus review | done |
 | N062 | The decision: verdict, plan, holding and past ideas | N061 | sonnet → opus review | done |
 | N063 | Decision card and the new page layout | N062 | sonnet → opus review | done |
-| N064 | Plan and trade lines on the chart, and the Layers menu | N063 | sonnet → opus review | todo |
+| N064 | Plan and trade lines on the chart, and the Layers menu | N063 | sonnet → opus review | done |
 | N065 | vs Nifty 500 and vs sector lines | N064 | sonnet → opus review | todo |
 | N066 | Screenshots on a database copy, then deploy | N061–N065 | Opus + owner | todo |
 

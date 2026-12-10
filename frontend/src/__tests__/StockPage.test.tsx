@@ -11,12 +11,19 @@ import Stock from "../pages/Stock";
 // The real module keeps its helpers (useChartView, TIMEFRAMES); only the drawing is stubbed.
 vi.mock("../components/chart/PriceChart", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../components/chart/PriceChart")>()),
-  default: ({ smc, range, interval, log, onRangeChange, onIntervalChange, onLogChange }: {
+  default: ({ smc, range, interval, log, layers, strategyKey, onRangeChange, onIntervalChange, onLogChange, onLayersChange, onStrategyPick }: {
     smc?: { trend: string } | null; range: string; interval: string; log: boolean;
+    layers?: { smc: boolean; strategy: boolean }; strategyKey?: string;
     onRangeChange: (k: string) => void; onIntervalChange: (i: "d" | "w" | "m") => void; onLogChange: (b: boolean) => void;
+    onLayersChange?: (k: string, v: boolean) => void; onStrategyPick?: (k: string) => void;
   }) => (
     <>
       <div>chart{smc ? ` smc:${smc.trend}` : ""}</div>
+      <span data-testid="layers">{`smc:${layers?.smc ?? false} strategy:${layers?.strategy ?? false} key:${strategyKey ?? ""}`}</span>
+      <button onClick={() => onLayersChange?.("smc", true)}>turn smc on</button>
+      <button onClick={() => onLayersChange?.("strategy", true)}>turn strategy on</button>
+      <button onClick={() => onLayersChange?.("strategy", false)}>turn strategy off</button>
+      <button onClick={() => onStrategyPick?.("breakout20")}>pick breakout20</button>
       <span data-testid="view">{`${range} ${interval} ${log ? "log" : "linear"}`}</span>
       <button onClick={() => onRangeChange("5Y")}>pick 5Y</button>
       <button onClick={() => onRangeChange("Max")}>pick Max</button>
@@ -30,6 +37,7 @@ vi.mock("../components/chart/PriceChart", async (importOriginal) => ({
 beforeEach(() => {
   localStorage.removeItem("nr.smc");
   localStorage.removeItem("nr.strategy");
+  localStorage.removeItem("nr.layers.strategy");
   localStorage.removeItem("nr.chartRange");
 });
 
@@ -111,15 +119,14 @@ test("no classification chips when it is null", async () => {
   expect(screen.queryByTestId("classification")).toBeNull();
 });
 
-test("Smart money toggle is off by default, then fetches once and passes smc to the chart", async () => {
+test("Smart money is off by default, then fetches once and passes smc to the chart", async () => {
   page();
   await screen.findByText("TCS");
   const get = api.get as unknown as ReturnType<typeof vi.fn>;
   const smcCalls = () => get.mock.calls.filter((c) => String(c[0]).endsWith("/smc")).length;
   expect(smcCalls()).toBe(0);
-  const btn = screen.getByRole("button", { name: "Smart money" });
-  expect(btn.getAttribute("aria-pressed")).toBe("false");
-  fireEvent.click(btn);
+  expect(screen.getByTestId("layers").textContent).toContain("smc:false");
+  fireEvent.click(screen.getByRole("button", { name: "turn smc on" }));
   expect(await screen.findByText("chart smc:up")).toBeTruthy();
   expect(smcCalls()).toBe(1);
   expect(localStorage.getItem("nr.smc")).toBe("1");
@@ -131,14 +138,16 @@ test("choosing a strategy fetches its trades, shows the summary and is remembere
   const get = api.get as unknown as ReturnType<typeof vi.fn>;
   const calls = () => get.mock.calls.filter((c) => String(c[0]).includes("/strategy-trades"));
   expect(calls().length).toBe(0);
-  fireEvent.change(await screen.findByRole("combobox", { name: /Strategy/ }), { target: { value: "breakout20" } });
+  fireEvent.click(screen.getByRole("button", { name: "pick breakout20" }));
+  expect(calls().length).toBe(0); // picked but switched off: nothing fetched yet
+  fireEvent.click(screen.getByRole("button", { name: "turn strategy on" }));
   const results = await screen.findByLabelText("Strategy results");
   expect(calls().map((c) => c[0])).toEqual(["/prices/TCS/strategy-trades?preset=breakout20"]);
   expect(results.textContent).toContain("Win rate");
   expect(results.textContent).toContain("57%");
   expect(results.textContent).toContain("Not investment advice");
-  expect(localStorage.getItem("nr.strategy")).toBe("breakout20");
-  fireEvent.change(screen.getByRole("combobox", { name: /Strategy/ }), { target: { value: "" } });
+  expect(localStorage.getItem("nr.strategy")).toBeNull(); // the pick is not remembered
+  fireEvent.click(screen.getByRole("button", { name: "turn strategy off" }));
   expect(screen.queryByLabelText("Strategy results")).toBeNull();
 });
 
@@ -156,7 +165,8 @@ test("the strategy summary shows a trade still open and a fresh buy signal", asy
       : base(p),
   );
   page();
-  fireEvent.change(await screen.findByRole("combobox", { name: /Strategy/ }), { target: { value: "breakout20" } });
+  fireEvent.click(await screen.findByRole("button", { name: "pick breakout20" }));
+  fireEvent.click(screen.getByRole("button", { name: "turn strategy on" }));
   expect((await screen.findByTestId("strategy-open")).textContent).toContain("bought on 2026-10-01");
   expect(screen.getByTestId("strategy-signal").textContent).toContain("close of 2026-11-06");
 });
@@ -204,6 +214,13 @@ test("the decision card sits beside the chart, not inside it", async () => {
   expect(within(card).getByRole("button", { name: "Add to My trades" })).toBeTruthy();
   expect(card.contains(screen.getByText("chart"))).toBe(false);
   expect(screen.queryByLabelText("Summary")).toBeNull(); // SummaryStrip is gone from this page
+});
+
+test("the page and the decision card share one decision request", async () => {
+  page();
+  await screen.findByText("In buy zone");
+  const get = api.get as unknown as ReturnType<typeof vi.fn>;
+  expect(get.mock.calls.filter(([p]) => String(p).startsWith("/symbols/TCS/decision"))).toHaveLength(1);
 });
 
 test("the decision card's Watch button for a non-buy verdict is in the page", async () => {

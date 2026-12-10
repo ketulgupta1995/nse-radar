@@ -1,8 +1,9 @@
 import { keepPreviousData } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import type { FundField, Fundamentals, IndicatorDef, Position, PriceSeries, SmcRead, SourceInfo, Strategy, StrategyTrades, SymbolInfo } from "../api/types";
-import IndicatorPicker, { loadSelection, saveSelection } from "../components/chart/IndicatorPicker";
+import type { Decision, FundField, Fundamentals, IndicatorDef, PastIdea, Position, PriceSeries, SmcRead, SourceInfo, Strategy, StrategyTrades, SymbolInfo } from "../api/types";
+import { loadSelection, saveSelection } from "../components/chart/IndicatorPicker";
+import { autoStrategy, useLayers } from "../components/chart/LayersMenu";
 import PriceChart, { TIMEFRAMES, useChartView } from "../components/chart/PriceChart";
 import AskClaude from "../components/ai/AskClaude";
 import Markdown from "../components/ai/Markdown";
@@ -18,14 +19,13 @@ import ResearchNote from "../components/stock/ResearchNote";
 import QuarterlyTable from "../components/stock/QuarterlyTable";
 import ShareholdingMini from "../components/stock/ShareholdingMini";
 import { DISCLAIMER } from "../components/stock/SummaryStrip";
-import DecisionCard from "../components/stock/DecisionCard";
+import DecisionCard, { decisionPath } from "../components/stock/DecisionCard";
 import WatchlistToggle from "../components/WatchlistToggle";
 import ResultsBadge from "../components/ResultsBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Select } from "@/components/ui/select";
 import { SidePanel } from "@/components/ui/side-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -36,39 +36,6 @@ import { MoreHorizontal, Sparkles } from "lucide-react";
 /** "Max" asks from the first stored bar (2010). */
 const MAX_START = "2010-01-01";
 const INTERVAL_DAYS = 365; // the default fetch: one year of daily bars, shared by 1M to 1Y
-
-const SMC_KEY = "nr.smc";
-
-function loadSmcOn(): boolean {
-  try {
-    return localStorage.getItem(SMC_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-const SMC_HELP =
-  "BOS (break of structure): price closes beyond the last swing high or low in the direction of the trend. " +
-  "CHoCH (change of character): the first such break against the trend, an early hint it may be turning. " +
-  "Order block: the last opposite-coloured candle before a strong move, where big buyers or sellers may have acted. " +
-  "Fair-value gap: a hole left between candles when price jumped, which price often returns to fill. " +
-  "Sweep: price pokes past a recent high or low, then closes back inside, as if stops were grabbed. " +
-  "HH, HL, LH, LL label each swing as a higher or lower high or low than the one before.";
-
-const STRATEGY_KEY = "nr.strategy";
-
-function loadStrategy(): string {
-  try {
-    return localStorage.getItem(STRATEGY_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-const STRATEGY_HELP =
-  "Pick a strategy to see every trade it would have taken on this stock in the past: a Buy arrow when it would have bought, " +
-  "a Sell arrow when it would have sold, and for each trade a green box up to its profit target and a red box down to its stop-loss, with the result at the right edge. " +
-  "Simple view shows the boxes for the latest trade only; switch to Detailed to see them on every trade.";
 
 function startFor(days: number): string {
   const d = new Date();
@@ -151,11 +118,13 @@ export default function Stock() {
   }, [wantsAsk]);
   const view = useChartView();
   const { range, interval } = view;
-  const [smcOn, setSmcOn] = useState(loadSmcOn);
-  const [strategy, setStrategy] = useState(loadStrategy);
+  const { layers, set: setLayer, strategyPick, pickStrategy } = useLayers(symbol);
   const phone = useIsPhone();
   const [menu, setMenu] = useState(false);
   const [selectedIdeaId, setSelectedIdeaId] = useState<number | null>(null);
+  // the card's "Also flagged by" switch, kept per stock so another stock starts on its default decision
+  const [cardStrategy, setCardStrategy] = useState<{ sym: string; id: number | null }>({ sym: symbol, id: null });
+  const decisionStrategy = cardStrategy.sym === symbol ? cardStrategy.id : null;
   // The laptop header wraps on narrow widths, so the decision card's sticky offset follows its measured height.
   const [headerEl, setHeaderEl] = useState<HTMLElement | null>(null);
   const [headerH, setHeaderH] = useState(96);
@@ -190,27 +159,14 @@ export default function Stock() {
   });
   const series = seriesQ.data ?? null;
   const chartError = seriesQ.error?.message ?? null;
-  const smc = useApi<SmcRead>(smcOn ? `/prices/${sym}/smc` : null).data ?? null;
+  const smc = useApi<SmcRead>(layers.smc ? `/prices/${sym}/smc` : null).data ?? null;
   const presets = useApi<Strategy[]>("/strategies").data ?? [];
-  const strat = useApi<StrategyTrades>(strategy ? `/prices/${sym}/strategy-trades?preset=${encodeURIComponent(strategy)}` : null).data ?? null;
-
-  const pickStrategy = (key: string) => {
-    setStrategy(key);
-    try {
-      localStorage.setItem(STRATEGY_KEY, key);
-    } catch {
-      /* private mode: the choice just isn't remembered */
-    }
-  };
-
-  const toggleSmc = (on: boolean) => {
-    setSmcOn(on);
-    try {
-      localStorage.setItem(SMC_KEY, on ? "1" : "0");
-    } catch {
-      /* private mode: the choice just isn't remembered */
-    }
-  };
+  // the same query as the decision card (same key, one request); the chart plans from the card's strategy
+  const decisionData = useApi<Decision>(decisionPath(symbol, decisionStrategy)).data ?? null;
+  const selectedIdea: PastIdea | null = decisionData?.past.rows.find((r) => r.signal_id === selectedIdeaId) ?? null;
+  // the strategy for "Strategy trades": the picked one, else the one that leads this stock's decision
+  const strategy = strategyPick ?? autoStrategy(presets, decisionData);
+  const strat = useApi<StrategyTrades>(layers.strategy && strategy ? `/prices/${sym}/strategy-trades?preset=${encodeURIComponent(strategy)}` : null).data ?? null;
 
   const changeActive = (v: string[]) => {
     setActive(v);
@@ -241,32 +197,17 @@ export default function Stock() {
   );
   const chartCard = (
     <Card>
-      <IndicatorPicker catalogue={catalogue} value={active} onChange={changeActive} />
-      <div className="mt-2 flex items-center">
-        <Button variant={smcOn ? "default" : "outline"} size="sm" aria-pressed={smcOn} onClick={() => toggleSmc(!smcOn)}>
-          Smart money
-        </Button>
-        <Explain text={SMC_HELP} />
-        <label className="ml-4 flex items-center gap-1 text-sm">
-          Strategy
-          <Select value={strategy} onChange={(e) => pickStrategy(e.target.value)}>
-            <option value="">None</option>
-            {presets.map((p) => (
-              <option key={p.key} value={p.key}>{p.name}</option>
-            ))}
-          </Select>
-        </label>
-        <Explain text={STRATEGY_HELP} />
-      </div>
       {chartError && <p className="neg">{chartError}</p>}
       {!series && !chartError && <Skeleton className="mt-2 h-80" />}
       {series && series.bars.length > 0 && (
         <PriceChart
-          data={series} active={active} catalogue={catalogue} smc={smcOn ? smc : null} trades={strat?.trades} signal={strat?.signal}
+          data={series} active={active} catalogue={catalogue} smc={smc} trades={strat?.trades} signal={strat?.signal}
           range={range} onRangeChange={view.pickRange} interval={interval} onIntervalChange={view.pickInterval} log={view.log} onLogChange={view.setLog}
+          layers={layers} onLayersChange={setLayer} decision={decisionData} selectedIdea={selectedIdea}
+          strategies={presets} strategyKey={strategy} onStrategyPick={pickStrategy} onActiveChange={changeActive}
         />
       )}
-      {strategy && strat && <StrategySummary data={strat} />}
+      {layers.strategy && strat && <StrategySummary data={strat} />}
       {series && series.bars.length === 0 && <EmptyState title="No prices for this stock yet." className="mt-2" />}
     </Card>
   );
@@ -320,6 +261,8 @@ export default function Stock() {
       selectedIdeaId={selectedIdeaId}
       onSelectIdea={setSelectedIdeaId}
       onClosePosition={() => setDialog("exit")}
+      strategyId={decisionStrategy}
+      onStrategyChange={(id) => setCardStrategy({ sym: symbol, id })}
     />
   );
   const phoneHeader = (

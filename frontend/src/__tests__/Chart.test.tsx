@@ -1,13 +1,16 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { PriceSeries } from "../api/types";
+import type { Decision, IndicatorDef, PastIdea, PriceSeries, Strategy } from "../api/types";
 import PriceChart, { pickZones, rangeFrom, useChartView } from "../components/chart/PriceChart";
+import { DEFAULT_LAYERS, countOn } from "../components/chart/LayersMenu";
 import { TradeBoxesPrimitive } from "../components/chart/tradeBoxes";
+import { TradeLinesPrimitive } from "../components/chart/tradeLines";
 import { chartColors } from "../lib/chartTheme";
 // A stand-in for lightweight-charts: records calls so the toolbar and legend can be checked without a canvas.
 const h = vi.hoisted(() => ({
-  primitives: [] as { trades: { entry_date: string }[] }[],
+  primitives: [] as object[],
+  priceLines: [] as number[],
   setVisibleLogicalRange: vi.fn(),
   series: [] as object[],
   markers: [] as { time: string }[][],
@@ -18,6 +21,7 @@ vi.mock("lightweight-charts", () => ({
   CandlestickSeries: "candles",
   HistogramSeries: "hist",
   LineSeries: "line",
+  LineStyle: { Solid: 0, Dotted: 1, Dashed: 2 },
   PriceScaleMode: { Normal: 0, Logarithmic: 1 },
   createSeriesMarkers: (_s: unknown, m: { time: string }[]) => {
     h.markers.push(m);
@@ -29,7 +33,9 @@ vi.mock("lightweight-charts", () => ({
       const s = {
         setData: () => undefined,
         priceScale: () => ({ applyOptions: () => undefined }),
-        attachPrimitive: (p: { trades: { entry_date: string }[] }) => h.primitives.push(p),
+        attachPrimitive: (p: object) => h.primitives.push(p),
+        detachPrimitive: () => undefined,
+        createPriceLine: (o: { price: number }) => h.priceLines.push(o.price),
       };
       h.series.push(s);
       return s;
@@ -37,6 +43,7 @@ vi.mock("lightweight-charts", () => ({
     timeScale: () => ({
       subscribeVisibleLogicalRangeChange: () => undefined,
       setVisibleLogicalRange: h.setVisibleLogicalRange,
+      getVisibleLogicalRange: () => null,
     }),
     subscribeCrosshairMove: (fn: (p: unknown) => void) => {
       h.crosshair = fn;
@@ -47,9 +54,15 @@ vi.mock("lightweight-charts", () => ({
   },
 }));
 
+/** The boxes primitive for strategy trades (the other one is the trade lines). */
+const boxes = () => h.primitives.filter((p): p is TradeBoxesPrimitive => p instanceof TradeBoxesPrimitive);
+const lines = () => h.primitives.filter((p): p is TradeLinesPrimitive => p instanceof TradeLinesPrimitive);
+/** Opens the Layers popover on the laptop. */
+const openLayers = () => fireEvent.click(screen.getByRole("button", { name: /^Layers:/ }));
+
 beforeEach(() => {
-  localStorage.removeItem("nr.chartDetail");
-  localStorage.removeItem("nr.chartRange");
+  localStorage.clear();
+  h.priceLines.length = 0;
   h.chartOpts.length = 0;
   h.series.length = 0;
   h.primitives.length = 0;
@@ -157,7 +170,7 @@ test("legend shows the last bar, then the hovered bar", () => {
   expect(screen.getByTestId("legend").textContent).toContain("C 6.00");
 });
 
-test("smart-money layers add zone lines and markers", () => {
+test("smart-money layer adds zone lines and markers", () => {
   const smc = {
     swings: [{ t: "2026-10-01", price: 4, kind: "high", label: "HH" }],
     events: [{ t: "2026-11-06", kind: "BOS", dir: "up", level: 4 }],
@@ -170,6 +183,7 @@ test("smart-money layers add zone lines and markers", () => {
   const plain = h.series.length;
   cleanup();
   h.series.length = 0;
+  localStorage.setItem("nr.smc", "1");
   render(<PriceChart data={data} active={[]} catalogue={[]} smc={smc as never} />);
   // simple (default): both zones sit below the close of 6, so only the nearest support is drawn; no HH or BOS labels
   expect(h.series.length - plain).toBe(2);
@@ -178,6 +192,7 @@ test("smart-money layers add zone lines and markers", () => {
   expect(screen.getByLabelText("Chart key").textContent).toContain("Support");
   h.series.length = 0;
   h.markers.length = 0;
+  openLayers();
   fireEvent.click(screen.getByRole("button", { name: "Detailed" }));
   expect(h.series.length - plain).toBe(4); // two zones, a top and a bottom line each
   expect(h.markers[h.markers.length - 1].map((x) => (x as { text?: string }).text)).toEqual(["HH", "BOS"]);
@@ -203,13 +218,16 @@ test("strategy trades add entry and exit markers, merged in time order with the 
   const plain = h.series.length;
   cleanup();
   h.series.length = 0;
+  localStorage.setItem("nr.smc", "1");
+  localStorage.setItem("nr.layers.strategy", "1");
   render(<PriceChart data={data} active={[]} catalogue={[]} smc={smc as never} trades={trades} />);
   expect(h.series.length - plain).toBe(0); // no dashed lines any more: the boxes are one primitive
-  expect(h.primitives).toHaveLength(1);
-  expect(h.primitives[0].trades.map((t) => t.entry_date)).toEqual(["2026-10-01"]);
+  expect(boxes()).toHaveLength(1);
+  expect(boxes()[0].trades.map((t) => t.entry_date)).toEqual(["2026-10-01"]);
   // simple mode: the BOS is hidden, the exit reads "Sell"
   let m = h.markers[h.markers.length - 1];
   expect(m.map((x) => (x as { text?: string }).text)).toEqual(["Buy", "Sell"]);
+  openLayers();
   fireEvent.click(screen.getByRole("button", { name: "Detailed" }));
   m = h.markers[h.markers.length - 1];
   expect(m.map((x) => x.time)).toEqual(["2026-10-01", "2026-10-01", "2026-11-06"]);
@@ -222,11 +240,13 @@ test("simple mode boxes the latest trade only, detailed boxes every trade", () =
     { entry_date: "2025-01-02", entry: 1, exit_date: "2026-10-01", exit: 4, reason: "target", stop: 1, target: 4, pnl_pct: 3, days: 1 },
     { entry_date: "2026-11-06", entry: 5, exit_date: "2026-11-07", exit: 7, reason: "target", stop: 4, target: 7, pnl_pct: 2, days: 1 },
   ];
+  localStorage.setItem("nr.layers.strategy", "1");
   render(<PriceChart data={more} active={[]} catalogue={[]} trades={trades} />);
-  expect(h.primitives.map((p) => p.trades.map((t) => t.entry_date))).toEqual([["2026-11-06"]]);
+  expect(boxes().map((p) => p.trades.map((t) => t.entry_date))).toEqual([["2026-11-06"]]);
   h.primitives.length = 0;
+  openLayers();
   fireEvent.click(screen.getByRole("button", { name: "Detailed" }));
-  expect(h.primitives.map((p) => p.trades.map((t) => t.entry_date))).toEqual([["2025-01-02", "2026-11-06"]]);
+  expect(boxes().map((p) => p.trades.map((t) => t.entry_date))).toEqual([["2025-01-02", "2026-11-06"]]);
   expect(screen.getByLabelText("Chart key").textContent).toContain("green box");
 });
 
@@ -234,10 +254,11 @@ test("an open trade gets a buy arrow but no sell, and a fresh signal marks the l
   const trades = [
     { entry_date: "2026-10-01", entry: 3, exit_date: "2026-11-06", exit: 5, reason: "still open", stop: 2, target: 6, pnl_pct: 4.2, days: 1, open: true },
   ];
+  localStorage.setItem("nr.layers.strategy", "1");
   render(<PriceChart data={data} active={[]} catalogue={[]} trades={trades} />);
   let m = h.markers[h.markers.length - 1];
   expect(m.map((x) => (x as { text?: string }).text)).toEqual(["Buy"]);
-  expect(h.primitives[0].trades.map((t) => t.entry_date)).toEqual(["2026-10-01"]);
+  expect(boxes()[0].trades.map((t) => t.entry_date)).toEqual(["2026-10-01"]);
   let keyText = screen.getByLabelText("Chart key").textContent ?? "";
   expect(keyText).toContain("still in a trade");
   expect(keyText).not.toContain("Sell");
@@ -247,7 +268,6 @@ test("an open trade gets a buy arrow but no sell, and a fresh signal marks the l
   expect(m.map((x) => [x.time, (x as { text?: string }).text])).toEqual([["2026-11-06", "Buy signal"]]);
   keyText = screen.getByLabelText("Chart key").textContent ?? "";
   expect(keyText).toContain("next day's open");
-  expect(screen.getByRole("button", { name: "Detailed" })).toBeTruthy();
 });
 
 test("the mini chart has no toolbar or key and starts at 6 months", () => {
@@ -272,4 +292,123 @@ test("the boxes primitive draws a green and a red box and the result at the exit
   renderer.draw({ useBitmapCoordinateSpace: (fn: (s: unknown) => void) => fn({ context: ctx, horizontalPixelRatio: 1, verticalPixelRatio: 1 }) });
   expect(fills).toEqual(["#0f08", "#f008"]);
   expect(texts).toEqual(["+40.0%"]);
+});
+
+/** A buy-zone idea on the chart's bars: entry 5, stop 4, target 7, flagged 1 Oct; one closed past idea 2 Jan to 1 Oct. */
+function idea(): Decision {
+  return {
+    symbol: "X", as_of: "2026-11-06", close: 6, atr14: 1, mode: "idea",
+    verdict: { key: "buy_zone", title: "Buy zone", reason: "" },
+    strategy: { id: 2, name: "Beta", live: { closed: 0, up_pct: null, avg_excess_pct: null, since: null } },
+    plan: { signal_id: 9, flagged: "2026-10-01", entry: 5, stop: 4, target: 7, atr: 1, risk_inr: 1, risk_pct: 1, rr: 2, max_hold_days: 20 },
+    also: [], position: null,
+    past: {
+      summary: { n: 1, closed: 1, beat: 1, avg_excess_pct: 1 },
+      rows: [{
+        signal_id: 7, strategy_id: 2, strategy_name: "Beta", as_of: "2025-01-02", entry_date: "2025-01-02", exit_date: "2026-10-01",
+        status: "closed", exit_reason: "target", days_held: 3, excess_pct: 2,
+      }],
+    },
+  } as unknown as Decision;
+}
+
+const strategies = [
+  { id: 1, key: "alpha", name: "Alpha", enabled: true },
+  { id: 2, key: "beta", name: "Beta", enabled: true },
+  { id: 3, key: "gamma", name: "Gamma", enabled: false },
+] as unknown as Strategy[];
+
+const pressedNow = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
+
+test("Layers defaults: plan lines, past ideas and corporate actions on, the rest off", () => {
+  render(<PriceChart data={data} active={[]} catalogue={[]} />);
+  expect(screen.getByRole("button", { name: "Layers: 3 on" })).toBeTruthy();
+  openLayers();
+  for (const [name, on] of [
+    ["Plan lines", true], ["Past ideas", true], ["Strategy trades", false], ["vs Nifty 500", false],
+    ["vs sector", false], ["Smart money", false], ["Corporate actions", true],
+  ] as const)
+    expect(pressedNow(name)).toBe(on);
+  expect(pressedNow("Simple")).toBe(true);
+  expect(DEFAULT_LAYERS.plan && DEFAULT_LAYERS.past && DEFAULT_LAYERS.corp).toBe(true);
+  expect(countOn(DEFAULT_LAYERS, 2)).toBe(4);
+});
+
+test("the Layers button counts what is on, and choices are remembered", () => {
+  render(<PriceChart data={data} active={[]} catalogue={[]} />);
+  openLayers();
+  fireEvent.click(screen.getByRole("button", { name: "Smart money" }));
+  expect(localStorage.getItem("nr.smc")).toBe("1");
+  expect(screen.getByRole("button", { name: "Layers: 4 on" })).toBeTruthy();
+  cleanup();
+  render(<PriceChart data={data} active={[]} catalogue={[]} />);
+  expect(screen.getByRole("button", { name: "Layers: 4 on" })).toBeTruthy();
+  openLayers();
+  expect(pressedNow("Smart money")).toBe(true);
+});
+
+test("Strategy trades picks the leading strategy, else the first one on; switched-off ones wait behind a toggle", () => {
+  render(<PriceChart data={data} active={[]} catalogue={[]} strategies={strategies} decision={idea()} />);
+  openLayers();
+  const picker = () => screen.getByRole("combobox", { name: "Strategy for trades" }) as HTMLSelectElement;
+  expect(picker().value).toBe("beta");
+  expect(screen.queryByRole("option", { name: "Gamma" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show switched-off" }));
+  expect(screen.getByRole("option", { name: "Gamma" })).toBeTruthy();
+  fireEvent.change(picker(), { target: { value: "alpha" } });
+  expect(picker().value).toBe("alpha");
+  expect(localStorage.getItem("nr.strategy")).toBeNull(); // the pick is not remembered
+  cleanup();
+  render(<PriceChart data={data} active={[]} catalogue={[]} strategies={strategies} />);
+  openLayers();
+  expect((screen.getByRole("combobox", { name: "Strategy for trades" }) as HTMLSelectElement).value).toBe("alpha");
+});
+
+test("plan lines are price lines, with tags for entry, stop, target and now", () => {
+  render(<PriceChart data={data} active={[]} catalogue={[]} decision={idea()} />);
+  expect(h.priceLines).toEqual([5, 4, 7]);
+  expect(lines().at(-1)?.state.tags.map((t) => t.text)).toEqual(["Entry 5.00", "Stop 4.00", "Target 7.00", "Now 6.00"]);
+  expect(lines().at(-1)?.state.lines.map((l) => l.label)).toEqual(["Today's idea · flagged 1 Oct"]);
+});
+
+test("selecting a past idea fades today's idea line and draws its in and out lines", () => {
+  const d = idea();
+  const none: string[] = [];
+  const cat: IndicatorDef[] = [];
+  const { rerender } = render(<PriceChart data={data} active={none} catalogue={cat} decision={d} />);
+  const todays = () => lines().at(-1)?.state.lines.find((l) => l.label.startsWith("Today's idea"));
+  expect(todays()?.alpha).toBe(1);
+  const built = h.chartOpts.length;
+  const prims = h.primitives.length;
+  h.setVisibleLogicalRange.mockClear();
+  rerender(<PriceChart data={data} active={none} catalogue={cat} decision={d} selectedIdea={d.past.rows[0] as PastIdea} />);
+  expect(todays()?.alpha).toBe(0.4);
+  // updated in place: no new chart or primitive, and the selection is scrolled into view
+  expect(h.chartOpts.length).toBe(built);
+  expect(h.primitives.length).toBe(prims);
+  expect(h.setVisibleLogicalRange).toHaveBeenCalledTimes(1);
+  const labels = lines().at(-1)?.state.lines.map((l) => l.label) ?? [];
+  expect(labels).toEqual(expect.arrayContaining(["Past idea · in 2 Jan", "Past idea · out 1 Oct"]));
+  expect(lines().at(-1)?.state.spans).toHaveLength(1);
+});
+
+test("past ideas are grey arrows with no result colours: buy under the entry, sell over the exit", () => {
+  render(<PriceChart data={data} active={[]} catalogue={[]} decision={idea()} />);
+  const m = h.markers[h.markers.length - 1];
+  const past = m.filter((x) => (x as { color?: string }).color === "#98a1b3" || (x as { color?: string }).color === "#626b7c");
+  expect(past.map((x) => [x.time, (x as { shape?: string }).shape])).toEqual([["2025-01-02", "arrowUp"], ["2026-10-01", "arrowDown"]]);
+  expect(lines().at(-1)?.state.joins).toHaveLength(1);
+});
+
+test("weekly candles snap a mid-week trade date to its week's bar; daily candles drop it", () => {
+  localStorage.setItem("nr.layers.strategy", "1");
+  const trades = [{ entry_date: "2026-10-04", entry: 3, exit_date: "2026-11-08", exit: 5, reason: "target", stop: 2, target: 5, pnl_pct: 4, days: 1 }];
+  render(<PriceChart data={data} active={[]} catalogue={[]} trades={trades} interval="w" />);
+  const m = h.markers[h.markers.length - 1];
+  expect(m.map((x) => [x.time, (x as { text?: string }).text])).toEqual([["2026-10-01", "Buy"], ["2026-11-06", "Sell"]]);
+  expect(boxes()[0].trades.map((t) => [t.entry_date, t.exit_date])).toEqual([["2026-10-01", "2026-11-06"]]);
+  cleanup();
+  h.markers.length = 0;
+  render(<PriceChart data={data} active={[]} catalogue={[]} trades={trades} />);
+  expect(h.markers.length).toBe(0);
 });

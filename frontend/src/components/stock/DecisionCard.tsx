@@ -25,6 +25,14 @@ interface Props {
   onSelectIdea: (id: number | null) => void;
   /** Holding mode's "Close position" button opens the exit checklist on the page. */
   onClosePosition: () => void;
+  /** The strategy picked under "Also flagged by" (null = the default), lifted so the chart plans from the same decision. */
+  strategyId?: number | null;
+  onStrategyChange?: (id: number | null) => void;
+}
+
+/** The decision query's path; the page and the card use the same one, so they share one request (TanStack Query key). */
+export function decisionPath(sym: string, strategyId: number | null = null): string {
+  return `/symbols/${encodeURIComponent(sym)}/decision${strategyId != null ? `?strategy=${strategyId}` : ""}`;
 }
 
 /** Verdict title colours (SPEC §23.3). */
@@ -124,14 +132,14 @@ function PastRow({ r, selected, onPick }: { r: PastIdea; selected: boolean; onPi
   );
 }
 
-export default function DecisionCard({ sym, inWatchlist, selectedIdeaId, onSelectIdea, onClosePosition }: Props) {
-  const [strategyId, setStrategyId] = useState<number | null>(null);
+export default function DecisionCard({ sym, inWatchlist, selectedIdeaId, onSelectIdea, onClosePosition, strategyId: idProp, onStrategyChange }: Props) {
+  const [ownId, setOwnId] = useState<number | null>(null);
+  const strategyId = idProp !== undefined ? idProp : ownId;
+  const setStrategyId = onStrategyChange ?? setOwnId;
   const [showAll, setShowAll] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const phone = useIsPhone();
-  const encoded = encodeURIComponent(sym);
-  const path = `/symbols/${encoded}/decision${strategyId != null ? `?strategy=${strategyId}` : ""}`;
-  const { data: d, isLoading, error } = useApi<Decision>(path);
+  const { data: d, isLoading, error } = useApi<Decision>(decisionPath(sym, strategyId));
 
   if (isLoading) return <Skeleton className="h-72" aria-label="Loading decision" />;
   if (error || !d) return <p className="text-sm text-muted-foreground">Could not load the decision for {sym}.</p>;

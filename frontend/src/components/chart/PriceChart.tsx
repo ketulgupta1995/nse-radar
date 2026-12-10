@@ -2,18 +2,21 @@ import {
   CandlestickSeries,
   HistogramSeries,
   LineSeries,
+  LineStyle,
   PriceScaleMode,
   createChart,
   createSeriesMarkers,
 } from "lightweight-charts";
-import type { IChartApi, SeriesMarker, Time } from "lightweight-charts";
+import type { AutoscaleInfo, IChartApi, SeriesMarker, Time } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
-import type { BuySignal, IndicatorDef, PriceSeries, SmcRead, SmcZone, StrategyTrade } from "../../api/types";
+import type { BuySignal, Decision, IndicatorDef, PastIdea, PriceSeries, SmcRead, SmcZone, Strategy, StrategyTrade } from "../../api/types";
 import { Button } from "@/components/ui/button";
 import { chartColors, useThemeVersion, withAlpha } from "@/lib/chartTheme";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { chipLabel } from "./IndicatorPicker";
+import LayersMenu, { autoStrategy, useLayers, type Detail, type Layers } from "./LayersMenu";
 import { TradeBoxesPrimitive } from "./tradeBoxes";
+import { TradeLinesPrimitive, snapToBar, type TradeLinesState } from "./tradeLines";
 
 const PALETTE = ["#e6a23c", "#7b61ff", "#16a085", "#d6336c", "#2a9df4", "#8d6e63"];
 
@@ -34,11 +37,23 @@ interface Props {
   onIntervalChange?: (i: Interval) => void;
   log?: boolean;
   onLogChange?: (on: boolean) => void;
+  /** Layers state, owned by the page. Without it the chart keeps its own (remembered) choices. */
+  layers?: Layers;
+  onLayersChange?: <K extends keyof Layers>(k: K, v: Layers[K]) => void;
+  /** The stock's decision (plan, holding, past ideas) and the past idea picked on the card. */
+  decision?: Decision | null;
+  selectedIdea?: PastIdea | null;
+  /** Strategies for the Strategy trades picker; `strategyKey` is the one in use ("" for none). */
+  strategies?: Strategy[];
+  strategyKey?: string;
+  onStrategyPick?: (key: string) => void;
+  onActiveChange?: (v: string[]) => void;
 }
 
 /** Candle interval: daily, weekly or monthly bars (SPEC §23.4). */
 export type Interval = "d" | "w" | "m";
 export const INTERVALS: [Interval, string][] = [["d", "D"], ["w", "W"], ["m", "M"]];
+export type { Detail };
 
 /** Empty space right of the last candle (4% of the bars shown, at least 4), so a label on it ("Buy signal") is not cut off. */
 const rightPad = (shown: number) => Math.max(4, Math.round(shown * 0.04));
@@ -108,20 +123,11 @@ interface Legend {
 }
 
 const fmt = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** "8 Dec" for a bar date. */
+const fmtDay = (t: string) => new Date(`${t}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 function markerFor(subject: string): { text: string } {
   return { text: /bonus/i.test(subject) ? "B" : "S" };
-}
-
-export type Detail = "simple" | "detailed";
-const DETAIL_KEY = "nr.chartDetail";
-
-function loadDetail(): Detail {
-  try {
-    return localStorage.getItem(DETAIL_KEY) === "detailed" ? "detailed" : "simple";
-  } catch {
-    return "simple";
-  }
 }
 
 /** One line of the plain-language key under the chart. */
@@ -149,21 +155,46 @@ export function pickZones(zones: SmcZone[], close: number, detail: Detail): { zo
   ];
 }
 
+/** The plan to draw: the idea's entry, stop and target, or the position's buy, stop and target when holding. */
+export function planView(d: Decision | null | undefined): { entry: number | null; stop: number | null; target: number | null; from: string; holding: boolean } | null {
+  if (!d) return null;
+  if (d.mode === "holding" && d.position)
+    return { entry: d.position.entry_price, stop: d.position.stop, target: d.position.target, from: d.position.entry_date, holding: true };
+  if (d.mode === "idea" && d.plan)
+    return { entry: d.plan.entry, stop: d.plan.stop, target: d.plan.target, from: d.plan.flagged, holding: false };
+  return null;
+}
+
+const noop = () => undefined;
+
 export default function PriceChart({
   data, active, catalogue, smc, trades, signal, mini,
-  range = "6M", onRangeChange = () => undefined, interval = "d", onIntervalChange = () => undefined,
-  log = false, onLogChange = () => undefined,
+  range = "6M", onRangeChange = noop, interval = "d", onIntervalChange = noop,
+  log = false, onLogChange = noop,
+  layers: layersProp, onLayersChange, decision = null, selectedIdea = null,
+  strategies = [], strategyKey: keyProp, onStrategyPick, onActiveChange = noop,
 }: Props) {
   const mainRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const rangeRef = useRef(range);
   rangeRef.current = range;
+  // the trade lines primitive and its state without the picked past idea; a pick only updates the primitive
+  const linesRef = useRef<{ prim: TradeLinesPrimitive; base: TradeLinesState } | null>(null);
+  const selectedRef = useRef(selectedIdea);
+  selectedRef.current = selectedIdea;
   const [legend, setLegend] = useState<Legend | null>(null);
-  const [detail, setDetail] = useState<Detail>(loadDetail);
   const [keyItems, setKeyItems] = useState<KeyItem[]>([]);
   const theme = useThemeVersion();
   const phone = useIsPhone();
+  const own = useLayers(data.symbol);
+  const L = layersProp ?? own.layers;
+  const setL = onLayersChange ?? own.set;
+  const strategyPick = keyProp ?? own.strategyPick ?? autoStrategy(strategies, decision);
+  const pickStrategy = onStrategyPick ?? own.pickStrategy;
+  // the overlays only draw while their layer is on
+  const smcOn = L.smc ? smc : null;
+  const tradesOn = L.strategy ? trades : undefined;
 
   const applyRange = (chart: IChartApi, key: string) => {
     const days = TIMEFRAMES.find(([k]) => k === key)?.[1] ?? null;
@@ -171,6 +202,34 @@ export default function PriceChart({
     const first = from === null ? 0 : Math.max(0, data.bars.findIndex((b) => b.t === from));
     const last = data.bars.length - 1;
     chart.timeScale().setVisibleLogicalRange({ from: first, to: last + rightPad(last - first + 1) });
+  };
+
+  /** Draws the picked past idea (in/out lines, shaded held days, today's line at 40%) and scrolls it into view, in place. */
+  const showSelection = (idea: PastIdea | null) => {
+    const chart = chartRef.current;
+    const tl = linesRef.current;
+    if (!chart || !tl) return;
+    const c = chartColors();
+    const barTimes = data.bars.map((b) => b.t);
+    const snap = (t: string) => snapToBar(t, barTimes, interval);
+    const lastT = barTimes[barTimes.length - 1];
+    const inT = idea?.entry_date ? snap(idea.entry_date) : null;
+    const outT = inT && idea?.exit_date && idea.status === "closed" ? snap(idea.exit_date) : null;
+    const lines = tl.base.lines.map((l) => (l.id === "today" ? { ...l, alpha: inT ? 0.4 : 1 } : l));
+    const spans = [...tl.base.spans];
+    if (inT) {
+      lines.push({ t: inT, label: `Past idea · in ${fmtDay(inT)}`, color: c.accent });
+      spans.push({ from: inT, to: outT ?? lastT, color: withAlpha(c.accent, 0.12) });
+      if (outT) lines.push({ t: outT, label: `Past idea · out ${fmtDay(outT)}`, color: c.accent });
+    }
+    tl.prim.setState({ ...tl.base, lines, spans });
+    if (!inT) return;
+    // scrolled into view when it is not already
+    const i1 = barTimes.indexOf(inT);
+    const i2 = barTimes.indexOf(outT ?? lastT);
+    const shown = chart.timeScale().getVisibleLogicalRange?.();
+    if (i1 >= 0 && i2 >= 0 && (!shown || i1 < shown.from || i2 > shown.to))
+      chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, i1 - 5), to: i2 + 5 });
   };
 
   useEffect(() => {
@@ -183,18 +242,36 @@ export default function PriceChart({
       grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
       crosshair: { vertLine: { color: c.crosshair }, horzLine: { color: c.crosshair } },
       // same axis width on both panes so their plot areas (and dates) line up
-      rightPriceScale: { borderColor: c.grid, minimumWidth: 80, mode: log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal },
+      rightPriceScale: { borderColor: c.grid, minimumWidth: 100, mode: log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal },
       timeScale: { borderColor: c.grid },
     };
     const pos = c.up;
     const neg = c.down;
+    const detail = L.detail;
+    const simple = detail === "simple";
 
     // phone: height is max(220px, 60% of the width); lightweight-charts' own touch pan/zoom stays on
     const mainH = () => (mini ? 220 : phone ? Math.max(220, Math.round(main.clientWidth * 0.6)) : 520);
     const subH = phone ? 100 : 140;
     const chart: IChartApi = createChart(main, { ...opts, height: mainH(), width: main.clientWidth });
+
+    // the plan (when on) joins the visible price range, so its lines are never cut off
+    const plan = L.plan ? planView(decision) : null;
+    const planPrices = [plan?.entry, plan?.stop, plan?.target].filter((p): p is number => typeof p === "number");
     const candles = chart.addSeries(CandlestickSeries, {
       upColor: c.candleUp, downColor: c.candleDown, borderVisible: false, wickUpColor: pos, wickDownColor: neg,
+      lastValueVisible: false, // the "Now" tag from the trade lines primitive replaces it
+      autoscaleInfoProvider: (base: () => AutoscaleInfo | null) => {
+        const info = base();
+        if (!info?.priceRange || planPrices.length === 0) return info;
+        return {
+          ...info,
+          priceRange: {
+            minValue: Math.min(info.priceRange.minValue, ...planPrices),
+            maxValue: Math.max(info.priceRange.maxValue, ...planPrices),
+          },
+        };
+      },
     });
     candles.setData(data.bars.map((b) => ({ time: b.t as Time, open: b.o, high: b.h, low: b.l, close: b.c })));
     const vol = chart.addSeries(HistogramSeries, { priceScaleId: "vol", priceFormat: { type: "volume" } });
@@ -251,25 +328,74 @@ export default function PriceChart({
       setLegend({ t: String(param.time), o: bar.open, h: bar.high, l: bar.low, c: bar.close, inds });
     });
 
-    const seen = new Set<string>();
-    const markers: SeriesMarker<Time>[] = data.actions
-      .filter((a) => (seen.has(a.ex_date) ? false : (seen.add(a.ex_date), true)))
-      .filter((a) => data.bars.some((b) => b.t >= a.ex_date))
-      .map((a) => ({
-        time: (data.bars.find((b) => b.t >= a.ex_date) ?? data.bars[0]).t as Time,
-        position: "aboveBar" as const,
-        shape: "arrowDown" as const,
-        color: c.accent,
-        text: markerFor(a.subject).text,
-      }));
-    const key: KeyItem[] = [];
-    const simple = detail === "simple";
-    const barDates = new Set(data.bars.map((b) => b.t));
-    const at = (t: string) => barDates.has(t);
+    // Weekly and monthly candles: a date that is not a bar date belongs to the bar of its period (the last bar on or before it).
+    const barTimes = data.bars.map((b) => b.t);
+    const snap = (t: string) => snapToBar(t, barTimes, interval);
+    const barAt = new Map(data.bars.map((b) => [b.t, b]));
     const lastBar = data.bars[data.bars.length - 1];
-    if (trades?.length) {
+    const markers: SeriesMarker<Time>[] = [];
+    const key: KeyItem[] = [];
+
+    if (L.corp) {
+      const seen = new Set<string>();
+      for (const a of data.actions) {
+        if (seen.has(a.ex_date)) continue;
+        seen.add(a.ex_date);
+        const t = data.bars.find((b) => b.t >= a.ex_date)?.t;
+        if (t !== undefined)
+          markers.push({ time: t as Time, position: "aboveBar", shape: "arrowDown", color: c.accent, text: markerFor(a.subject).text });
+      }
+    }
+
+    // Trade lines: plan, today's idea, past ideas, the picked past idea.
+    const tl: TradeLinesState = { lines: [], spans: [], bands: [], joins: [], tags: [] };
+    if (plan) {
+      const entryT = plan.from ? snap(plan.from) : null;
+      if (plan.entry !== null) candles.createPriceLine({ price: plan.entry, color: c.accent, lineWidth: 2, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: "" });
+      if (plan.stop !== null) candles.createPriceLine({ price: plan.stop, color: neg, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" });
+      if (plan.target !== null) candles.createPriceLine({ price: plan.target, color: pos, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" });
+      if (plan.entry !== null) tl.tags.push({ price: plan.entry, text: `${plan.holding ? "Your buy" : "Entry"} ${fmt(plan.entry)}`, color: c.accent });
+      if (plan.stop !== null) tl.tags.push({ price: plan.stop, text: `${plan.holding ? "Your stop" : "Stop"} ${fmt(plan.stop)}`, color: neg });
+      if (plan.target !== null) tl.tags.push({ price: plan.target, text: `Target ${fmt(plan.target)}`, color: pos });
+      if (plan.entry !== null && plan.stop !== null && entryT)
+        tl.bands.push({ from: entryT, p1: plan.entry, p2: plan.stop, color: withAlpha(neg, 0.1) });
+      if (plan.entry !== null && plan.target !== null && entryT)
+        tl.bands.push({ from: entryT, p1: plan.entry, p2: plan.target, color: withAlpha(pos, 0.07) });
+      if (entryT) {
+        const text = plan.holding ? `Bought ${fmtDay(entryT)}` : `Today's idea · flagged ${fmtDay(entryT)}`;
+        tl.lines.push({ id: "today", t: entryT, label: text, color: c.info });
+        markers.push({ time: entryT as Time, position: "belowBar", shape: "arrowUp", color: c.info, text: "" });
+        key.push({ mark: "▲ Idea", color: c.info, text: plan.holding ? "the day you bought" : "the day the idea was flagged" });
+      }
+    }
+    tl.tags.push({ price: lastBar.c, text: `Now ${fmt(lastBar.c)}`, color: c.muted });
+
+    if (L.past && decision) {
+      let any = false;
+      for (const row of decision.past.rows) {
+        const e = row.entry_date ? snap(row.entry_date) : null;
+        if (!e) continue;
+        any = true;
+        markers.push({ time: e as Time, position: "belowBar", shape: "arrowUp", color: c.muted, text: "" });
+        const x = row.status === "closed" && row.exit_date ? snap(row.exit_date) : null;
+        if (x) {
+          markers.push({ time: x as Time, position: "aboveBar", shape: "arrowDown", color: c.muted, text: "" });
+          const eb = barAt.get(e);
+          const xb = barAt.get(x);
+          if (eb && xb) tl.joins.push({ fromT: e, fromP: eb.l, toT: x, toP: xb.h, color: withAlpha(c.muted, 0.8) });
+        }
+      }
+      if (any) key.push({ mark: "▲▼ Past", color: c.muted, text: "earlier ideas: a grey ▲ where bought, a grey ▼ where sold; no result colours on the chart" });
+    }
+
+    // trades and signals on weekly or monthly candles snap to their period's bar
+    if (tradesOn?.length) {
       // entry arrow up, exit arrow down (green for a profit, red for a loss)
-      const shown = trades.filter((tr) => at(tr.entry_date) && at(tr.exit_date));
+      const shown = tradesOn.flatMap((tr) => {
+        const entry = snap(tr.entry_date);
+        const exit = snap(tr.exit_date);
+        return entry && exit ? [{ ...tr, entry_date: entry, exit_date: exit }] : [];
+      });
       for (const tr of shown) {
         markers.push({
           time: tr.entry_date as Time, position: "belowBar", shape: "arrowUp", color: c.accent, text: "Buy",
@@ -306,30 +432,41 @@ export default function PriceChart({
           text: `${simple ? "on the latest trade" : "on each trade"}: the green box runs from the buy price up to the profit target, the red box down to the stop-loss (sell to cap the loss); the % at the right edge is the result`,
         });
     }
-    if (signal && at(signal.date)) {
-      markers.push({ time: signal.date as Time, position: "belowBar", shape: "arrowUp", color: c.accent, text: "Buy signal" });
-      key.push({
-        mark: "▲ Buy signal", color: c.accent,
-        text: `the strategy's buy rule fired at the close of ${signal.date}; it would buy at the next day's open`,
-      });
+    if (signal) {
+      const s = snap(signal.date);
+      if (s) {
+        markers.push({ time: s as Time, position: "belowBar", shape: "arrowUp", color: c.accent, text: "Buy signal" });
+        key.push({
+          mark: "▲ Buy signal", color: c.accent,
+          text: `the strategy's buy rule fired at the close of ${signal.date}; it would buy at the next day's open`,
+        });
+      }
     }
-    if (smc) {
+    if (smcOn) {
+      const smcT = (t: string) => snap(t);
       if (!simple) {
-        for (const s of smc.swings)
-          if (s.label && at(s.t))
+        for (const s of smcOn.swings) {
+          const t = s.label ? smcT(s.t) : null;
+          if (t)
             markers.push({
-              time: s.t as Time, position: s.kind === "high" ? "aboveBar" : "belowBar", shape: "circle", size: 0.5,
-              color: c.muted, text: s.label,
+              time: t as Time, position: s.kind === "high" ? "aboveBar" : "belowBar", shape: "circle", size: 0.5,
+              color: c.muted, text: s.label ?? "",
             });
-        for (const w of smc.sweeps)
-          if (at(w.t))
+        }
+        for (const w of smcOn.sweeps) {
+          const t = smcT(w.t);
+          if (t)
             markers.push({
-              time: w.t as Time, position: w.side === "high" ? "aboveBar" : "belowBar", shape: "circle", size: 0.5,
+              time: t as Time, position: w.side === "high" ? "aboveBar" : "belowBar", shape: "circle", size: 0.5,
               color: c.accent, text: "sweep",
             });
+        }
       }
       // simple mode keeps only the trend changes (CHoCH), in words
-      const events = smc.events.filter((e) => at(e.t) && (!simple || e.kind === "CHoCH"));
+      const events = smcOn.events.flatMap((e) => {
+        const t = smcT(e.t);
+        return t && (!simple || e.kind === "CHoCH") ? [{ ...e, t }] : [];
+      });
       for (const e of events)
         markers.push({
           time: e.t as Time, position: e.dir === "up" ? "belowBar" : "aboveBar",
@@ -342,13 +479,13 @@ export default function PriceChart({
             ? { mark: "▲▼ Trend turning", color: c.success, text: "price broke out against the old trend, an early sign the trend may be changing" }
             : { mark: "BOS / CHoCH", color: c.success, text: "trend continues (BOS) or may be turning (CHoCH); green = up, red = down" },
         );
-      if (!simple && smc.swings.some((s) => s.label && at(s.t)))
+      if (!simple && smcOn.swings.some((s) => s.label && smcT(s.t)))
         key.push({ mark: "HH HL LH LL", color: c.muted, text: "each swing is a Higher or Lower High or Low than the one before" });
-      if (!simple && smc.sweeps.some((w) => at(w.t)))
+      if (!simple && smcOn.sweeps.some((w) => smcT(w.t)))
         key.push({ mark: "● sweep", color: c.accent, text: "price poked past a recent high or low, then snapped back" });
 
       // zones: a top and a bottom line from where the zone began to the last bar
-      const open = [...smc.order_blocks, ...smc.fvgs].filter((z) => {
+      const open = [...smcOn.order_blocks, ...smcOn.fvgs].filter((z) => {
         const first = data.bars.find((b) => b.t >= z.t_start);
         return first !== undefined;
       });
@@ -376,6 +513,9 @@ export default function PriceChart({
       } else if (roles.size)
         key.push({ mark: "═ Zones", color: c.success, text: "open order blocks and fair-value gaps: green = buyers' zone, red = sellers' zone" });
     }
+    const prim = new TradeLinesPrimitive(tl);
+    candles.attachPrimitive(prim);
+    linesRef.current = { prim, base: tl };
     setKeyItems(key);
     // lightweight-charts takes one markers set per series, in time order
     markers.sort((a, b) => String(a.time).localeCompare(String(b.time)));
@@ -394,6 +534,7 @@ export default function PriceChart({
     follow(subChart, chart);
     chartRef.current = chart;
     applyRange(chart, rangeRef.current);
+    showSelection(selectedRef.current);
 
     const ro = new ResizeObserver(() => {
       chart.applyOptions({ width: main.clientWidth, height: mainH() }); // also fires on rotation
@@ -403,28 +544,44 @@ export default function PriceChart({
     ro.observe(sub);
     return () => {
       ro.disconnect();
+      candles.detachPrimitive(prim);
+      linesRef.current = null;
       chartRef.current = null;
       chart.remove();
       subChart.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, active, catalogue, theme, phone, smc, trades, signal, detail, mini, log]);
+  }, [data, active, catalogue, theme, phone, smcOn, tradesOn, signal, L, decision, interval, mini, log]);
+
+  // picking a past idea on the card updates the drawing in place; the chart is not rebuilt
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => showSelection(selectedIdea), [selectedIdea]);
 
   const pickRange = (key: string) => {
     onRangeChange(key);
     if (chartRef.current) applyRange(chartRef.current, key);
   };
 
-  const pickDetail = (d: Detail) => {
-    setDetail(d);
-    try {
-      localStorage.setItem(DETAIL_KEY, d);
-    } catch {
-      /* private mode: the choice just isn't remembered */
-    }
-  };
+  const candleControls = (
+    <>
+      <div className="flex gap-1" role="group" aria-label="Candles">
+        {INTERVALS.map(([k, label]) => (
+          <Button key={k} variant={k === interval ? "default" : "outline"} size="sm" aria-pressed={k === interval} onClick={() => onIntervalChange(k)}>
+            {label}
+          </Button>
+        ))}
+      </div>
+      <Button
+        variant={log ? "default" : "outline"} size="sm" aria-pressed={log}
+        title="Log scale: equal percentage moves look the same height"
+        onClick={() => onLogChange(!log)}
+      >
+        Log
+      </Button>
+    </>
+  );
 
-  const layered = Boolean(smc) || Boolean(trades?.length) || Boolean(signal);
+  const smcTrend = smcOn ? smcOn.trend : null;
   const actions = data.actions.filter((a, i, all) => all.findIndex((x) => x.ex_date === a.ex_date) === i);
   return (
     <div className="price-chart">
@@ -436,32 +593,21 @@ export default function PriceChart({
             </Button>
           ))}
         </div>
-        <div className="flex gap-1" role="group" aria-label="Candles">
-          {INTERVALS.map(([k, label]) => (
-            <Button key={k} variant={k === interval ? "default" : "outline"} size="sm" aria-pressed={k === interval} onClick={() => onIntervalChange(k)}>
-              {label}
-            </Button>
-          ))}
-        </div>
-        <Button
-          variant={log ? "default" : "outline"} size="sm" aria-pressed={log}
-          title="Log scale: equal percentage moves look the same height"
-          onClick={() => onLogChange(!log)}
-        >
-          Log
-        </Button>
-        {layered && (
-          <div className="flex gap-1" role="group" aria-label="Chart detail">
-            {(["simple", "detailed"] as const).map((d) => (
-              <Button key={d} variant={d === detail ? "default" : "outline"} size="sm" aria-pressed={d === detail} onClick={() => pickDetail(d)}>
-                {d === "simple" ? "Simple" : "Detailed"}
-              </Button>
-            ))}
-          </div>
-        )}
-        {smc && (
+        {!phone && <div className="flex flex-wrap items-center gap-1">{candleControls}</div>}
+        <LayersMenu
+          layers={L}
+          onChange={setL}
+          catalogue={catalogue}
+          active={active}
+          onActiveChange={onActiveChange}
+          strategies={strategies}
+          strategyKey={strategyPick}
+          onStrategyPick={pickStrategy}
+          candles={phone ? candleControls : null}
+        />
+        {smcTrend && (
           <span className="text-sm" data-testid="smc-trend">
-            Smart-money trend: <span className={smc.trend === "up" ? "pos font-semibold" : smc.trend === "down" ? "neg font-semibold" : "font-semibold"}>{TREND_WORDS[smc.trend]}</span>
+            Smart-money trend: <span className={smcTrend === "up" ? "pos font-semibold" : smcTrend === "down" ? "neg font-semibold" : "font-semibold"}>{TREND_WORDS[smcTrend]}</span>
           </span>
         )}
         {legend && (
@@ -486,7 +632,7 @@ export default function PriceChart({
           ))}
         </ul>
       )}
-      {!mini && actions.length > 0 && (
+      {!mini && L.corp && actions.length > 0 && (
         <p className="muted">
           Markers: {actions.map((a) => `${markerFor(a.subject).text} = ${a.subject} (${a.ex_date})`).join(" · ")}
         </p>

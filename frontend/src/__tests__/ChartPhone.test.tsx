@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { PriceSeries } from "../api/types";
@@ -10,12 +10,19 @@ vi.mock("lightweight-charts", () => ({
   CandlestickSeries: "candles",
   HistogramSeries: "hist",
   LineSeries: "line",
+  LineStyle: { Solid: 0, Dotted: 1, Dashed: 2 },
   PriceScaleMode: { Normal: 0, Logarithmic: 1 },
   createSeriesMarkers: () => undefined,
   createChart: (_el: unknown, o: { height: number }) => {
     h.heights.push(o.height);
     return {
-      addSeries: () => ({ setData: () => undefined, priceScale: () => ({ applyOptions: () => undefined }) }),
+      addSeries: () => ({
+        setData: () => undefined,
+        priceScale: () => ({ applyOptions: () => undefined }),
+        attachPrimitive: () => undefined,
+        detachPrimitive: () => undefined,
+        createPriceLine: () => undefined,
+      }),
       timeScale: () => ({
         fitContent: () => undefined,
         setVisibleRange: () => undefined,
@@ -59,4 +66,13 @@ test("on a laptop the heights are unchanged", () => {
   render(<PriceChart data={data} active={[]} catalogue={[]} />);
   expect(screen.getByTestId("chart-main").style.height).toBe("");
   expect(h.heights).toEqual([520, 140]);
+});
+
+test("on a phone the candle and log controls move into the Layers sheet", () => {
+  act(() => setPhone(true));
+  render(<PriceChart data={data} active={[]} catalogue={[]} />);
+  expect(screen.queryByRole("button", { name: "Log" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Layers:/ }));
+  expect(screen.getByRole("button", { name: "Log" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "W" })).toBeTruthy();
 });
