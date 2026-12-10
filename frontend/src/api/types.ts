@@ -325,6 +325,15 @@ export interface PriceSeries {
   actions: CorpAction[];
 }
 
+/** GET /prices/{sym}/relative (SPEC §23.6): the stock against Nifty 500 or its sector, rebased to 100. */
+export interface RelativeLine {
+  vs: "nifty500" | "sector";
+  label: string;
+  points: { t: string; v: number }[];
+  /** Set when the line cannot be drawn, e.g. "Not enough stocks in this sector". */
+  reason?: string;
+}
+
 export interface SmcZone {
   t_start: string;
   top: number;

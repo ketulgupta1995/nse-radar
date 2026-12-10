@@ -1,7 +1,9 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { Decision, IndicatorDef, PastIdea, PriceSeries, Strategy } from "../api/types";
+import type { Decision, IndicatorDef, PastIdea, PriceSeries, RelativeLine, Strategy } from "../api/types";
 import PriceChart, { pickZones, rangeFrom, useChartView } from "../components/chart/PriceChart";
 import { DEFAULT_LAYERS, countOn } from "../components/chart/LayersMenu";
 import { TradeBoxesPrimitive } from "../components/chart/tradeBoxes";
@@ -16,6 +18,11 @@ const h = vi.hoisted(() => ({
   markers: [] as { time: string }[][],
   crosshair: null as null | ((p: unknown) => void),
   chartOpts: [] as { rightPriceScale?: { mode?: number } }[],
+  panes: [] as number[],
+  lineData: [] as unknown[],
+  titles: [] as string[],
+  range: null as null | { from: number; to: number },
+  rangeCbs: [] as (() => void)[],
 }));
 vi.mock("lightweight-charts", () => ({
   CandlestickSeries: "candles",
@@ -29,9 +36,13 @@ vi.mock("lightweight-charts", () => ({
   createChart: (_el: unknown, o: { rightPriceScale?: { mode?: number } }) => {
     h.chartOpts.push(o);
     return {
-    addSeries: () => {
+    addSeries: (_type: unknown, _o: unknown, pane?: number) => {
+      if (pane !== undefined) h.panes.push(pane);
       const s = {
-        setData: () => undefined,
+        setData: (d: unknown) => h.lineData.push(d),
+        applyOptions: (o: { title?: string }) => {
+          if (o.title) h.titles.push(o.title);
+        },
         priceScale: () => ({ applyOptions: () => undefined }),
         attachPrimitive: (p: object) => h.primitives.push(p),
         detachPrimitive: () => undefined,
@@ -40,10 +51,13 @@ vi.mock("lightweight-charts", () => ({
       h.series.push(s);
       return s;
     },
+    panes: () => [{ setStretchFactor: () => undefined }, { setStretchFactor: () => undefined }],
     timeScale: () => ({
-      subscribeVisibleLogicalRangeChange: () => undefined,
+      subscribeVisibleLogicalRangeChange: (fn: () => void) => {
+        h.rangeCbs.push(fn);
+      },
       setVisibleLogicalRange: h.setVisibleLogicalRange,
-      getVisibleLogicalRange: () => null,
+      getVisibleLogicalRange: () => h.range,
     }),
     subscribeCrosshairMove: (fn: (p: unknown) => void) => {
       h.crosshair = fn;
@@ -60,7 +74,21 @@ const lines = () => h.primitives.filter((p): p is TradeLinesPrimitive => p insta
 /** Opens the Layers popover on the laptop. */
 const openLayers = () => fireEvent.click(screen.getByRole("button", { name: /^Layers:/ }));
 
+/** Chart queries are seeded in `seeded` (no network); the cache never goes stale inside a test. */
+let seeded: QueryClient;
+const wrap = (ui: ReactElement) => <QueryClientProvider client={seeded}>{ui}</QueryClientProvider>;
+const render = (ui: ReactElement) => rtlRender(wrap(ui));
+const seed = (path: string, value: RelativeLine) => seeded.setQueryData([path], value);
+const REL = "/prices/X/relative?vs=";
+const START = "&interval=d&start=2025-01-02";
+
 beforeEach(() => {
+  seeded = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  h.panes.length = 0;
+  h.lineData.length = 0;
+  h.titles.length = 0;
+  h.range = null;
+  h.rangeCbs.length = 0;
   localStorage.clear();
   h.priceLines.length = 0;
   h.chartOpts.length = 0;
@@ -381,7 +409,7 @@ test("selecting a past idea fades today's idea line and draws its in and out lin
   const built = h.chartOpts.length;
   const prims = h.primitives.length;
   h.setVisibleLogicalRange.mockClear();
-  rerender(<PriceChart data={data} active={none} catalogue={cat} decision={d} selectedIdea={d.past.rows[0] as PastIdea} />);
+  rerender(wrap(<PriceChart data={data} active={none} catalogue={cat} decision={d} selectedIdea={d.past.rows[0] as PastIdea} />));
   expect(todays()?.alpha).toBe(0.4);
   // updated in place: no new chart or primitive, and the selection is scrolled into view
   expect(h.chartOpts.length).toBe(built);
@@ -411,4 +439,34 @@ test("weekly candles snap a mid-week trade date to its week's bar; daily candles
   h.markers.length = 0;
   render(<PriceChart data={data} active={[]} catalogue={[]} trades={trades} />);
   expect(h.markers.length).toBe(0);
+});
+
+test("vs Nifty 500 draws a pane under the volume, rebased to 100, with the change at the right", () => {
+  localStorage.setItem("nr.layers.nifty", "1");
+  h.range = { from: 0, to: 2 };
+  seed(REL + "nifty500" + START, {
+    vs: "nifty500", label: "vs Nifty 500",
+    points: [{ t: "2025-01-02", v: 100 }, { t: "2026-10-01", v: 110 }, { t: "2026-11-06", v: 118 }],
+  }); // fmt: skip
+  render(<PriceChart data={data} active={[]} catalogue={[]} />);
+  expect(h.panes).toContain(1);
+  expect(h.lineData).toContainEqual([
+    { time: "2025-01-02", value: 100 }, { time: "2026-10-01", value: 110 }, { time: "2026-11-06", value: 118 },
+  ]);
+  expect(h.titles).toContain("vs Nifty 500 +18%");
+});
+
+test("vs sector without enough stocks shows the reason and disables its row once off", () => {
+  localStorage.setItem("nr.layers.sector", "1");
+  seed(REL + "sector" + START, {
+    vs: "sector", label: "vs sector", points: [], reason: "Not enough stocks in this sector",
+  }); // fmt: skip
+  render(<PriceChart data={data} active={[]} catalogue={[]} />);
+  openLayers();
+  expect(screen.getByText("Not enough stocks in this sector")).toBeTruthy();
+  const row = () => screen.getByRole("button", { name: "vs sector" }) as HTMLButtonElement;
+  expect(row().disabled).toBe(false); // on: can still be switched off
+  fireEvent.click(row());
+  expect(row().disabled).toBe(true);
+  expect(pressedNow("vs sector")).toBe(false);
 });

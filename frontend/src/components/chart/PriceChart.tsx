@@ -9,9 +9,10 @@ import {
 } from "lightweight-charts";
 import type { AutoscaleInfo, IChartApi, SeriesMarker, Time } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
-import type { BuySignal, Decision, IndicatorDef, PastIdea, PriceSeries, SmcRead, SmcZone, Strategy, StrategyTrade } from "../../api/types";
+import type { BuySignal, Decision, IndicatorDef, PastIdea, PriceBar, PriceSeries, RelativeLine, SmcRead, SmcZone, Strategy, StrategyTrade } from "../../api/types";
 import { Button } from "@/components/ui/button";
 import { chartColors, useThemeVersion, withAlpha } from "@/lib/chartTheme";
+import { useApi } from "@/lib/query";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { chipLabel } from "./IndicatorPicker";
 import LayersMenu, { autoStrategy, useLayers, type Detail, type Layers } from "./LayersMenu";
@@ -167,6 +168,40 @@ export function planView(d: Decision | null | undefined): { entry: number | null
 
 const noop = () => undefined;
 
+/** Comparison lines sit in pane 1, under the volume (SPEC §23.6). */
+const COMPARE_PANE = 1;
+interface Compare {
+  label: string;
+  color: string;
+  points: { t: string; v: number }[];
+}
+
+/**
+ * Draws the comparison lines in their own pane. Each is rebased to 100 at the first bar on screen, and
+ * its right-hand label shows the change since then. Redraws when the visible range moves.
+ */
+function drawComparisons(chart: IChartApi, lines: Compare[], bars: PriceBar[]): void {
+  const series = lines.map((l) => ({
+    ...l,
+    s: chart.addSeries(LineSeries, { color: l.color, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: l.label }, COMPARE_PANE),
+  })); // fmt: skip
+  chart.panes()[COMPARE_PANE].setStretchFactor(0.35);
+  const redraw = () => {
+    const range = chart.timeScale().getVisibleLogicalRange();
+    if (!range || bars.length === 0) return;
+    const first = bars[Math.min(bars.length - 1, Math.max(0, Math.ceil(range.from)))].t;
+    for (const { s, label, points } of series) {
+      const base = points.find((p) => p.t >= first) ?? points[0];
+      if (!base || points.length === 0) continue;
+      s.setData(points.map((p) => ({ time: p.t as Time, value: Math.round((p.v / base.v) * 1e6) / 1e4 })));
+      const change = (points[points.length - 1].v / base.v - 1) * 100;
+      s.applyOptions({ title: `${label} ${change >= 0 ? "+" : ""}${change.toFixed(0)}%` });
+    }
+  };
+  chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
+  redraw();
+}
+
 export default function PriceChart({
   data, active, catalogue, smc, trades, signal, mini,
   range = "6M", onRangeChange = noop, interval = "d", onIntervalChange = noop,
@@ -195,6 +230,14 @@ export default function PriceChart({
   // the overlays only draw while their layer is on
   const smcOn = L.smc ? smc : null;
   const tradesOn = L.strategy ? trades : undefined;
+  // comparison lines (SPEC §23.6, N065): fetched only while their row is on, from the first bar shown
+  const barStart = data.bars[0]?.t ?? null;
+  // a reason stays known after the row is switched off, so the row stays disabled
+  const relPath = (vs: "nifty500" | "sector") =>
+    barStart ? `/prices/${data.symbol}/relative?vs=${vs}&interval=${interval}&start=${barStart}` : null;
+  const relNifty = useApi<RelativeLine>(relPath("nifty500"), { enabled: L.nifty });
+  const relSector = useApi<RelativeLine>(relPath("sector"), { enabled: L.sector });
+  const sectorReason = relSector.data?.reason ?? null;
 
   const applyRange = (chart: IChartApi, key: string) => {
     const days = TIMEFRAMES.find(([k]) => k === key)?.[1] ?? null;
@@ -532,6 +575,13 @@ export default function PriceChart({
       });
     follow(chart, subChart);
     follow(subChart, chart);
+    const compare: Compare[] = [
+      { on: L.nifty, line: relNifty.data, label: "vs Nifty 500", color: PALETTE[4] },
+      { on: L.sector, line: relSector.data, label: relSector.data?.label ?? "vs sector", color: PALETTE[0] },
+    ]
+      .filter((x) => x.on && x.line && x.line.points.length > 0 && !x.line.reason)
+      .map((x) => ({ label: x.label, color: x.color, points: x.line?.points ?? [] }));
+    if (compare.length) drawComparisons(chart, compare, data.bars);
     chartRef.current = chart;
     applyRange(chart, rangeRef.current);
     showSelection(selectedRef.current);
@@ -551,7 +601,7 @@ export default function PriceChart({
       subChart.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, active, catalogue, theme, phone, smcOn, tradesOn, signal, L, decision, interval, mini, log]);
+  }, [data, active, catalogue, theme, phone, smcOn, tradesOn, signal, L, decision, interval, mini, log, relNifty.data, relSector.data]);
 
   // picking a past idea on the card updates the drawing in place; the chart is not rebuilt
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -602,6 +652,7 @@ export default function PriceChart({
           onActiveChange={onActiveChange}
           strategies={strategies}
           strategyKey={strategyPick}
+          sectorReason={sectorReason}
           onStrategyPick={pickStrategy}
           candles={phone ? candleControls : null}
         />

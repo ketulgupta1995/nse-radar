@@ -79,7 +79,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N062 | The decision: verdict, plan, holding and past ideas | N061 | sonnet → opus review | done |
 | N063 | Decision card and the new page layout | N062 | sonnet → opus review | done |
 | N064 | Plan and trade lines on the chart, and the Layers menu | N063 | sonnet → opus review | done |
-| N065 | vs Nifty 500 and vs sector lines | N064 | sonnet → opus review | todo |
+| N065 | vs Nifty 500 and vs sector lines | N064 | sonnet → opus review | done |
 | N066 | Screenshots on a database copy, then deploy | N061–N065 | Opus + owner | todo |
 
 N012–N017 don't depend on the cloud tickets and can run while N001 waits on the owner.

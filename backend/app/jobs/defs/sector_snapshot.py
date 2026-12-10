@@ -1,7 +1,7 @@
 """Sector snapshot job: sector strength, rank history, themes and members (SPEC §18, N030)."""
 
 from app import db
-from app.analytics import frames, sectors
+from app.analytics import frames, sector_lines, sectors
 from app.jobs.context import JobContext
 from app.jobs.registry import JobDef, register
 
@@ -12,7 +12,8 @@ def run(ctx: JobContext) -> str | None:
     result = sectors.snapshot(frames.universe(), ctx)
     ctx.check_stop()
     db.set_setting(KEY, result)
-    return f"{len(result['sectors'])} sectors, {len(result['themes'])} themes"
+    lines = sector_lines.update(frames.universe(), ctx)  # comparison lines (SPEC §23.6, N065)
+    return f"{len(result['sectors'])} sectors, {len(result['themes'])} themes, {lines} sector line days"
 
 
 register(

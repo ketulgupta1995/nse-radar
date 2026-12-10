@@ -1,7 +1,9 @@
+import numpy as np
 import pandas as pd
+import pytest
 
 from app import db
-from app.analytics import frames
+from app.analytics import frames, sector_lines
 from app.sources import registry
 from app.sources.base import Action, Bar, BaseSource, CapabilitySpec
 from app.sources.store import save_actions, save_bars
@@ -112,3 +114,41 @@ def test_max_start_returns_the_first_bar(client):
 def test_unknown_interval_is_400(client):
     seed()
     assert client.get("/api/prices/AAA", params={"interval": "x"}).status_code == 400
+
+
+def _relative_world(monkeypatch):
+    days = pd.bdate_range("2026-01-05", periods=40)
+    stock = pd.Series(100 * 1.02 ** np.arange(40), index=days)
+    bench = pd.Series(100 * 1.01 ** np.arange(40), index=days)
+    empty = pd.DataFrame({"close": pd.Series(dtype=float)})
+
+    def load_frame(sym, start=None):
+        return pd.DataFrame({"close": stock}) if sym == "AAA" else empty
+
+    monkeypatch.setattr(frames, "load_frame", load_frame)
+    monkeypatch.setattr(frames, "load_benchmark", lambda start=None: bench)
+    monkeypatch.setattr(frames, "universe", lambda conn=None: ["AAA", "B1", "B2", "B3", "B4"])
+    classes = {"AAA": {"sector": "Solo"}, "B1": {"sector": "Solo"}}
+    monkeypatch.setattr(frames, "classification_map", lambda: classes)
+    monkeypatch.setattr(frames, "industry_of", lambda s: None)
+
+
+def test_relative_nifty500_rebased(client, monkeypatch):
+    _relative_world(monkeypatch)
+    r = client.get("/api/prices/aaa/relative", params={"vs": "nifty500", "start": "2026-01-05"}).json()
+    assert r["vs"] == "nifty500" and r["label"] == "vs Nifty 500" and "reason" not in r
+    assert r["points"][0]["v"] == 100
+    assert r["points"][5]["v"] == pytest.approx(100 * (1.02 / 1.01) ** 5, rel=1e-4)
+
+
+def test_relative_invalid_vs_and_interval(client, monkeypatch):
+    _relative_world(monkeypatch)
+    assert client.get("/api/prices/AAA/relative", params={"vs": "nifty50"}).status_code == 400
+    bad = client.get("/api/prices/AAA/relative", params={"vs": "sector", "interval": "x"})
+    assert bad.status_code == 400
+
+
+def test_relative_sector_under_five_members(client, monkeypatch):
+    _relative_world(monkeypatch)
+    r = client.get("/api/prices/AAA/relative", params={"vs": "sector", "start": "2026-01-05"}).json()
+    assert r["points"] == [] and r["reason"] == sector_lines.NOT_ENOUGH and r["label"] == "vs Solo"

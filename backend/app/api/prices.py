@@ -7,7 +7,7 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 
 from app import db, timeutil
-from app.analytics import frames
+from app.analytics import frames, sector_lines
 from app.analytics import indicators as indcalc
 
 router = APIRouter()
@@ -117,3 +117,22 @@ def prices(
     ]  # fmt: skip
     actions = _actions(sym, start)
     return {"symbol": sym, "source": source, "bars": bars, "indicators": out_ind, "actions": actions}
+
+
+@router.get("/prices/{sym}/relative")
+def relative(sym: str, vs: str = "", start: str | None = None, interval: str = "d") -> dict:
+    """Comparison line (SPEC §23.6, N065): the stock against Nifty 500 or its sector, rebased to 100."""
+    sym = sym.upper()
+    if vs not in sector_lines.VS:
+        raise HTTPException(400, f"vs: '{vs}' must be nifty500 or sector")
+    if interval not in INTERVALS:
+        raise HTTPException(400, f"interval: '{interval}' must be d, w or m")
+    start = start or (timeutil.today() - timedelta(days=730)).isoformat()
+    try:
+        pd.Timestamp(start)
+    except ValueError:
+        raise HTTPException(400, f"start: '{start}' is not a date") from None
+    frame = frames.load_frame(sym)  # the stock's own frame only, never its sector's
+    if frame.empty:
+        raise HTTPException(404, f"{sym}: no prices")
+    return sector_lines.relative(sym, frame["close"], vs, start, interval)

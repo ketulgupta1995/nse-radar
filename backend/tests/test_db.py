@@ -6,7 +6,7 @@ from app.sources import store
 
 TABLES = {
     "source_state", "source_fetch", "symbols", "bar_sources", "bar_symbols", "bars", "corp_actions",
-    "index_bars", "price_checks",
+    "index_bars", "price_checks", "sector_lines",
     "manual_adjustments", "fund_snapshots", "quarters", "fundamentals", "announcements", "news_items",
     "news_symbols", "watchlist", "settings", "checklists", "positions", "strategies", "strategy_results",
     "custom_indicators", "backtests", "job_schedules", "job_runs", "job_items", "job_logs", "alerts",
@@ -28,7 +28,7 @@ def test_all_tables_exist():
 def test_fresh_db_is_current_version():
     db.init_db()
     conn = db.connect()
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 27
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 28
     conn.close()
 
 

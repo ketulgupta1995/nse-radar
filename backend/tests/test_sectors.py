@@ -118,7 +118,7 @@ def test_job_stores_setting(sector_world):
     runner.run_one()
     with db.tx() as c:
         run = c.execute("SELECT status, message FROM job_runs").fetchone()
-    assert run["status"] == "done" and run["message"] == "4 sectors, 1 themes"
+    assert run["status"] == "done" and run["message"].startswith("4 sectors, 1 themes")
     assert {s["name"] for s in db.get_setting("sector_snapshot")["sectors"]} == set(RATES) | {"Legacy"}
 
 

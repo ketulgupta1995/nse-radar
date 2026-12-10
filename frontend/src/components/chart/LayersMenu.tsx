@@ -121,6 +121,8 @@ interface Props {
   onStrategyPick: (key: string) => void;
   /** Candle and log controls, shown at the top of the phone sheet (on the laptop they sit in the toolbar). */
   candles?: ReactNode;
+  /** Why the vs sector line cannot be drawn (SPEC §23.6); disables that row while it is off. */
+  sectorReason?: string | null;
 }
 
 const ROWS: { key: Toggle; label: string; help: string }[] = [
@@ -133,7 +135,7 @@ const ROWS: { key: Toggle; label: string; help: string }[] = [
   { key: "corp", label: "Corporate actions", help: "Marks dividends, splits and bonus issues on the chart with a letter (B for bonus, S for other actions)." },
 ];
 
-export default function LayersMenu({ layers, onChange, catalogue, active, onActiveChange, strategies, strategyKey, onStrategyPick, candles }: Props) {
+export default function LayersMenu({ layers, onChange, catalogue, active, onActiveChange, strategies, strategyKey, onStrategyPick, candles, sectorReason }: Props) {
   const phone = useIsPhone();
   const [open, setOpen] = useState(false);
   const [showOff, setShowOff] = useState(false);
@@ -152,11 +154,11 @@ export default function LayersMenu({ layers, onChange, catalogue, active, onActi
 
   const options = strategies.filter((s) => s.enabled || showOff || s.key === strategyKey);
 
-  const toggle = (k: Toggle) => {
+  const toggle = (k: Toggle, disabled = false) => {
     const row = ROWS.find((r) => r.key === k);
     return (
       <div className="flex items-center gap-2">
-        <Button variant={layers[k] ? "default" : "outline"} size="sm" aria-pressed={layers[k]} onClick={() => onChange(k, !layers[k])}>
+        <Button variant={layers[k] ? "default" : "outline"} size="sm" aria-pressed={layers[k]} disabled={disabled} onClick={() => onChange(k, !layers[k])}>
           {row?.label}
         </Button>
         <Explain text={row?.help ?? ""} />
@@ -186,7 +188,10 @@ export default function LayersMenu({ layers, onChange, catalogue, active, onActi
           </div>
         </li>
         <li>{toggle("nifty")}</li>
-        <li>{toggle("sector")}</li>
+        <li className="flex flex-col gap-1">
+          {toggle("sector", Boolean(sectorReason) && !layers.sector)}
+          {sectorReason && <p className="pl-1 text-xs text-muted-foreground">{sectorReason}</p>}
+        </li>
         <li className="flex flex-col gap-1">
           <span className="text-sm font-medium">Indicators</span>
           <IndicatorPicker catalogue={catalogue} value={active} onChange={onActiveChange} />

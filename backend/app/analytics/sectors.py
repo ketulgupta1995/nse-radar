@@ -61,7 +61,7 @@ def _returns(df: pd.DataFrame, n: int, end: int = -1) -> pd.Series:
     return (df.iloc[end] / df.iloc[end - n] - 1) * 100
 
 
-def _group_of(sym: str, classes: dict[str, dict]) -> tuple[str | None, str | None]:
+def group_of(sym: str, classes: dict[str, dict]) -> tuple[str | None, str | None]:
     """(sector, basic industry): NSE classification, else the old `symbols.industry`."""
     c = classes.get(sym) or {}
     sector = (c.get("sector") or "").strip() or frames.industry_of(sym)
@@ -122,7 +122,7 @@ def snapshot(symbols: list[str], ctx=None) -> dict:
     if df.empty:
         return {"at": now, "as_of": None, "market": None, "sectors": [], "themes": [], "members": {}}
     classes, names = frames.classification_map(), frames.symbol_names()
-    pairs = {s: _group_of(s, classes) for s in df.columns}
+    pairs = {s: group_of(s, classes) for s in df.columns}
     sector_of = pd.Series({s: p[0] for s, p in pairs.items()}, dtype=object)
     basic_of = pd.Series({s: p[1] for s, p in pairs.items()}, dtype=object)
     counts = sector_of.value_counts()

@@ -1,9 +1,15 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { PriceSeries } from "../api/types";
 import PriceChart from "../components/chart/PriceChart";
+import { makeQueryClient } from "@/lib/query";
 import { setPhone } from "./phone";
+
+/** PriceChart reads its comparison lines through TanStack Query, so every render needs a client. */
+const render = (ui: ReactElement) => rtlRender(<QueryClientProvider client={makeQueryClient()}>{ui}</QueryClientProvider>);
 
 const h = vi.hoisted(() => ({ heights: [] as number[] }));
 vi.mock("lightweight-charts", () => ({

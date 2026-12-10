@@ -45,6 +45,7 @@ never appear in `GET /api/settings`.
 | `/api/home` | the `home_snapshot` setting, watchlist symbols, stage queries, unseen-alert count (N039); N042 adds up to 15 `symbol_summary` rows for the plan cards, newest announcements for them, data freshness and the "since you were away" lists (the old `/api/dashboard` parts) | ~14 | light | as local; empty snapshot until the first build |
 | `/api/prices/{sym}` | one stock's frame, benchmark if rel_strength, splits | 31 | light (one frame) | as local. A custom indicator in `indicators=` is unknown on Vercel (400) |
 | `/api/prices/{sym}/smc` | one stock's frame → smart-money read (N022) | few | light (one frame) | as local |
+| `/api/prices/{sym}/relative?vs=nifty500\|sector&interval=` | one stock's frame, then `index_bars` (Nifty 500) or `sector_lines` (N065) rows → stock ÷ comparison, rebased to 100 (SPEC §23.6) | few | light (one frame) | as local |
 | `/api/prices/{sym}/strategy-trades?preset=` | the strategy row by key (N036), then one stock's frame (plus the index for relative-strength presets) → one-stock trade walk (N026) | few | light (one frame) | as local |
 | `/api/fundamentals/fields`, `/api/indicators`, `/api/rules/ops` | code only | 0 | light | as local. `/indicators` lists no custom indicators on Vercel |
 | `/api/fundamentals/{sym}` | one stock's fundamentals, quarters, snapshots | 7 | light | as local |

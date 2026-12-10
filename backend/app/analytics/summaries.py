@@ -236,7 +236,7 @@ def build(symbols: list[str], names: dict[str, str | None], ctx=None) -> dict:
             plan = _plan(frame, bench, json.loads(f["exits"]), inp["fallback"]) if len(frame) else None
             strategies.append({"id": f["id"], "name": f["name"], "style": f["style"], "plan": plan,
                                "live": {"n": rec.get("n", 0), "win_rate": rec.get("win_rate")}})  # fmt: skip
-        sector_name = sectors._group_of(sym, classes)[0]
+        sector_name = sectors.group_of(sym, classes)[0]
         rows[sym] = {
             "last_close": _r(close), "change_pct": change,
             "strategies": strategies, "agree_count": len(strategies),

@@ -54,6 +54,7 @@ LIGHT = [
     "/api/home",
     "/api/prices/{sym}?indicators=sma:50,rel_strength:63",
     "/api/prices/{sym}/smc",
+    "/api/prices/{sym}/relative?vs=nifty500",
     "/api/prices/{sym}/strategy-trades?preset=breakout20",
     "/api/fundamentals/fields",
     "/api/fundamentals/{sym}",

@@ -245,3 +245,6 @@ CREATE TABLE IF NOT EXISTS star_log (                                           
   entry_date TEXT, entry_fill REAL, exit_date TEXT, exit_price REAL,
   return_pct REAL, last_bar TEXT, updated_at TEXT,                                  -- price only; unrealised when open
   UNIQUE (symbol, ref_date));
+CREATE TABLE IF NOT EXISTS sector_lines (                                                  -- 028, N065 (SPEC §23.6)
+  sector TEXT NOT NULL, day INTEGER NOT NULL, ret REAL, n INTEGER,                    -- equal-weight mean return, members with a return
+  PRIMARY KEY (sector, day));

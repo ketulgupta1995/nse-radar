@@ -72,7 +72,7 @@ def test_migration_on_old_db():
     with db.tx() as c:
         c.execute("SELECT symbol, macro, sector, industry, basic_industry, pe, sector_pe, high52, low52, "
                   "source, fetched_at FROM classification")
-        assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 27
+        assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 28
 
 
 def _seed() -> None:
