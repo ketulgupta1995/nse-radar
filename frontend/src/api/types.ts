@@ -260,6 +260,8 @@ export interface Settings {
   default_time_stop_weeks: number;
   atr_stop_multiple: number;
   signal_target_atr_multiple: number;
+  verdict_zone_atr: number;
+  verdict_extended_atr: number;
   position_exit_sma: number;
   trail_atr_multiple: number;
   source_priority: Record<string, string[]>;
@@ -1371,4 +1373,74 @@ export interface PaperSummary {
   since: string | null;
   you: PaperRecord & { open: number; pnl_inr: number; open_pnl_inr: number | null };
   model: PaperRecord | null;
+}
+
+export type DecisionMode = "idea" | "holding" | "none";
+export type DecisionVerdictKey =
+  | "broken" | "too_old" | "extended" | "wait" | "buy_zone"
+  | "stop_hit" | "target_hit" | "exit_signal" | "hold" | "none";
+
+export interface StrategyLive {
+  closed: number;
+  up_pct: number | null;
+  avg_excess_pct: number | null;
+  since: string | null;
+}
+
+export interface DecisionPlan {
+  signal_id: number;
+  flagged: string;
+  entry: number | null;
+  stop: number | null;
+  target: number | null;
+  atr: number | null;
+  risk_inr: number | null;
+  risk_pct: number | null;
+  rr: number | null;
+  max_hold_days: number;
+}
+
+export interface DecisionPosition {
+  id: number;
+  qty: number;
+  entry_date: string;
+  entry_price: number | null;
+  stop: number | null;
+  target: number | null;
+  pnl_inr: number;
+  pnl_pct: number | null;
+  to_stop_atr: number | null;
+  to_target_atr: number | null;
+  days_held: number;
+  max_hold_days: number;
+}
+
+export interface PastIdea {
+  signal_id: number;
+  strategy_id: number;
+  strategy_name: string | null;
+  as_of: string;
+  entry_date: string | null;
+  exit_date: string | null;
+  status: "pending" | "open" | "closed" | "no_data";
+  exit_reason: string | null;
+  days_held: number | null;
+  excess_pct: number | null;
+}
+
+export interface Decision {
+  symbol: string;
+  as_of: string | null;
+  close: number | null;
+  atr14: number | null;
+  mode: DecisionMode;
+  verdict: { key: DecisionVerdictKey; title: string; reason: string };
+  strategy: { id: number; name: string | null; live: StrategyLive } | null;
+  plan: DecisionPlan | null;
+  also: { id: number; name: string | null; live: StrategyLive; signal_id: number }[];
+  position: DecisionPosition | null;
+  past: {
+    summary: { n: number; closed: number; beat: number; avg_excess_pct: number | null };
+    rows: PastIdea[];
+  };
 }

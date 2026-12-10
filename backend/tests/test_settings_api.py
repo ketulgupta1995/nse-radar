@@ -80,3 +80,12 @@ def test_backup_creates_file(client):
     r = client.post("/api/backup").json()
     p = Path(r["path"])
     assert p.exists() and p.parent.name == "backups" and r["size_bytes"] == p.stat().st_size > 0
+
+
+def test_verdict_atr_settings(client):
+    r = client.put("/api/settings", json={"verdict_zone_atr": 0.7, "verdict_extended_atr": 2})
+    assert r.status_code == 200
+    assert r.json()["verdict_zone_atr"] == 0.7 and r.json()["verdict_extended_atr"] == 2
+    for body in [{"verdict_zone_atr": 0}, {"verdict_extended_atr": 50}, {"verdict_zone_atr": 3}]:
+        r = client.put("/api/settings", json=body)  # last: zone 3 >= saved extended 2
+        assert r.status_code == 400 and r.json()["detail"].startswith(next(iter(body))), body

@@ -25,6 +25,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "default_time_stop_weeks": 8,
     "atr_stop_multiple": 2.0,
     "signal_target_atr_multiple": 4.0,
+    "verdict_zone_atr": 0.5,  # N062: "Wait for a dip" above this many ATR over the entry
+    "verdict_extended_atr": 1.5,  # N062: "Extended, skip" above this many ATR over the entry
     "position_exit_sma": 100,
     "trail_atr_multiple": 5.0,
     "source_priority": {

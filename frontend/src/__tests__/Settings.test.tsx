@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 const settings: S = {
-  capital_inr: 500000, risk_per_trade_pct: 1, default_time_stop_weeks: 8, atr_stop_multiple: 2, signal_target_atr_multiple: 4,
+  capital_inr: 500000, risk_per_trade_pct: 1, default_time_stop_weeks: 8, atr_stop_multiple: 2, signal_target_atr_multiple: 4, verdict_zone_atr: 0.5, verdict_extended_atr: 1.5,
   position_exit_sma: 100, trail_atr_multiple: 5,
   source_priority: {}, fundamentals_field_priority: {}, ai_provider: "claude_cli", ai_model: "sonnet",
   ai_timeout_s: 240, score_weights: { rs: 30, trend: 25, fundamentals: 30, backtest: 15 }, rss_feeds: [],

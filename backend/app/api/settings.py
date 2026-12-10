@@ -50,6 +50,8 @@ Simple: dict[str, Any] = {
     "backup_every_days": Annotated[int, Field(ge=1, le=90)],
     "atr_stop_multiple": Annotated[float, Field(ge=0.5, le=10)],
     "signal_target_atr_multiple": Annotated[float, Field(ge=0.5, le=20)],
+    "verdict_zone_atr": Annotated[float, Field(ge=0.1, le=5)],
+    "verdict_extended_atr": Annotated[float, Field(ge=0.5, le=10)],
     "position_exit_sma": Annotated[int, Field(ge=20, le=300)] | Literal[0],
     "trail_atr_multiple": Annotated[float, Field(ge=1, le=15)] | Literal[0],
     "backtest_workers": Annotated[int, Field(ge=1, le=6)],
@@ -147,6 +149,10 @@ def put_settings(body: dict[str, Any]) -> dict:
             msg = e.errors()[0]["msg"] if isinstance(e, ValidationError) else str(e)
             raise HTTPException(400, f"{key}: {msg}") from e
     with db.tx() as c:
+        zone = clean.get("verdict_zone_atr", db.get_setting("verdict_zone_atr", c))
+        ext = clean.get("verdict_extended_atr", db.get_setting("verdict_extended_atr", c))
+        if float(zone) >= float(ext):
+            raise HTTPException(400, "verdict_zone_atr: must be below verdict_extended_atr")
         for key, value in clean.items():
             db.set_setting(key, value, c)
         out = _all(c)

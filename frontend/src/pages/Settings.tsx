@@ -155,6 +155,15 @@ function General() {
         </Field>
       </SettingsSection>
 
+      <SettingsSection title="Strategies" onSave={save(["verdict_zone_atr", "verdict_extended_atr"])}>
+        <Field label="Wait-for-a-dip zone (ATRs above entry)" help="If today's price is more than this many typical daily moves above the planned entry, the stock is shown as 'wait for a dip'.">
+          <Input type="number" step="0.1" min={0.1} max={5} value={s.verdict_zone_atr} onChange={(e) => set("verdict_zone_atr", num(e.target.value))} />
+        </Field>
+        <Field label="Too-extended limit (ATRs above entry)" help="Above this many typical daily moves over the planned entry, the stock is shown as 'extended, skip'.">
+          <Input type="number" step="0.1" min={0.5} max={10} value={s.verdict_extended_atr} onChange={(e) => set("verdict_extended_atr", num(e.target.value))} />
+        </Field>
+      </SettingsSection>
+
       <SettingsSection title="Ranking weights" onSave={save(["score_weights"])}>
         <p className="muted">How much each factor counts when the shortlist is ranked. Only the proportions matter.</p>
         {WEIGHTS.map(([key, label, help]) => {

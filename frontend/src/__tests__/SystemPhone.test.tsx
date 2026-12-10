@@ -35,7 +35,7 @@ afterEach(() => {
 const sched = { kind: "interval", interval_min: 60, enabled: true, next_run_at: null, at_time: null, weekday: null, weekdays_only: false };
 const job = { name: "prices", title: "Fetch prices", description: "d", group: "app", source_enabled: null, schedule: sched, last_run: null, running: null };
 const settings = {
-  capital_inr: 1, risk_per_trade_pct: 1, default_time_stop_weeks: 8, atr_stop_multiple: 2, signal_target_atr_multiple: 4,
+  capital_inr: 1, risk_per_trade_pct: 1, default_time_stop_weeks: 8, atr_stop_multiple: 2, signal_target_atr_multiple: 4, verdict_zone_atr: 0.5, verdict_extended_atr: 1.5,
   position_exit_sma: 100, trail_atr_multiple: 5, source_priority: {}, fundamentals_field_priority: {}, ai_provider: "x",
   ai_model: "m", ai_timeout_s: 1, score_weights: { rs: 30, trend: 25, fundamentals: 30, backtest: 15 }, rss_feeds: [],
   jobs_paused: false, alert_mode: "combined", last_visit_at: null, holdout_start: "2022-01-01",
