@@ -1,6 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { api } from "../../api/client";
 import type { ModelOpen, ModelSummary, ModelTrade, ModelTrades } from "../../api/types";
 import Explain from "../Explain";
 import Num from "../Num";
@@ -14,7 +15,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PlanBar } from "@/components/ui/plan-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tile } from "@/components/ui/tile";
-import { useApi } from "@/lib/query";
+import { toast } from "@/components/ui/toaster";
+import { invalidate, useApi } from "@/lib/query";
 
 const HELP = {
   how: "A paper portfolio, no real money. It starts with ₹10,00,000 and follows the strategies that are switched on: at most 10 stocks of equal size, picked by how many strategies agree and then by live win rate, each sold by its own strategy's sell plan, with brokerage, taxes and slippage taken off.",
@@ -73,6 +75,46 @@ function closedColumns(): ColumnDef<ModelTrade>[] {
   ];
 }
 
+/** Throw the paper history away and replay the last 12 months over the strategies switched on now. */
+function StartOver() {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post<{ run_id: number }>("/model/reset");
+      setAsking(false);
+      toast.success("Started over. The new paper record takes a few minutes to build; reload this page then.");
+      await Promise.all([invalidate("/model"), invalidate("/paper")]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!asking) {
+    return (
+      <p className="m-0">
+        <Button variant="outline" size="sm" onClick={() => setAsking(true)}>Start over with my current strategies</Button>
+        <Explain text="Use this after switching strategies on or off. The portfolio forgets every trade so far and re-runs the last 12 months using only the strategies that are switched on now." />
+      </p>
+    );
+  }
+  return (
+    <Card role="group" aria-label="Confirm start over" className="max-w-xl">
+      <p className="mt-0">
+        This deletes every paper trade and the value chart, then rebuilds the last 12 months using only the strategies
+        switched on now. Your own trades on My trades are not touched. It can't be undone.
+      </p>
+      {error && <p className="text-danger" role="alert">{error}</p>}
+      <Button onClick={go} disabled={busy}>{busy ? "Starting over…" : "Yes, start over"}</Button>{" "}
+      <Button variant="outline" onClick={() => setAsking(false)} disabled={busy}>Cancel</Button>
+    </Card>
+  );
+}
+
 /** One page of closed trades; "Show older trades" mounts the next page. */
 function ClosedPages({ cursor, first }: { cursor: string | null; first: boolean }) {
   const { data, error, isLoading } = useApi<ModelTrades>(`/model/trades${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
@@ -111,6 +153,7 @@ export default function ModelPortfolio() {
         <EmptyState title="The model portfolio has not started yet.">
           It starts the first time the nightly “Model portfolio” job runs, by replaying the last 12 months.
         </EmptyState>
+        <StartOver />
         <PaperRecord />
       </div>
     );
@@ -124,6 +167,7 @@ export default function ModelPortfolio() {
         {data.started ? ` Trades before ${data.started} are replayed from past prices.` : ""}
         {data.as_of ? ` Up to ${data.as_of}.` : ""}
       </p>
+      <StartOver />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5" aria-label="Model portfolio numbers">
         <Tile label="Return" value={s.return_pct} kind="pct" explain={HELP.ret} sub={<>Worth <Num value={s.value} kind="inr" /></>} />
         <Tile label="Against the Nifty 500" value={s.vs_nifty_pct} kind="pct" explain={HELP.vs} sub={s.nifty_return_pct !== null ? <>Nifty <Num value={s.nifty_return_pct} kind="pct" /></> : undefined} />

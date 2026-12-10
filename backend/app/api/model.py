@@ -6,10 +6,13 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app import db
 from app.analytics import frames
+from app.jobs import runner
 from app.signals import model
 
 router = APIRouter()
 KEY = "model_portfolio"  # internal setting written by the job: {started, levels}
+# Jobs that write the model portfolio (evening_build runs model_portfolio inline)
+WRITERS = ("model_portfolio", "evening_build")
 
 
 def _drawdown(values: list[float]) -> float | None:
@@ -122,3 +125,20 @@ def trades(limit: int = Query(50, ge=1, le=200), cursor: str | None = None) -> d
     page = rows[:limit]
     nxt = f"{page[-1]['exit_date']}|{page[-1]['id']}" if len(rows) > limit else None
     return {"rows": [_trade(t, started, cost) for t in page], "next_cursor": nxt}
+
+
+@router.post("/model/reset")
+def reset() -> dict:
+    """Start over: forget every paper trade and day, then queue `model_portfolio`, whose first run replays
+    the last 12 months over the strategies switched on now. Refused while a job is writing the portfolio."""
+    marks = ",".join("?" for _ in WRITERS)
+    with db.tx() as c:
+        busy = c.execute(
+            f"SELECT 1 FROM job_runs WHERE status='running' AND job IN ({marks}) LIMIT 1", WRITERS
+        ).fetchone()
+        if busy:
+            raise HTTPException(409, "The portfolio is being updated right now. Try again in a few minutes.")
+        c.execute("DELETE FROM model_trades")
+        c.execute("DELETE FROM model_equity")
+        c.execute("DELETE FROM settings WHERE key=?", (KEY,))
+    return {"run_id": runner.enqueue("model_portfolio", trigger="manual")}

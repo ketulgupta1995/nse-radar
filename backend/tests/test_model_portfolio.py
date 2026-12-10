@@ -263,3 +263,32 @@ def test_migration_022_on_a_v21_db():
                   "exit_reason, status FROM model_trades")  # fmt: skip
         c.execute("SELECT day, equity, nifty FROM model_equity")
         assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION >= 22
+
+
+def test_reset_clears_the_portfolio_and_replays_with_the_strategies_on_now(world, client):
+    load(ALL)
+    run()
+    assert {x["strategy_id"] for x in trades()} == {world["a"], world["b"]}
+    with db.tx() as c:
+        c.execute("UPDATE strategies SET enabled=0 WHERE id=?", (world["a"],))
+    out = client.post("/api/model/reset").json()
+    with db.tx() as c:
+        assert c.execute("SELECT COUNT(*) FROM model_equity").fetchone()[0] == 0
+        assert c.execute("SELECT 1 FROM settings WHERE key='model_portfolio'").fetchone() is None
+        job = c.execute("SELECT job, status FROM job_runs WHERE id=?", (out["run_id"],)).fetchone()
+    assert trades() == [] and job["job"] == "model_portfolio" and job["status"] == "queued"
+    run()  # what the queued run does
+    assert trades() and {x["strategy_id"] for x in trades()} == {world["b"]}
+
+
+def test_reset_is_refused_while_the_portfolio_is_being_written(world, client):
+    load(ALL)
+    run()
+    before = len(trades())
+    with db.tx() as c:
+        c.execute(
+            "INSERT INTO job_runs(job, params, trigger, status, queued_at) "
+            "VALUES ('evening_build', '{}', 'schedule', 'running', '2026-11-16T18:00:00')"
+        )
+    r = client.post("/api/model/reset")
+    assert r.status_code == 409 and len(trades()) == before
