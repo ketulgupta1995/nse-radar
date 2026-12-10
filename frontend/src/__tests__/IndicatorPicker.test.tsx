@@ -37,6 +37,7 @@ test("adds and removes chips", () => {
 });
 
 test("selection persists in localStorage, with defaults", () => {
+  expect(DEFAULT_INDICATORS).toEqual(["sma:50", "sma:200"]); // RSI is off by default
   expect(loadSelection()).toEqual(DEFAULT_INDICATORS);
   saveSelection(["ema:10"]);
   expect(loadSelection()).toEqual(["ema:10"]);

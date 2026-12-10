@@ -60,3 +60,55 @@ def test_unknown_symbol_empty(client):
     seed()
     r = client.get("/api/prices/ZZZ", params={"indicators": "sma:5"}).json()
     assert r["bars"] == [] and r["source"] == "" and r["indicators"]["sma:5"] == []
+
+
+def seed_days(rows: list[tuple[str, float]]) -> None:
+    """Bars on the given days; close = the number, so the expected values are easy to read."""
+    registry.clear()
+    registry.register(type(
+        "raw", (BaseSource,),
+        {"name": "raw", "label": "raw", "description": "d", "homepage": "h",
+         "capabilities": (CapabilitySpec("bars", "by_symbol", (), adjusted=True),)},
+    )())  # fmt: skip
+    db.set_setting("source_priority", {"bars": ["raw"]})
+    frames.invalidate()
+    with db.tx() as c:
+        bars = [Bar("AAA", d, 10 + x, 20 + x, 5 + x, x, 100) for d, x in rows]
+        save_bars("raw", bars, c)
+
+
+def test_weekly_bar_is_the_week_ohlcv(client):
+    # Mon-Fri 2026-09-07..11: open of Monday, high max, low min, close of Friday, volume summed
+    seed_days([("2026-09-07", 1), ("2026-09-08", 3), ("2026-09-09", 2), ("2026-09-10", 5), ("2026-09-11", 4)])
+    r = client.get("/api/prices/AAA", params={"start": "2026-01-01", "interval": "w"}).json()
+    assert r["bars"] == [{"t": "2026-09-07", "o": 11.0, "h": 25.0, "l": 6.0, "c": 4.0, "v": 500.0}]
+
+
+def test_holiday_week_is_one_bar_dated_first_trading_day(client):
+    # Wednesday 2026-09-09 is a holiday: four trading days still make one weekly bar
+    seed_days([("2026-09-07", 1), ("2026-09-08", 2), ("2026-09-10", 3), ("2026-09-11", 4), ("2026-09-14", 9)])
+    r = client.get("/api/prices/AAA", params={"start": "2026-01-01", "interval": "w"}).json()
+    assert [b["t"] for b in r["bars"]] == ["2026-09-07", "2026-09-14"]
+    assert r["bars"][0]["c"] == 4.0 and r["bars"][0]["v"] == 400.0
+
+
+def test_monthly_bar_is_the_month(client):
+    seed_days([("2026-03-02", 1), ("2026-03-16", 7), ("2026-03-31", 3), ("2026-04-01", 8)])
+    r = client.get("/api/prices/AAA", params={"start": "2026-01-01", "interval": "m"}).json()
+    assert r["bars"] == [
+        {"t": "2026-03-02", "o": 11.0, "h": 27.0, "l": 6.0, "c": 3.0, "v": 300.0},
+        {"t": "2026-04-01", "o": 18.0, "h": 28.0, "l": 13.0, "c": 8.0, "v": 100.0},
+    ]
+
+
+def test_max_start_returns_the_first_bar(client):
+    seed_days([("2010-01-04", 1), ("2010-01-05", 2), ("2026-09-07", 3)])
+    r = client.get("/api/prices/AAA", params={"start": "2010-01-01", "interval": "m"}).json()
+    assert r["bars"][0]["t"] == "2010-01-04" and len(r["bars"]) == 2
+    d = client.get("/api/prices/AAA", params={"start": "2010-01-01"}).json()
+    assert d["bars"][0]["t"] == "2010-01-04" and len(d["bars"]) == 3
+
+
+def test_unknown_interval_is_400(client):
+    seed()
+    assert client.get("/api/prices/AAA", params={"interval": "x"}).status_code == 400

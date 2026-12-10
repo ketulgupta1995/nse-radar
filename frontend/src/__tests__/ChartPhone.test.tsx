@@ -10,6 +10,7 @@ vi.mock("lightweight-charts", () => ({
   CandlestickSeries: "candles",
   HistogramSeries: "hist",
   LineSeries: "line",
+  PriceScaleMode: { Normal: 0, Logarithmic: 1 },
   createSeriesMarkers: () => undefined,
   createChart: (_el: unknown, o: { height: number }) => {
     h.heights.push(o.height);

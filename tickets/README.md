@@ -75,7 +75,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N058 | Paper buy in one tap and the order slip | N057 | sonnet → opus review | todo |
 | N059 | Trust ladder | N058 | sonnet → opus review | todo |
 | N060 | Evening build: ideas ready soon after NSE publishes | — | opus (inline) | done |
-| N061 | Full history, weekly and monthly candles, 6M default | N052 (order) | sonnet → opus review | todo |
+| N061 | Full history, weekly and monthly candles, 6M default | N052 (order) | sonnet → opus review | done |
 | N062 | The decision: verdict, plan, holding and past ideas | N061 | sonnet → opus review | todo |
 | N063 | Decision card and the new page layout | N062 | sonnet → opus review | todo |
 | N064 | Plan and trade lines on the chart, and the Layers menu | N063 | sonnet → opus review | todo |

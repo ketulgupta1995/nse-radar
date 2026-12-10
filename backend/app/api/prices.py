@@ -36,6 +36,31 @@ def _points(s: pd.Series) -> list[dict]:
     ]
 
 
+INTERVALS = ("d", "w", "m")
+
+
+def _resample(frame: pd.DataFrame, interval: str) -> pd.DataFrame:
+    """Daily bars -> weekly (ISO weeks ending Sunday) or monthly bars.
+
+    open = first, high = max, low = min, close = last, volume = sum; each bar is dated by the
+    period's first trading day, so a holiday week still gives one bar.
+    """
+    if interval == "d" or frame.empty:
+        return frame
+    periods = frame.index.to_period("W-SUN" if interval == "w" else "M")
+    g = frame.groupby(periods)
+    out = pd.DataFrame({
+        "open": g["open"].first(),
+        "high": g["high"].max(),
+        "low": g["low"].min(),
+        "close": g["close"].last(),
+        "volume": g["volume"].sum(),
+    })  # fmt: skip
+    out.index = pd.DatetimeIndex(frame.index.to_series().groupby(periods).first().values)
+    out.attrs = dict(frame.attrs)  # keeps "source" and "symbol"; no "cache_key", so nothing is memoised
+    return out
+
+
 def _actions(sym: str, start: str) -> list[dict]:
     with db.tx() as c:
         return [
@@ -49,8 +74,12 @@ def _actions(sym: str, start: str) -> list[dict]:
 
 
 @router.get("/prices/{sym}")
-def prices(sym: str, start: str | None = None, indicators: str | None = None) -> dict:
+def prices(
+    sym: str, start: str | None = None, indicators: str | None = None, interval: str = "d"
+) -> dict:
     sym = sym.upper()
+    if interval not in INTERVALS:
+        raise HTTPException(400, f"interval: '{interval}' must be d, w or m")
     start = start or (timeutil.today() - timedelta(days=730)).isoformat()
     try:
         pd.Timestamp(start)
@@ -62,7 +91,7 @@ def prices(sym: str, start: str | None = None, indicators: str | None = None) ->
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
 
-    frame = frames.load_frame(sym)  # full history so long averages are warmed up
+    frame = _resample(frames.load_frame(sym), interval)  # full history so long averages are warmed up
     source = frame.attrs.get("source", "")
     bench = frames.load_benchmark() if any(n == "rel_strength" for _, n, _ in parsed) else None
     cut = pd.Timestamp(start)

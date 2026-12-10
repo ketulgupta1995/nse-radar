@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { PriceSeries } from "../api/types";
-import PriceChart, { pickZones, rangeFrom } from "../components/chart/PriceChart";
+import PriceChart, { pickZones, rangeFrom, useChartView } from "../components/chart/PriceChart";
 import { TradeBoxesPrimitive } from "../components/chart/tradeBoxes";
 import { chartColors } from "../lib/chartTheme";
 // A stand-in for lightweight-charts: records calls so the toolbar and legend can be checked without a canvas.
@@ -12,15 +12,19 @@ const h = vi.hoisted(() => ({
   series: [] as object[],
   markers: [] as { time: string }[][],
   crosshair: null as null | ((p: unknown) => void),
+  chartOpts: [] as { rightPriceScale?: { mode?: number } }[],
 }));
 vi.mock("lightweight-charts", () => ({
   CandlestickSeries: "candles",
   HistogramSeries: "hist",
   LineSeries: "line",
+  PriceScaleMode: { Normal: 0, Logarithmic: 1 },
   createSeriesMarkers: (_s: unknown, m: { time: string }[]) => {
     h.markers.push(m);
   },
-  createChart: () => ({
+  createChart: (_el: unknown, o: { rightPriceScale?: { mode?: number } }) => {
+    h.chartOpts.push(o);
+    return {
     addSeries: () => {
       const s = {
         setData: () => undefined,
@@ -39,11 +43,14 @@ vi.mock("lightweight-charts", () => ({
     },
     applyOptions: () => undefined,
     remove: () => undefined,
-  }),
+    };
+  },
 }));
 
 beforeEach(() => {
   localStorage.removeItem("nr.chartDetail");
+  localStorage.removeItem("nr.chartRange");
+  h.chartOpts.length = 0;
   h.series.length = 0;
   h.primitives.length = 0;
   h.markers.length = 0;
@@ -85,8 +92,59 @@ test("timeframe buttons set the visible range without new data", () => {
   expect(h.setVisibleLogicalRange).toHaveBeenLastCalledWith({ from: 1, to: 6 });
   fireEvent.click(screen.getByRole("button", { name: "1M" }));
   expect(h.setVisibleLogicalRange).toHaveBeenLastCalledWith({ from: 2, to: 6 });
-  fireEvent.click(screen.getByRole("button", { name: "All" }));
+  fireEvent.click(screen.getByRole("button", { name: "Max" }));
   expect(h.setVisibleLogicalRange).toHaveBeenLastCalledWith({ from: 0, to: 6 });
+});
+
+/** The page's view state wired to the chart, as Stock.tsx does it. */
+function Harness() {
+  const v = useChartView();
+  return (
+    <PriceChart
+      data={data} active={[]} catalogue={[]}
+      range={v.range} onRangeChange={v.pickRange} interval={v.interval} onIntervalChange={v.pickInterval}
+      log={v.log} onLogChange={v.setLog}
+    />
+  );
+}
+const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
+
+test("default is the 6M view with daily candles and a linear scale", () => {
+  render(<Harness />);
+  expect(pressed("6M")).toBe(true);
+  expect(pressed("D")).toBe(true);
+  expect(pressed("Log")).toBe(false);
+  expect(h.chartOpts.at(-1)?.rightPriceScale?.mode).toBe(0); // PriceScaleMode.Normal
+});
+
+test("5Y switches the candles to weekly and Max to monthly", () => {
+  render(<Harness />);
+  fireEvent.click(screen.getByRole("button", { name: "5Y" }));
+  expect(pressed("W")).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Max" }));
+  expect(pressed("M")).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "1Y" }));
+  expect(pressed("D")).toBe(true);
+});
+
+test("a manual D/W/M pick is kept per timeframe", () => {
+  render(<Harness />);
+  fireEvent.click(screen.getByRole("button", { name: "W" })); // override at 6M
+  fireEvent.click(screen.getByRole("button", { name: "1M" }));
+  expect(pressed("D")).toBe(true); // 1M has no override: automatic
+  fireEvent.click(screen.getByRole("button", { name: "Max" }));
+  expect(pressed("M")).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "6M" }));
+  expect(pressed("W")).toBe(true); // the 6M override is remembered
+});
+
+test("Log toggles the right price scale to logarithmic", () => {
+  render(<Harness />);
+  fireEvent.click(screen.getByRole("button", { name: "Log" }));
+  expect(pressed("Log")).toBe(true);
+  expect(h.chartOpts.at(-1)?.rightPriceScale?.mode).toBe(1); // PriceScaleMode.Logarithmic
+  fireEvent.click(screen.getByRole("button", { name: "Log" }));
+  expect(h.chartOpts.at(-1)?.rightPriceScale?.mode).toBe(0);
 });
 
 test("legend shows the last bar, then the hovered bar", () => {

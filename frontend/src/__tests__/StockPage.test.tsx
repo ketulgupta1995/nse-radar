@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -8,13 +8,29 @@ import { api } from "../api/client";
 import { makeQueryClient, queryClient } from "../lib/query";
 import Stock from "../pages/Stock";
 
-vi.mock("../components/chart/PriceChart", () => ({
-  default: ({ smc }: { smc?: { trend: string } | null }) => <div>chart{smc ? ` smc:${smc.trend}` : ""}</div>,
+// The real module keeps its helpers (useChartView, TIMEFRAMES); only the drawing is stubbed.
+vi.mock("../components/chart/PriceChart", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../components/chart/PriceChart")>()),
+  default: ({ smc, range, interval, log, onRangeChange, onIntervalChange, onLogChange }: {
+    smc?: { trend: string } | null; range: string; interval: string; log: boolean;
+    onRangeChange: (k: string) => void; onIntervalChange: (i: "d" | "w" | "m") => void; onLogChange: (b: boolean) => void;
+  }) => (
+    <>
+      <div>chart{smc ? ` smc:${smc.trend}` : ""}</div>
+      <span data-testid="view">{`${range} ${interval} ${log ? "log" : "linear"}`}</span>
+      <button onClick={() => onRangeChange("5Y")}>pick 5Y</button>
+      <button onClick={() => onRangeChange("Max")}>pick Max</button>
+      <button onClick={() => onRangeChange("6M")}>pick 6M</button>
+      <button onClick={() => onIntervalChange("d")}>pick D</button>
+      <button onClick={() => onLogChange(true)}>pick Log</button>
+    </>
+  ),
 }));
 
 beforeEach(() => {
   localStorage.removeItem("nr.smc");
   localStorage.removeItem("nr.strategy");
+  localStorage.removeItem("nr.chartRange");
 });
 
 let tft: Record<string, unknown> = {};
@@ -213,4 +229,54 @@ describe("on a phone", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Ask Claude/ }));
     expect((await screen.findByRole("dialog")).getAttribute("data-variant")).toBe("sheet");
   });
+});
+
+const priceCalls = () => (api.get as unknown as ReturnType<typeof vi.fn>).mock.calls
+  .map((c) => String(c[0]))
+  .filter((p) => p.startsWith("/prices/TCS?"));
+
+test("the chart asks for one year of daily bars first; Max adds exactly one request, and going back is cached", async () => {
+  page();
+  await screen.findByTestId("view");
+  await waitFor(() => expect(priceCalls()).toHaveLength(1));
+  expect(priceCalls()[0]).toContain("interval=d");
+  expect(screen.getByTestId("view").textContent).toBe("6M d linear");
+
+  fireEvent.click(screen.getByRole("button", { name: "pick Max" }));
+  await waitFor(() => expect(priceCalls()).toHaveLength(2));
+  expect(priceCalls()[1]).toContain("interval=m");
+  expect(priceCalls()[1]).toContain("start=2010-01-01");
+  expect(screen.getByTestId("view").textContent).toBe("Max m linear");
+
+  fireEvent.click(screen.getByRole("button", { name: "pick 6M" }));
+  expect(screen.getByTestId("view").textContent).toBe("6M d linear");
+  await act(async () => undefined);
+  expect(priceCalls()).toHaveLength(2); // the one-year answer is still cached
+});
+
+test("picking 5Y fetches weekly bars; a D pick at 5Y is kept for 5Y only", async () => {
+  page();
+  await screen.findByTestId("view");
+  await waitFor(() => expect(priceCalls()).toHaveLength(1));
+  fireEvent.click(screen.getByRole("button", { name: "pick 5Y" }));
+  await waitFor(() => expect(priceCalls()).toHaveLength(2));
+  expect(priceCalls()[1]).toContain("interval=w");
+  expect(screen.getByTestId("view").textContent).toBe("5Y w linear");
+
+  fireEvent.click(screen.getByRole("button", { name: "pick D" }));
+  expect(screen.getByTestId("view").textContent).toBe("5Y d linear");
+  await waitFor(() => expect(priceCalls()).toHaveLength(3)); // daily 5Y
+  expect(priceCalls()[2]).toContain("interval=d");
+  fireEvent.click(screen.getByRole("button", { name: "pick Max" }));
+  expect(screen.getByTestId("view").textContent).toBe("Max m linear"); // no override at Max: automatic
+  fireEvent.click(screen.getByRole("button", { name: "pick 5Y" }));
+  expect(screen.getByTestId("view").textContent).toBe("5Y d linear"); // the 5Y override is remembered
+});
+
+test("Log starts off and the choice is passed to the chart", async () => {
+  page();
+  await screen.findByTestId("view");
+  expect(screen.getByTestId("view").textContent).toContain("linear");
+  fireEvent.click(screen.getByRole("button", { name: "pick Log" }));
+  expect(screen.getByTestId("view").textContent).toContain("log");
 });

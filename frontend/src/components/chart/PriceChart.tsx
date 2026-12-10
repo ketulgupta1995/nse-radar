@@ -2,6 +2,7 @@ import {
   CandlestickSeries,
   HistogramSeries,
   LineSeries,
+  PriceScaleMode,
   createChart,
   createSeriesMarkers,
 } from "lightweight-charts";
@@ -26,12 +27,62 @@ interface Props {
   signal?: BuySignal | null;
   /** The side panel's small chart: 6 months, short, no toolbar or key. */
   mini?: boolean;
+  /** Toolbar state, owned by the page (which fetches the matching bars). Defaults: 6M, daily, linear. */
+  range?: string;
+  onRangeChange?: (key: string) => void;
+  interval?: Interval;
+  onIntervalChange?: (i: Interval) => void;
+  log?: boolean;
+  onLogChange?: (on: boolean) => void;
 }
+
+/** Candle interval: daily, weekly or monthly bars (SPEC §23.4). */
+export type Interval = "d" | "w" | "m";
+export const INTERVALS: [Interval, string][] = [["d", "D"], ["w", "W"], ["m", "M"]];
 
 /** Empty space right of the last candle (4% of the bars shown, at least 4), so a label on it ("Buy signal") is not cut off. */
 const rightPad = (shown: number) => Math.max(4, Math.round(shown * 0.04));
 
-export const TIMEFRAMES: [string, number | null][] = [["1M", 30], ["3M", 91], ["6M", 182], ["1Y", 365], ["All", null]];
+export const TIMEFRAMES: [string, number | null][] = [
+  ["1M", 30], ["3M", 91], ["6M", 182], ["1Y", 365], ["5Y", 1826], ["Max", null],
+];
+
+const RANGE_KEY = "nr.chartRange";
+
+function loadRange(): string {
+  try {
+    const v = localStorage.getItem(RANGE_KEY);
+    if (v && TIMEFRAMES.some(([k]) => k === v)) return v;
+  } catch {
+    /* private mode */
+  }
+  return "6M";
+}
+
+/**
+ * The chart's view state for the page: timeframe (remembered), candles (automatic from the timeframe unless the owner
+ * picks D/W/M, which is kept for that timeframe until the page is left), and the log toggle (off).
+ */
+export function useChartView() {
+  const [range, setRange] = useState(loadRange);
+  const [picks, setPicks] = useState<Record<string, Interval>>({});
+  const [log, setLog] = useState(false);
+  const pickRange = (key: string) => {
+    setRange(key);
+    try {
+      localStorage.setItem(RANGE_KEY, key);
+    } catch {
+      /* private mode: the choice just isn't remembered */
+    }
+  };
+  const pickInterval = (i: Interval) => setPicks((p) => ({ ...p, [range]: i }));
+  return { range, interval: picks[range] ?? autoInterval(range), log, pickRange, pickInterval, setLog };
+}
+
+/** Candles picked by the timeframe when the owner has not chosen one: D up to 1Y, W for 5Y, M for Max. */
+export function autoInterval(key: string): Interval {
+  return key === "5Y" ? "w" : key === "Max" ? "m" : "d";
+}
 
 /** First bar date to show for a timeframe, or null for "all the data". */
 export function rangeFrom(bars: { t: string }[], days: number | null): string | null {
@@ -98,12 +149,16 @@ export function pickZones(zones: SmcZone[], close: number, detail: Detail): { zo
   ];
 }
 
-export default function PriceChart({ data, active, catalogue, smc, trades, signal, mini }: Props) {
+export default function PriceChart({
+  data, active, catalogue, smc, trades, signal, mini,
+  range = "6M", onRangeChange = () => undefined, interval = "d", onIntervalChange = () => undefined,
+  log = false, onLogChange = () => undefined,
+}: Props) {
   const mainRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const [range, setRange] = useState(mini ? "6M" : "1Y");
   const rangeRef = useRef(range);
+  rangeRef.current = range;
   const [legend, setLegend] = useState<Legend | null>(null);
   const [detail, setDetail] = useState<Detail>(loadDetail);
   const [keyItems, setKeyItems] = useState<KeyItem[]>([]);
@@ -128,7 +183,7 @@ export default function PriceChart({ data, active, catalogue, smc, trades, signa
       grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
       crosshair: { vertLine: { color: c.crosshair }, horzLine: { color: c.crosshair } },
       // same axis width on both panes so their plot areas (and dates) line up
-      rightPriceScale: { borderColor: c.grid, minimumWidth: 80 },
+      rightPriceScale: { borderColor: c.grid, minimumWidth: 80, mode: log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal },
       timeScale: { borderColor: c.grid },
     };
     const pos = c.up;
@@ -353,11 +408,10 @@ export default function PriceChart({ data, active, catalogue, smc, trades, signa
       subChart.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, active, catalogue, theme, phone, smc, trades, signal, detail, mini]);
+  }, [data, active, catalogue, theme, phone, smc, trades, signal, detail, mini, log]);
 
   const pickRange = (key: string) => {
-    setRange(key);
-    rangeRef.current = key;
+    onRangeChange(key);
     if (chartRef.current) applyRange(chartRef.current, key);
   };
 
@@ -374,14 +428,28 @@ export default function PriceChart({ data, active, catalogue, smc, trades, signa
   const actions = data.actions.filter((a, i, all) => all.findIndex((x) => x.ex_date === a.ex_date) === i);
   return (
     <div className="price-chart">
-      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1" hidden={mini}>
-        <div className="flex gap-1" role="group" aria-label="Timeframe">
+      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2" hidden={mini}>
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Timeframe">
           {TIMEFRAMES.map(([k]) => (
             <Button key={k} variant={k === range ? "default" : "outline"} size="sm" aria-pressed={k === range} onClick={() => pickRange(k)}>
               {k}
             </Button>
           ))}
         </div>
+        <div className="flex gap-1" role="group" aria-label="Candles">
+          {INTERVALS.map(([k, label]) => (
+            <Button key={k} variant={k === interval ? "default" : "outline"} size="sm" aria-pressed={k === interval} onClick={() => onIntervalChange(k)}>
+              {label}
+            </Button>
+          ))}
+        </div>
+        <Button
+          variant={log ? "default" : "outline"} size="sm" aria-pressed={log}
+          title="Log scale: equal percentage moves look the same height"
+          onClick={() => onLogChange(!log)}
+        >
+          Log
+        </Button>
         {layered && (
           <div className="flex gap-1" role="group" aria-label="Chart detail">
             {(["simple", "detailed"] as const).map((d) => (

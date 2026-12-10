@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import type { FundField, Fundamentals, IndicatorDef, Position, PriceSeries, SmcRead, SourceInfo, Strategy, StrategyTrades, SymbolInfo } from "../api/types";
 import IndicatorPicker, { loadSelection, saveSelection } from "../components/chart/IndicatorPicker";
-import PriceChart from "../components/chart/PriceChart";
+import PriceChart, { TIMEFRAMES, useChartView } from "../components/chart/PriceChart";
 import AskClaude from "../components/ai/AskClaude";
 import Markdown from "../components/ai/Markdown";
 import EntryChecklist from "../components/checklist/EntryChecklist";
@@ -32,8 +32,9 @@ import { invalidate, useApi } from "@/lib/query";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { ClipboardCheck, MoreHorizontal, XCircle } from "lucide-react";
 
-// Fetch five years once; the chart's timeframe buttons only change what part of it is visible.
-const HISTORY_DAYS = 1826;
+/** "Max" asks from the first stored bar (2010). */
+const MAX_START = "2010-01-01";
+const INTERVAL_DAYS = 365; // the default fetch: one year of daily bars, shared by 1M to 1Y
 
 const SMC_KEY = "nr.smc";
 
@@ -147,6 +148,8 @@ export default function Stock() {
   useEffect(() => {
     if (wantsAsk) setAskOpen(true);
   }, [wantsAsk]);
+  const view = useChartView();
+  const { range, interval } = view;
   const [smcOn, setSmcOn] = useState(loadSmcOn);
   const [strategy, setStrategy] = useState(loadStrategy);
   const phone = useIsPhone();
@@ -162,8 +165,15 @@ export default function Stock() {
   const fund = useApi<Fundamentals>(`/fundamentals/${sym}`).data ?? null;
   const positions = useApi<Position[]>("/positions?status=open", { enabled: Boolean(info?.open_position_id) }).data;
   const position = info?.open_position_id ? (positions?.find((p) => p.id === info.open_position_id) ?? null) : null;
-  const q = new URLSearchParams({ start: startFor(HISTORY_DAYS), indicators: active.join(",") });
-  const seriesQ = useApi<PriceSeries>(`/prices/${sym}?${q}`, { placeholderData: keepPreviousData });
+  // Staged: 1M to 1Y share the one-year daily query; 5Y (weekly) and Max (monthly) are fetched only when picked.
+  // Each answer is cached under its own path, and bars never go stale, so going back does not refetch.
+  const days = TIMEFRAMES.find(([k]) => k === range)?.[1] ?? INTERVAL_DAYS;
+  const start = range === "Max" ? MAX_START : startFor(Math.max(INTERVAL_DAYS, days));
+  const q = new URLSearchParams({ start, indicators: active.join(","), interval });
+  const seriesQ = useApi<PriceSeries>(`/prices/${sym}?${q}`, {
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+  });
   const series = seriesQ.data ?? null;
   const chartError = seriesQ.error?.message ?? null;
   const smc = useApi<SmcRead>(smcOn ? `/prices/${sym}/smc` : null).data ?? null;
@@ -236,7 +246,12 @@ export default function Stock() {
       </div>
       {chartError && <p className="neg">{chartError}</p>}
       {!series && !chartError && <Skeleton className="mt-2 h-80" />}
-      {series && series.bars.length > 0 && <PriceChart data={series} active={active} catalogue={catalogue} smc={smcOn ? smc : null} trades={strat?.trades} signal={strat?.signal} />}
+      {series && series.bars.length > 0 && (
+        <PriceChart
+          data={series} active={active} catalogue={catalogue} smc={smcOn ? smc : null} trades={strat?.trades} signal={strat?.signal}
+          range={range} onRangeChange={view.pickRange} interval={interval} onIntervalChange={view.pickInterval} log={view.log} onLogChange={view.setLog}
+        />
+      )}
       {strategy && strat && <StrategySummary data={strat} />}
       {series && series.bars.length === 0 && <EmptyState title="No prices for this stock yet." className="mt-2" />}
     </Card>

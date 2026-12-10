@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
 import { useIsPhone } from "@/lib/useIsPhone";
 
-export const DEFAULT_INDICATORS = ["sma:50", "sma:200", "rsi:14"];
+export const DEFAULT_INDICATORS = ["sma:50", "sma:200"];
 const KEY = "chart.indicators";
 
 export function loadSelection(): string[] {
