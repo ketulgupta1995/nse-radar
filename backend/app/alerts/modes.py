@@ -87,6 +87,15 @@ def build(symbol: str, flagging: list[dict], records: dict, summary: dict | None
     )  # fmt: skip
 
 
+def listed_symbols(conn: sqlite3.Connection) -> set[str]:
+    """Stocks the owner follows: on the watchlist (starred or not) or held in an open position, real or
+    paper. Discovery alerts are only for these (SPEC §22.6)."""
+    rows = conn.execute(
+        "SELECT symbol FROM watchlist UNION SELECT symbol FROM positions WHERE status='open'"
+    )
+    return {r[0] for r in rows}
+
+
 def load_mode(conn: sqlite3.Connection) -> str:
     from app import db
 

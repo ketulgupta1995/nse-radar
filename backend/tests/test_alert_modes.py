@@ -65,12 +65,20 @@ def result(c, sid, sym, first_seen="2026-11-06"):
     c.execute("INSERT INTO strategy_results VALUES (?,?,?,?,?)", (sid, sym, "2026-11-06", "{}", first_seen))
 
 
+def follow(c, *symbols):
+    """Put stocks on the watchlist: discovery alerts are only for watchlisted or held stocks (§22.6)."""
+    for sym in symbols:
+        c.execute(
+            "INSERT OR IGNORE INTO watchlist(symbol, added_at) VALUES (?, '2026-10-01T09:00')", (sym,)
+        )
+
+
 def set_mode(mode):
     with db.tx() as c:
         db.set_setting("alert_mode", mode, c)
 
 
-def test_discover_one_alert_per_symbol_and_never_watchlisted(world):  # noqa: F811
+def test_discover_one_alert_per_symbol_for_listed_stocks_only(world):  # noqa: F811
     with db.tx() as c:
         s1 = add_strategy(c, "Quality riders")
         s2 = add_strategy(c, "Breakout")
@@ -79,18 +87,36 @@ def test_discover_one_alert_per_symbol_and_never_watchlisted(world):  # noqa: F8
             result(c, sid, "EEE", first_seen="2026-11-02")  # both ran before: their new matches are news
         result(c, s1, "BBB")
         result(c, s1, "CCC")
-        c.execute("INSERT INTO watchlist(symbol, added_at) VALUES ('CCC','2026-10-01T09:00:00+05:30')")
         c.execute("UPDATE strategies SET pinned=1")
+        follow(c, "AAA", "BBB", "EEE")  # CCC is on nobody's list
     summary("AAA")
     set_mode("backtest")
     drafts = {d.symbol: d for d in read(discover.scan)}
-    assert set(drafts) == {"AAA", "BBB"}  # CCC is watchlisted
+    assert set(drafts) == {"AAA", "BBB"}  # CCC is neither watchlisted nor held
     a = drafts["AAA"]
     assert a.kind == "discover" and a.dedupe_key == "discover:AAA:2026-11-06" and a.link == "/?peek=AAA"
     assert a.message == "AAA: 2 strategies (Quality riders, Breakout) · Retail leading · 2% from entry"
     assert drafts["BBB"].message == "BBB: 1 strategy (Quality riders)"
     set_mode("watchlist")
     assert read(discover.scan) == []  # mode E sends no discovery alerts
+
+
+def test_discover_alerts_for_starred_and_held_stocks_real_and_paper(world):  # noqa: F811
+    with db.tx() as c:
+        sid = add_strategy(c, "Mine")
+        for sym in ("STAR", "REAL", "PAPR", "NONE", "SOLD"):
+            result(c, sid, sym)
+        result(c, sid, "OLD", first_seen="2026-11-02")
+        c.execute("UPDATE strategies SET pinned=1")
+        follow(c, "STAR")
+        c.execute("UPDATE watchlist SET starred=1")
+        add_position(c, "REAL")
+        add_position(c, "PAPR")
+        c.execute("UPDATE positions SET paper=1 WHERE symbol='PAPR'")
+        add_position(c, "SOLD")
+        c.execute("UPDATE positions SET status='closed' WHERE symbol='SOLD'")
+    set_mode("walkforward")
+    assert [d.symbol for d in read(discover.scan)] == ["PAPR", "REAL", "STAR"]
 
 
 def test_discover_ignores_switched_off_strategies(world):  # noqa: F811
@@ -103,6 +129,7 @@ def test_discover_ignores_switched_off_strategies(world):  # noqa: F811
         result(c, on, "AAA")
         result(c, off, "BBB")
         c.execute("UPDATE strategies SET pinned=1")
+        follow(c, "AAA", "BBB")
     set_mode("walkforward")
     drafts = {d.symbol: d for d in read(discover.scan)}
     assert set(drafts) == {"AAA"}
@@ -115,6 +142,7 @@ def test_discover_only_new_today_and_dedupe_across_scans(world):  # noqa: F811
         result(c, sid, "AAA")
         result(c, sid, "BBB", first_seen="2026-11-02")  # old news
         c.execute("UPDATE strategies SET pinned=1")
+        follow(c, "AAA", "BBB")
     set_mode("walkforward")
     assert [d.symbol for d in read(discover.scan)] == ["AAA"]
     job_ctx = type("Ctx", (), {"set_total": lambda s, n: None, "check_stop": lambda s: None,
@@ -131,6 +159,7 @@ def test_discover_skips_a_strategys_first_run(world):  # noqa: F811
         sid = add_strategy(c, "Brand new")  # first run: every match is "new", none is news
         result(c, sid, "AAA")
         c.execute("UPDATE strategies SET pinned=1")
+        follow(c, "AAA")
     set_mode("walkforward")
     assert read(discover.scan) == []
     with db.tx() as c:  # once it has a live signal before the bar day, its new matches alert
@@ -149,6 +178,7 @@ def test_discover_catch_up_run_after_the_bar_day_alerts_once(world):  # noqa: F8
         result(c, sid, "BBB", first_seen="2026-11-02")
         result(c, sid, "AAA", first_seen="2026-11-07")  # found by a Saturday run on Friday's bar
         c.execute("UPDATE strategies SET pinned=1")
+        follow(c, "AAA", "BBB")
     set_mode("walkforward")
     job_ctx = type("Ctx", (), {"set_total": lambda s, n: None, "check_stop": lambda s: None,
                                "log": lambda s, *a: None, "item": lambda s, *a: None})()  # fmt: skip
@@ -165,6 +195,7 @@ def test_top5_cap_counts_alerts_already_sent_that_day(world):  # noqa: F811
     with db.tx() as c:
         sid = add_strategy(c, "Mine")
         result(c, sid, "OLD", first_seen="2026-11-02")
+        follow(c, "AAA", "BBB", "CCC")
         for i in range(4):
             db.insert_alert("discover", "x", dedupe_key=f"discover:P{i}:2026-11-06", symbol=f"P{i}", conn=c)
         for sym in ("AAA", "BBB", "CCC"):
@@ -224,7 +255,9 @@ def test_comparison_from_fixture_signals(world):  # noqa: F811
         sig(s2, "AAA", "2026-11-04", "closed", 4.0, "target")
         sig(s2, "BBB", "2026-11-05", "closed", -4.0, "stop")
         sig(s1, "CCC", "2026-11-05", "open", 2.0)
+        sig(s1, "UNL", "2026-11-05", "closed", 30.0, "target")  # not watchlisted or held: not counted
         sig(s1, "DDD", "2026-09-01", "closed", 50.0, "target")  # outside the 14 days
+        follow(c, "AAA", "BBB", "CCC", "DDD")
     out = compare.compute(db.connect())
     assert out["days"] == 14 and set(out["modes"]) == set(modes.MODES)
     m = out["modes"]
@@ -245,3 +278,32 @@ def test_alerts_scan_stores_comparison_and_route_reads_it(world, client):  # noq
     assert client.put("/api/settings", json={"alert_mode": "top5"}).json()["alert_mode"] == "top5"
     assert client.put("/api/settings", json={"alert_mode": "loud"}).status_code == 400
     assert client.get("/api/alerts/modes").json()["mode"] == "top5"
+
+
+def test_migration_030_marks_unseen_discovery_alerts_seen_and_nothing_else():
+    import sqlite3
+
+    sql = (db.MIGRATIONS_DIR / "030_quiet_screen_new.sql").read_text()
+    conn = sqlite3.connect(":memory:")
+    conn.executescript(
+        "CREATE TABLE alerts (id INTEGER PRIMARY KEY, kind TEXT, dedupe_key TEXT, seen_at TEXT)"
+    )
+    rows = [("discover", "a", None), ("screen_new", "b", None), ("stop_hit", "c", None),
+            ("discover", "d", "2026-11-01T09:00:00+05:30")]  # fmt: skip
+    conn.executemany("INSERT INTO alerts(kind, dedupe_key, seen_at) VALUES (?,?,?)", rows)
+    for _ in range(2):  # idempotent
+        conn.executescript(sql)
+    got = {r[0]: r[1] for r in conn.execute("SELECT dedupe_key, seen_at FROM alerts")}
+    assert got["a"] and got["b"] and got["a"].endswith("+05:30")
+    assert got["c"] is None  # another kind stays unseen
+    assert got["d"] == "2026-11-01T09:00:00+05:30"  # already seen: untouched
+
+
+def test_home_alert_count_drops_after_the_migration(world, client):  # noqa: F811
+    with db.tx() as c:
+        db.insert_alert("discover", "x", dedupe_key="discover:AAA:2026-11-06", symbol="AAA", conn=c)
+        db.insert_alert("stop_hit", "y", dedupe_key="stop_hit:1", symbol="BBB", conn=c)
+    assert client.get("/api/alerts/count").json() == {"unseen": 2}
+    with db.tx() as c:
+        c.execute((db.MIGRATIONS_DIR / "030_quiet_screen_new.sql").read_text())
+    assert client.get("/api/alerts/count").json() == {"unseen": 1}

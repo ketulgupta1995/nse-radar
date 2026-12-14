@@ -66,14 +66,14 @@ def candidates(conn: sqlite3.Connection) -> tuple[str | None, list[modes.Candida
     after the bar day (a weekend or next-morning catch-up run is later), hence `>=`. A stock already
     alerted on or after that day is skipped, so a morning run on yesterday's bar and the evening run
     on today's bar alert it once. The strategies listed are all enabled ones that flag it now.
-    Watchlisted stocks are left out."""
+    Only watchlisted or held stocks are kept (SPEC §22.6); the rest show in the evening plan."""
     as_of = conn.execute(
         "SELECT MAX(r.as_of) FROM strategy_results r JOIN strategies s ON s.id=r.strategy_id "
         "WHERE s.enabled=1"
     ).fetchone()[0]
     if as_of is None:
         return None, [], {}
-    watched = {r["symbol"] for r in conn.execute("SELECT symbol FROM watchlist")}
+    listed = modes.listed_symbols(conn)
     established = _established(conn, as_of)
     flagged: dict[str, list[dict]] = {}
     new_since: dict[str, str] = {}  # symbol -> newest first_seen of its new flags
@@ -82,7 +82,7 @@ def candidates(conn: sqlite3.Connection) -> tuple[str | None, list[modes.Candida
         "JOIN strategies s ON s.id=r.strategy_id WHERE s.enabled=1 AND r.as_of=? ORDER BY s.id",
         (as_of,),
     ):
-        if r["symbol"] in watched:
+        if r["symbol"] not in listed:
             continue
         flagged.setdefault(r["symbol"], []).append(dict(r))
         if r["first_seen"] >= as_of and r["id"] in established:
