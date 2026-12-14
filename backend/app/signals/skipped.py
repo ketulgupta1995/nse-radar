@@ -205,6 +205,23 @@ def log_star(conn, symbol: str) -> None:
 
 
 @_until_migrated
+def log_bought(
+    conn, symbol: str, entry: float, stop: float | None, target: float | None, strategy_id: int | None
+) -> None:
+    """A paper buy (SPEC §22.7): this decision bar's star_log row says 'bought' straight away, as the
+    nightly grading does for a real buy. Made if the stock was never starred."""
+    ref_date = frames.last_trading_date(conn) or timeutil.today().isoformat()
+    ref_close = frames.latest_closes([symbol], conn).get(symbol)
+    now = timeutil.now_iso()
+    conn.execute(
+        "INSERT INTO star_log(symbol, strategy_id, starred_at, ref_date, ref_close, plan_entry, plan_stop, "
+        "plan_target, outcome, updated_at) VALUES (?,?,?,?,?,?,?,?, 'bought', ?) "
+        "ON CONFLICT(symbol, ref_date) DO UPDATE SET outcome='bought', updated_at=excluded.updated_at",
+        (symbol, strategy_id, now, ref_date, ref_close, round(entry, 2), stop, target, now),
+    )  # fmt: skip
+
+
+@_until_migrated
 def refresh_plan(conn, symbol: str) -> None:
     """A plan edited while the star is still pending (no bar after it yet) replaces the frozen copy."""
     conn.execute(

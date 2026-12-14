@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from app import db, timeutil
 from app.analytics import calendar, frames, indicators
+from app.signals import skipped
 
 router = APIRouter()
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -100,7 +101,35 @@ def _atr14(frame) -> float | None:
     return None if math.isnan(v) else float(v)
 
 
-def suggest(symbol: str, entry: float | None = None, stop: float | None = None) -> dict:
+MAX_POSITION_PCT = 20.0  # one trade never needs more than this share of capital (SPEC §22.7)
+STAGE2_RISK_CAP_INR = 500.0  # ladder stage 2: at most this much lost per trade, whatever the setting says
+
+
+def size_position(
+    capital: float, risk_pct: float, entry: float, stop: float | None, stage: int = 1
+) -> dict:
+    """Shares to buy (SPEC §22.7): capital x risk% / (entry - stop), then capped so the trade costs at
+    most 20% of capital. At ladder stage 2 the money risked is also capped at Rs 500."""
+    per_share = entry - stop if stop is not None and entry > stop else None
+    if not per_share or entry <= 0:
+        return {"qty": 0, "money_needed": 0.0, "money_at_risk": 0.0, "capped": False}
+    risk_money = capital * risk_pct / 100
+    if stage == 2:
+        risk_money = min(risk_money, STAGE2_RISK_CAP_INR)
+    by_risk = math.floor(risk_money / per_share)
+    by_cap = math.floor(capital * MAX_POSITION_PCT / 100 / entry)
+    qty = max(0, min(by_risk, by_cap))
+    return {
+        "qty": qty,
+        "money_needed": round(qty * entry, 2),
+        "money_at_risk": round(qty * per_share, 2),
+        "capped": by_cap < by_risk,
+    }
+
+
+def suggest(
+    symbol: str, entry: float | None = None, stop: float | None = None, stage: int = 1
+) -> dict:
     symbol = symbol.upper()
     frame = frames.load_frame(symbol)
     last = float(frame["close"].iloc[-1]) if len(frame) else None
@@ -116,7 +145,7 @@ def suggest(symbol: str, entry: float | None = None, stop: float | None = None) 
     suggested_stop = round(entry - k * atr, 2) if atr is not None else None
     use_stop = stop if stop is not None else suggested_stop
     risk_share = entry - use_stop if use_stop is not None and entry > use_stop else None
-    qty = math.floor(capital * risk_pct / 100 / risk_share) if risk_share else 0
+    sized = size_position(capital, risk_pct, entry, use_stop, stage)
     target = round(entry + 2 * risk_share, 2) if risk_share else None
     return {
         "last_close": last,
@@ -124,7 +153,10 @@ def suggest(symbol: str, entry: float | None = None, stop: float | None = None) 
         "suggested_stop": suggested_stop,
         "suggested_target": target,
         "risk_per_share": round(risk_share, 2) if risk_share else None,
-        "qty": qty,
+        "qty": sized["qty"],
+        "money_needed": sized["money_needed"],
+        "money_at_risk": sized["money_at_risk"],
+        "capped": sized["capped"],
         "capital": capital,
         "risk_pct": risk_pct,
         "rr": round((target - entry) / risk_share, 2) if risk_share and target else None,
@@ -138,8 +170,8 @@ def checklist_questions() -> dict:
 
 
 @router.get("/positions/suggest")
-def get_suggest(symbol: str, entry: float | None = None, stop: float | None = None) -> dict:
-    return suggest(symbol, entry, stop)
+def get_suggest(symbol: str, entry: float | None = None, stop: float | None = None, stage: int = 1) -> dict:
+    return suggest(symbol, entry, stop, stage)
 
 
 # ---- positions -------------------------------------------------------------------------------
@@ -275,6 +307,8 @@ class QuickBuy(BaseModel):
     qty: int | None = Field(default=None, gt=0)
     entry_price: float | None = Field(default=None, gt=0)
     entry_date: str | None = None
+    stop: float | None = Field(default=None, gt=0)  # the idea card's plan, when it is not on the watchlist
+    target: float | None = Field(default=None, gt=0)
     paper: bool = False  # practice trade, no money at risk (SPEC §21)
 
 
@@ -306,6 +340,8 @@ def quick_buy(body: QuickBuy) -> dict:
     entry = body.entry_price if body.entry_price is not None else s0["last_close"]
     # the plan's levels only where they still make sense for the price actually paid
     p_stop, p_target = (plan["plan_stop"], plan["plan_target"]) if plan else (None, None)
+    p_stop = body.stop if body.stop is not None else p_stop
+    p_target = body.target if body.target is not None else p_target
     stop = p_stop if p_stop is not None and p_stop < entry else None
     target = p_target if p_target is not None and p_target > entry else None
     s = suggest(symbol, entry, stop) if stop is not None else s0
@@ -323,6 +359,8 @@ def quick_buy(body: QuickBuy) -> dict:
             "stop": stop, "target": target, "time_stop_date": time_stop,
             "source_strategy_id": plan["strategy_id"] if plan else None, "created_at": now,
         }, body.paper)  # fmt: skip
+        if body.paper:  # a paper buy is a decision to act: the star log says "bought" at once
+            skipped.log_bought(c, symbol, entry, stop, target, plan["strategy_id"] if plan else None)
     return _view(pid)
 
 

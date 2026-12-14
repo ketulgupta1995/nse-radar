@@ -44,6 +44,7 @@ const BatchOverview = page(() => import("./pages/BatchOverview"));
 const Ideas = page(() => import("./pages/Ideas"));
 const NewStrategy = page(() => import("./pages/NewStrategy"));
 const MyTrades = page(() => import("./pages/MyTrades"));
+const OrderSlip = page(() => import("./pages/OrderSlip"));
 const Settings = page(() => import("./pages/Settings"));
 const Markets = page(() => import("./pages/Markets"));
 const Stock = page(() => import("./pages/Stock"));
@@ -69,6 +70,7 @@ export const routes: AppRoute[] = [
   { path: "/trades", label: "My trades", nav: true, icon: Wallet, phoneTab: 3, element: <MyTrades /> },
   { path: "/markets", label: "Markets", nav: true, icon: LayoutGrid, phoneTab: 4, element: <Markets /> },
   { path: "/strategies", label: "Strategies", nav: true, icon: FlaskConical, element: <Strategies /> },
+  { path: "/trades/slip/:symbol", label: "Order slip", nav: false, element: <OrderSlip /> },
   { path: "/settings", label: "Settings", nav: true, icon: SettingsIcon, element: <Settings /> },
   { path: "/stock/:symbol", label: "Stock", nav: false, element: <Stock /> },
   { path: "/strategies/new", label: "New strategy", nav: false, element: <NewStrategy /> },

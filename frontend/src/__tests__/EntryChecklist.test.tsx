@@ -24,7 +24,7 @@ const questions = {
   exit: [],
 } as unknown as ChecklistQuestions;
 const suggest: Suggest = {
-  last_close: 100, atr14: 4, suggested_stop: 92, suggested_target: 116, risk_per_share: 8, qty: 625,
+  last_close: 100, atr14: 4, suggested_stop: 92, suggested_target: 116, risk_per_share: 8, qty: 625, money_needed: 62500, money_at_risk: 5000, capped: false,
   capital: 500000, risk_pct: 1, rr: 2,
 };
 

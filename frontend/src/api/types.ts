@@ -418,6 +418,12 @@ export interface Suggest {
   suggested_target: number | null;
   risk_per_share: number | null;
   qty: number;
+  /** qty x price: the cash the trade needs (qty is capped so this stays within 20% of capital). */
+  money_needed: number;
+  /** qty x (price - stop): what you lose if the stop is hit. */
+  money_at_risk: number;
+  /** True when the 20% cap made the quantity smaller than the risk rule alone would give. */
+  capped: boolean;
   capital: number;
   risk_pct: number;
   rr: number | null;

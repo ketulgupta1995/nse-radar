@@ -6,6 +6,7 @@ import Explain from "@/components/Explain";
 import Num from "@/components/Num";
 import IdeasHistory from "@/components/ideas/IdeasHistory";
 import { StockLink, usePeek } from "@/components/stock/peek";
+import IdeaBuyActions from "@/components/trades/PaperBuy";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
@@ -85,6 +86,7 @@ function Plan({ row }: { row: IdeaRow }) {
           </>
         ) : null}
       </span>
+      {row.state === "flagged" && <IdeaBuyActions symbol={row.symbol} plan={p} />}
     </span>
   );
 }
