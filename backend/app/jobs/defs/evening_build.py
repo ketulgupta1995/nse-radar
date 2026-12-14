@@ -35,6 +35,7 @@ STEPS = (
     "swing_radar",
     "summaries_build",
     "skipped_track",
+    "position_scales",
     "paper_close",
     "alerts_scan",
 )

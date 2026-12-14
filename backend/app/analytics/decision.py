@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from app import db
-from app.analytics import frames, indicators
+from app.analytics import adjust, frames, indicators
 from app.backtest import exits as exits_mod
 from app.signals import outcome
 
@@ -145,6 +145,9 @@ def _holding(
     default_days: int,
 ) -> tuple[dict, str, str]:
     """(position, verdict key, reason). Stop and target fall back to the strategy's latest idea here."""
+    scale = adjust.entry_scale(pos["symbol"], pos["entry_date"], conn)  # one stock: cheap enough here
+    close = close / scale  # the frame is adjusted with today's factors; the position is in the buy day's
+    atr = atr / scale if atr else atr
     sid = pos["source_strategy_id"]
     latest = None
     exits: list[dict] = []

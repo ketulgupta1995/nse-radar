@@ -5,7 +5,7 @@ import pandas as pd
 from test_positions import seed
 
 from app import db
-from app.analytics import frames
+from app.analytics import adjust, frames
 from app.jobs.defs import evening_build, paper_close
 from app.signals import paper_close as pc
 from app.sources.base import Bar
@@ -139,7 +139,7 @@ def test_home_says_what_was_closed(client):
 def test_a_split_after_the_buy_does_not_fake_a_stop_and_the_fill_is_in_the_buy_days_prices(client, monkeypatch):
     seed()
     pid = buy(True, stop=95, target=110)  # bought at 100 on 28 Oct; a 1:2 split goes ex on 30 Oct
-    monkeypatch.setattr(pc.adjust, "adjustment_factors", lambda sym, conn: [("2026-10-28", 0.9), ("2026-10-30", 0.5)])
+    monkeypatch.setattr(adjust, "adjustment_factors", lambda sym, conn: [("2026-10-28", 0.9), ("2026-10-30", 0.5)])
     # today's adjusted frame: 29 Oct is halved (98 -> 49); from 30 Oct the prices are post-split (96 -> 48)
     add_bars([(49.5, 50, 48.5, 49), (48.5, 49, 47.8, 48), (48, 49, 47.9, 48.5), (48, 48.2, 46.5, 47), (46, 47, 45, 46)])
     assert pc.close_due() == {"stop": 1}  # 49 <= 95 would have closed it on 29 Oct without the scaling
@@ -148,7 +148,7 @@ def test_a_split_after_the_buy_does_not_fake_a_stop_and_the_fill_is_in_the_buy_d
 
 
 def test_entry_scale_counts_only_events_after_the_buy(client, monkeypatch):
-    monkeypatch.setattr(pc.adjust, "adjustment_factors",
+    monkeypatch.setattr(adjust, "adjustment_factors",
                         lambda sym, conn: [("2026-01-05", 0.2), ("2026-10-28", 0.9), ("2026-11-02", 0.5)])
     assert pc.entry_scale("AAA", BUY, None) == 0.5
 

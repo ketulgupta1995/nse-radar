@@ -14,7 +14,8 @@ import logging
 import pandas as pd
 
 from app import db
-from app.analytics import adjust, frames
+from app.analytics import frames
+from app.analytics.adjust import entry_scale  # noqa: F401  (also imported from here by older callers)
 
 log = logging.getLogger(__name__)
 _OPEN = "SELECT 1 FROM positions WHERE id=? AND status='open' AND paper=1"
@@ -30,20 +31,6 @@ def _trigger(close: float, day: str, pos: dict) -> str | None:
     if pos["time_stop_date"] and day >= pos["time_stop_date"]:
         return "time stop"
     return None
-
-
-def entry_scale(symbol: str, entry_date: str, conn) -> float:
-    """How much splits and bonuses AFTER the buy have scaled the adjusted frame (0.5 after a 1:2 split: the
-    product of their factors, as `adjust.apply_factors` uses them). Frames are adjusted with today's factors,
-    so every bar is in today's price scale while the position's stop, target and entry price are in the buy
-    day's scale; dividing the frame by this puts the bars back in the buy day's scale (the same idea as
-    `skipped._scaled` and `model._scale`). The exit price is then in the buy day's scale too, so the
-    trade's return and P&L stay right with the stored quantity."""
-    scale = 1.0
-    for ex_date, factor in adjust.adjustment_factors(symbol, conn):
-        if ex_date > entry_date and factor:
-            scale *= factor
-    return scale
 
 
 def decide(frame: pd.DataFrame, pos: dict) -> dict | None:

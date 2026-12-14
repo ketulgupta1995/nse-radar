@@ -8,7 +8,7 @@ from datetime import datetime
 import pandas as pd
 
 from app.alerts.base import AlertDraft, AlertScanner, day_name, held, inr, register
-from app.analytics import frames
+from app.analytics import adjust, frames, position_scales
 
 NEAR_PCT = 2.0
 
@@ -17,9 +17,16 @@ def _open_positions(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM positions WHERE status='open' ORDER BY id").fetchall()
 
 
-def _bars_since_entry(pos: sqlite3.Row):
-    """Adjusted bars after the entry day (the entry day's own low may predate the fill)."""
+def _frame(conn: sqlite3.Connection, pos: sqlite3.Row):
+    """The position's bars in the BUY DAY's prices, like its stop and target: frames are adjusted with
+    today's factors, so after a split or bonus since the buy they are divided by `entry_scale`."""
     frame = frames.load_frame(pos["symbol"], pos["entry_date"])
+    return position_scales.rescale(frame, adjust.entry_scale(pos["symbol"], pos["entry_date"], conn))
+
+
+def _bars_since_entry(conn: sqlite3.Connection, pos: sqlite3.Row):
+    """Bars after the entry day (the entry day's own low may predate the fill)."""
+    frame = _frame(conn, pos)
     return frame[frame.index > pd.Timestamp(pos["entry_date"])]
 
 
@@ -28,7 +35,7 @@ def stop_near(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
     for p in _open_positions(conn):
         if p["stop"] is None:
             continue
-        frame = frames.load_frame(p["symbol"], p["entry_date"])
+        frame = _frame(conn, p)
         if frame.empty:
             continue
         close, stop = float(frame["close"].iloc[-1]), float(p["stop"])
@@ -48,7 +55,7 @@ def stop_hit(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
     for p in _open_positions(conn):
         if p["stop"] is None:
             continue
-        bars = _bars_since_entry(p)
+        bars = _bars_since_entry(conn, p)
         hit = bars[bars["low"] <= p["stop"]]
         if hit.empty:
             continue
@@ -67,7 +74,7 @@ def target_hit(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
     for p in _open_positions(conn):
         if p["target"] is None:
             continue
-        bars = _bars_since_entry(p)
+        bars = _bars_since_entry(conn, p)
         hit = bars[bars["high"] >= p["target"]]
         if hit.empty:
             continue

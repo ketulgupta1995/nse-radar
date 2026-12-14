@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app import db, timeutil
-from app.analytics import calendar, frames, indicators
+from app.analytics import calendar, frames, indicators, position_scales
 from app.api import ladder
 from app.signals import skipped
 
@@ -249,11 +249,18 @@ def _closes(rows: list[tuple[dict, float | None]]) -> dict[str, float | None]:
 
 
 def _decorate(
-    p: dict, init: float | None, upcoming: dict[str, dict] | None = None, closes: dict | None = None
+    p: dict, init: float | None, upcoming: dict[str, dict] | None = None, closes: dict | None = None,
+    scales: dict[int, float] | None = None,
 ) -> dict:
+    """`scales` = the nightly {position id: scale} (`position_scales`): the latest close is adjusted with
+    today's factors, so it is divided by the scale to be in the buy day's prices like entry, stop and
+    target. `last_close` is therefore in the buy day's prices; `price_scale` says how to get back."""
     today = timeutil.today()
     closed = p["status"] == "closed"
+    scale = 1.0 if closed else (scales or {}).get(p["id"], 1.0)
     last = p["exit_price"] if closed else (closes or {}).get(p["symbol"])
+    if last is not None and not closed and scale != 1.0:
+        last = round(last / scale, 4)
     entry, stop, target, qty = p["entry_price"], p["stop"], p["target"], p["qty"]
     risk = None
     if init is not None and entry > init:
@@ -261,6 +268,7 @@ def _decorate(
     end = date.fromisoformat(p["exit_date"]) if closed and p["exit_date"] else today
     p.update(
         paper=bool(p.get("paper")),
+        price_scale=scale,
         last_close=last,
         pnl_inr=round((last - entry) * qty, 2) if last is not None else None,
         pnl_pct=round((last / entry - 1) * 100, 2) if last is not None else None,
@@ -288,7 +296,7 @@ def _view(pid: int) -> dict:
     found = _fetch("id=?", (pid,))
     if not found:
         raise HTTPException(404, f"No position {pid}")
-    return _decorate(*found[0], _upcoming(found), _closes(found))
+    return _decorate(*found[0], _upcoming(found), _closes(found), position_scales.load())
 
 
 def _get(c: sqlite3.Connection, pid: int) -> sqlite3.Row:
@@ -428,12 +436,20 @@ def add_notes(pid: int, body: Notes) -> dict:
 
 @router.get("/positions")
 def list_positions(status: str = "open") -> list[dict]:
+    return list_with_scales(status, None)
+
+
+def list_with_scales(status: str, scales: dict[int, float] | None) -> list[dict]:
+    """The positions route's list. `scales` = the stored position scales when the caller already read them
+    (Home does, in its one settings query); None reads the one settings row (open positions only)."""
     if status not in ("open", "closed"):
         raise HTTPException(400, "status must be open or closed")
     order = "entry_date DESC, id DESC" if status == "open" else "exit_date DESC, id DESC"
     found = _fetch("status=?", (status,), order)
     upcoming, closes = _upcoming(found), _closes(found)
-    return [_decorate(p, init, upcoming, closes) for p, init in found]
+    if scales is None:
+        scales = position_scales.load() if status == "open" and found else {}
+    return [_decorate(p, init, upcoming, closes, scales) for p, init in found]
 
 
 @router.post("/positions/{pid}/close")

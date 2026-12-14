@@ -61,6 +61,8 @@ def _moves(c, open_positions: list[dict], visit_day: str) -> list[dict]:
     moves = []
     for p in held:
         then, now = before.get(p["symbol"].upper()), p.get("last_close")
+        if now is not None:
+            now *= p.get("price_scale", 1.0)  # back to today's adjusted prices, like `then`
         if then and now is not None:
             change = round((now / then - 1) * 100, 2)
             moves.append({"symbol": p["symbol"], "change_pct_since_visit": change, "paper": bool(p["paper"])})

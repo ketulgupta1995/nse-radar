@@ -278,3 +278,17 @@ def adjusted_ohlcv(
     if end:
         df = df[df.index <= pd.Timestamp(end)]
     return df, source
+
+
+def entry_scale(symbol: str, entry_date: str, conn: sqlite3.Connection | None) -> float:
+    """How much splits, bonuses and demergers AFTER the buy have scaled the adjusted frame (0.5 after a 1:2
+    split: the product of their factors, as `apply_factors` uses them). Frames are adjusted with today's
+    factors, so every bar is in today's price scale while a position's stop, target and entry price are in
+    the buy day's scale; dividing the frame by this puts the bars back in the buy day's scale (the same idea
+    as `skipped._scaled` and `model._scale`). Costs several queries per symbol: jobs and the single-stock
+    page call it; list routes read the nightly `position_scales` row instead (`position_scales.py`)."""
+    scale = 1.0
+    for ex_date, factor in adjustment_factors(symbol, conn):
+        if ex_date > entry_date and factor:
+            scale *= factor
+    return scale

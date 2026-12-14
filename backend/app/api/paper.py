@@ -9,7 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app import db
-from app.analytics import frames
+from app.analytics import frames, position_scales
 from app.signals import model
 
 router = APIRouter()
@@ -39,7 +39,11 @@ def summary() -> dict:
     closed = [r for r in rows if r["status"] == "closed"]
     held = [r for r in rows if r["status"] == "open"]
     last = frames.latest_closes({r["symbol"] for r in held}) if held else {}
-    open_pnl = [(last[r["symbol"]] - r["entry_price"]) * r["qty"] for r in held if last.get(r["symbol"])]
+    scales = position_scales.load() if held else {}  # the close is adjusted with today's factors
+    open_pnl = [
+        (last[r["symbol"]] / scales.get(r["id"], 1.0) - r["entry_price"]) * r["qty"]
+        for r in held if last.get(r["symbol"])
+    ]
     you = _record(closed, cost) | {
         "open": len(held),
         "pnl_inr": round(sum(model.pnl(t, cost) for t in closed), 2),
