@@ -1,3 +1,5 @@
+import { clearSavedCache } from "../lib/persist";
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -42,6 +44,7 @@ export const browser = { go: (url: string): void => window.location.assign(url) 
 
 /** Send the browser to the login page, remembering where it was going (SPEC §17.5). */
 function goToLogin(): void {
+  clearSavedCache();
   const { pathname, search } = window.location;
   if (pathname === "/login") return;
   browser.go(`/login?next=${encodeURIComponent(pathname + search)}`);

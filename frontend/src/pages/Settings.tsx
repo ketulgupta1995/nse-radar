@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCloud } from "@/lib/cloud";
+import { clearSavedCache } from "@/lib/persist";
 import { invalidate, useApi } from "@/lib/query";
 import type { CloudInfo } from "@/lib/cloud";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -284,7 +285,10 @@ function CloudTab() {
     api
       .post("/logout")
       .catch(() => undefined)
-      .then(() => browser.go("/login"));
+      .then(() => {
+        clearSavedCache();
+        browser.go("/login");
+      });
 
   return (
     <div className="settings">

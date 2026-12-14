@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["iad1"],
+  "fluid": true,
   "services": {
     "web": {
       "root": "frontend",
@@ -8,7 +9,13 @@
       "buildCommand": "npm ci && npm run build",
       "outputDirectory": "dist",
       "ignoreCommand": "git diff --quiet HEAD^ HEAD -- ':(top)frontend' ':(top)vercel.json' ':(top,exclude)**/*.md' ':(top,exclude)frontend/src/__tests__'",
-      "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+      "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+      "headers": [
+        {
+          "source": "/assets/(.*)",
+          "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+        }
+      ]
     },
     "api": {
       "root": ".",

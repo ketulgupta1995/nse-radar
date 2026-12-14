@@ -7,24 +7,49 @@ import {
   Settings as SettingsIcon,
   Wallet,
 } from "lucide-react";
-import type { JSX } from "react";
-import Alerts from "./pages/Alerts";
-import Review from "./pages/Review";
-import Backtests from "./pages/Backtests";
-import BatchList from "./pages/BatchList";
-import BatchOverview from "./pages/BatchOverview";
+import { Suspense, lazy, type ComponentType, type JSX } from "react";
+import { Skeleton } from "./components/ui/skeleton";
 import Home from "./pages/Home";
-import Ideas from "./pages/Ideas";
-import NewStrategy from "./pages/NewStrategy";
-import MyTrades from "./pages/MyTrades";
 import NotFound from "./pages/NotFound";
-import Settings from "./pages/Settings";
-import Markets from "./pages/Markets";
-import Stock from "./pages/Stock";
-import ModelPortfolio from "./components/strategies/ModelPortfolio";
 import { inStrategies } from "./components/strategies/StrategyShell";
-import StrategyDetail from "./pages/StrategyDetail";
-import Strategies from "./pages/Strategies";
+
+/** A page whose code downloads the first time it is opened (keeps the first load small on a phone). */
+function page(load: () => Promise<{ default: ComponentType }>): () => JSX.Element {
+  const Lazy = lazy(load);
+  return function LazyPage() {
+    return (
+      <Suspense fallback={<PageLoading />}>
+        <Lazy />
+      </Suspense>
+    );
+  };
+}
+
+function PageLoading() {
+  return (
+    <div aria-label="Loading page" className="flex flex-col gap-3">
+      <Skeleton className="h-8 w-48" />
+      <Skeleton className="h-40 w-full" />
+      <Skeleton className="h-40 w-full" />
+    </div>
+  );
+}
+
+// Home and NotFound load with the app; every other page is its own download.
+const Alerts = page(() => import("./pages/Alerts"));
+const Review = page(() => import("./pages/Review"));
+const Backtests = page(() => import("./pages/Backtests"));
+const BatchList = page(() => import("./pages/BatchList"));
+const BatchOverview = page(() => import("./pages/BatchOverview"));
+const Ideas = page(() => import("./pages/Ideas"));
+const NewStrategy = page(() => import("./pages/NewStrategy"));
+const MyTrades = page(() => import("./pages/MyTrades"));
+const Settings = page(() => import("./pages/Settings"));
+const Markets = page(() => import("./pages/Markets"));
+const Stock = page(() => import("./pages/Stock"));
+const ModelPortfolio = page(() => import("./components/strategies/ModelPortfolio"));
+const StrategyDetail = page(() => import("./pages/StrategyDetail"));
+const Strategies = page(() => import("./pages/Strategies"));
 
 export interface AppRoute {
   path: string;

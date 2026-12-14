@@ -29,7 +29,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SidePanel } from "@/components/ui/side-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { invalidate, useApi } from "@/lib/query";
+import { CATALOGUE, invalidate, useApi } from "@/lib/query";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { MoreHorizontal, Sparkles } from "lucide-react";
 
@@ -141,10 +141,10 @@ export default function Stock() {
   const infoQ = useApi<SymbolInfo>(`/symbols/${sym}`);
   const info = infoQ.data ?? null;
   const past = useApi<PastAsk[]>(`/ai/requests?symbol=${sym}`).data?.filter((x) => x.status === "done" && x.response) ?? [];
-  const catalogue = useApi<IndicatorDef[]>("/indicators").data ?? [];
-  const sources = useApi<SourceInfo[]>("/sources").data;
+  const catalogue = useApi<IndicatorDef[]>("/indicators", CATALOGUE).data ?? [];
+  const sources = useApi<SourceInfo[]>("/sources", CATALOGUE).data;
   const labels: Record<string, string> = Object.fromEntries((sources ?? []).map((x) => [x.name, x.label]));
-  const fundFields = useApi<FundField[]>("/fundamentals/fields").data ?? [];
+  const fundFields = useApi<FundField[]>("/fundamentals/fields", CATALOGUE).data ?? [];
   const fund = useApi<Fundamentals>(`/fundamentals/${sym}`).data ?? null;
   const positions = useApi<Position[]>("/positions?status=open", { enabled: Boolean(info?.open_position_id) }).data;
   const position = info?.open_position_id ? (positions?.find((p) => p.id === info.open_position_id) ?? null) : null;
@@ -160,7 +160,7 @@ export default function Stock() {
   const series = seriesQ.data ?? null;
   const chartError = seriesQ.error?.message ?? null;
   const smc = useApi<SmcRead>(layers.smc ? `/prices/${sym}/smc` : null).data ?? null;
-  const presets = useApi<Strategy[]>("/strategies").data ?? [];
+  const presets = useApi<Strategy[]>("/strategies", CATALOGUE).data ?? [];
   // the same query as the decision card (same key, one request); the chart plans from the card's strategy
   const decisionData = useApi<Decision>(decisionPath(symbol, decisionStrategy)).data ?? null;
   const selectedIdea: PastIdea | null = decisionData?.past.rows.find((r) => r.signal_id === selectedIdeaId) ?? null;

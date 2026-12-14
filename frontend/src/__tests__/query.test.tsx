@@ -43,10 +43,10 @@ test("a null path makes no request", () => {
   expect(get).not.toHaveBeenCalled();
 });
 
-test("defaults: 60 s fresh, 10 min kept, refetch on focus", () => {
+test("defaults: 60 s fresh, kept a day (the saved copy lives as long), refetch on focus", () => {
   const d = queryClient.getDefaultOptions().queries!;
   expect(d.staleTime).toBe(60_000);
-  expect(d.gcTime).toBe(600_000);
+  expect(d.gcTime).toBe(86_400_000);
   expect(d.refetchOnWindowFocus).toBe(true);
 });
 

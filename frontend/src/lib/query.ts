@@ -11,12 +11,16 @@ function retry(failures: number, error: unknown): boolean {
 export function makeQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
-      queries: { staleTime: 60_000, gcTime: 10 * 60_000, refetchOnWindowFocus: true, retry },
+      queries: { staleTime: 60_000, gcTime: 24 * 60 * 60_000, refetchOnWindowFocus: true, retry },
     },
   });
 }
 
 export const queryClient = makeQueryClient();
+
+/** For lists that change only when you edit them (strategies, sources, indicator names): a write there
+ * calls `invalidate`, which refetches regardless, so an hour of freshness costs nothing in accuracy. */
+export const CATALOGUE = { staleTime: 60 * 60_000 } as const;
 
 type Opts<T> = Omit<UseQueryOptions<T, Error, T, readonly [string]>, "queryKey" | "queryFn">;
 
