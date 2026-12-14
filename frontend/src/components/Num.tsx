@@ -18,13 +18,17 @@ export function formatNum(value: number | null | undefined, kind: NumKind, digit
       return `${value < 0 ? "-" : ""}₹${s} Cr`;
     }
     case "lakh": {
-      // Rupees the way people say them: ₹90,000, ₹2.4 lakh, ₹1.2 crore.
-      const a = Math.abs(value);
+      // Rupees the way people say them: ₹90,000, ₹2.4 lakh, ₹1.2 crore. The unit is picked after rounding,
+      // so ₹99,999.6 reads "₹1 lakh" and ₹99.999 lakh "₹1 crore", never "₹1,00,000" or "₹100 lakh".
+      const d = digits ?? 2;
       const sign = value < 0 ? "-" : "";
-      const fmt = (v: number) => v.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: digits ?? 2 });
-      if (a >= 1e7) return `${sign}₹${fmt(a / 1e7)} crore`;
-      if (a >= 1e5) return `${sign}₹${fmt(a / 1e5)} lakh`;
-      return `${sign}₹${a.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+      const round = (v: number) => Math.round(v * 10 ** d) / 10 ** d;
+      const fmt = (v: number) => v.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: d });
+      const a = Math.abs(value);
+      const r = Math.round(a);
+      if (r < 1e5) return `${r === 0 ? "" : sign}₹${r.toLocaleString("en-IN")}`;
+      if (round(a / 1e5) >= 100) return `${sign}₹${fmt(round(a / 1e7))} crore`;
+      return `${sign}₹${fmt(round(a / 1e5))} lakh`;
     }
     case "pct": {
       const d = digits ?? 1;

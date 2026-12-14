@@ -1242,17 +1242,23 @@ export interface ReportCardData {
     trades: number;
     win_rate: number | null;
     profit_factor: number | null;
+    /** "current" = today's 500 stocks only (past failures missing, so it looks better than it was). */
+    universe?: string | null;
+    /** What `market_end_inr` is: an equal share of the same stocks (§22.1), or the Nifty 500 index. */
+    market?: "same_stocks" | "index" | null;
   } | null;
   live: {
-    /** Day of the strategy's first live (not replayed) idea; null when it has none. */
+    /** Day of the strategy's first live (not replayed) idea under its current rule; null when it has none. */
     since: string | null;
     closed: number;
     /** Closed ideas that ended above their entry. */
     up: number;
-    /** Average points ahead of (or behind) the Nifty 500 over closed ideas. */
+    /** Average percentage points ahead of (or behind) the Nifty 500 index over closed ideas. */
     avg_excess_pct: number | null;
     /** closed >= 30 */
     enough: boolean;
+    /** The entry rule changed: only ideas logged under the current rule count, `since` is the first of them. */
+    new_rules?: boolean;
   };
 }
 

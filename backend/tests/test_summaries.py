@@ -195,7 +195,8 @@ def test_each_strategy_entry_carries_its_report_card(uni):
     assert [s["id"] for s in a1] == [brk["id"]]
     assert a1[0]["card"] == a2[0]["card"]
     assert a1[0]["card"] == {"verdict": None, "test": None, "live": {
-        "since": None, "closed": 0, "up": 0, "avg_excess_pct": None, "enough": False}}  # fmt: skip
+        "since": None, "closed": 0, "up": 0, "avg_excess_pct": None, "enough": False,
+        "new_rules": False}}  # fmt: skip
 
 
 def test_job_writes_rows_home_and_changes(uni):

@@ -26,7 +26,7 @@ afterEach(() => {
 
 const test_: NonNullable<ReportCardData["test"]> = {
   kind: "weekly", from: "2022-12-01", to: "2026-11-27", start_inr: 100000, end_inr: 240000, market_end_inr: 180000,
-  max_drawdown: -18.2, trades: 80, win_rate: 55, profit_factor: 1.4,
+  max_drawdown: -18.2, trades: 80, win_rate: 55, profit_factor: 1.4, universe: "liquid500", market: "same_stocks",
 };
 const live12: ReportCardData["live"] = { since: "2026-11-09", closed: 12, up: 10, avg_excess_pct: 3.1, enough: false };
 const full: ReportCardData = { verdict: null, test: test_, live: live12 };
@@ -36,8 +36,36 @@ const text = (el: HTMLElement) => (el.textContent ?? "").replaceAll("ⓘ", "");
 test("the backtest line is honest about tuning and the lakh figures come from the card", () => {
   render(<ReportCard card={full} />);
   expect(text(screen.getByTestId("card-test"))).toBe(
-    "Backtest 2022–2026 (not kept apart from tuning): ₹1 lakh → ₹2.4 lakh; the market → ₹1.8 lakh. Worst fall 18%.",
+    "Backtest 2022–2026 (not kept apart from tuning): ₹1 lakh → ₹2.4 lakh; the market → ₹1.8 lakh. Worst fall 18%. 80 trades.",
   );
+  expect(screen.queryByTestId("card-todays-stocks")).toBeNull();
+});
+
+test("a backtest on today's 500 stocks says so, in the full and the compact card", () => {
+  const cur = { ...full, test: { ...test_, universe: "current" } };
+  render(<ReportCard card={cur} />);
+  expect(screen.getByTestId("card-todays-stocks").textContent).toBe(
+    "Uses today's 500 stocks, so past failures are missing and results look better than they were.",
+  );
+  expect(cardText(cur)).toContain("Uses today's 500 stocks");
+  cleanup();
+  render(<ReportCard card={cur} compact />);
+  expect(text(screen.getByTestId("report-card-compact"))).toContain("(today's stocks only)");
+});
+
+test("after the buy rule changed the live line says new settings", () => {
+  const { rerender } = render(<ReportCard card={{ ...full, live: { ...live12, since: "2026-12-01", new_rules: true } }} />);
+  expect(text(screen.getByTestId("card-live"))).toBe(
+    "New settings since 1 Dec: 12 ideas closed, 10 went up, +3.1 points vs Nifty. Too early to judge: needs 30.",
+  );
+  rerender(<ReportCard card={{ ...full, live: { since: null, closed: 0, up: 0, avg_excess_pct: null, enough: false, new_rules: true } }} />);
+  expect(text(screen.getByTestId("card-live"))).toBe("New settings: no idea logged yet.");
+});
+
+test("a tiny average beat reads 0.0 without a plus or a colour", () => {
+  render(<ReportCard card={{ ...full, live: { ...live12, avg_excess_pct: 0.04 } }} />);
+  expect(text(screen.getByTestId("card-live"))).toContain(", 0.0 points vs Nifty");
+  expect(screen.getByText("0.0").className).not.toContain("pos");
 });
 
 test("the live line says too early below 30 closed ideas, and stops once there are 30", () => {
@@ -70,7 +98,7 @@ test("a negative result is not dressed up, and no card means nothing is drawn", 
 
 test("the compact form is one short line with the full card behind its tip", () => {
   render(<ReportCard card={full} compact />);
-  expect(text(screen.getByTestId("report-card-compact"))).toBe("backtest ₹1 lakh → ₹2.4 lakh · live: 10 of 12 went up, too early");
+  expect(text(screen.getByTestId("report-card-compact"))).toBe("backtest ₹1 lakh → ₹2.4 lakh (market ₹1.8 lakh) · live: 10 of 12 went up, too early");
   cleanup();
   render(<ReportCard card={untested} compact />);
   expect(text(screen.getByTestId("report-card-compact"))).toBe("not tested yet · not live yet");

@@ -28,10 +28,18 @@ type Test = NonNullable<ReportCardData["test"]>;
 const WORST_FALL =
   "The biggest drop from a high point to the next low in the test. A worst fall of 18% means ₹1 lakh would have shrunk to about ₹82,000 at its lowest before recovering. It tells you how much pain to expect.";
 const VS_NIFTY =
-  "How many percentage points the idea's return beat (plus) or trailed (minus) the Nifty 500 index over the same days, on average across the closed ideas. +3 points means 3 percent more than just holding the index.";
+  "How many percentage points the idea's return beat (plus) or trailed (minus) the Nifty 500 index over the same days, on average across the closed ideas. +3 points means 3 percent more than just holding the index. It compares price moves only, before costs.";
 const WENT_UP = "Closed ideas that were sold above the price they were bought at, after costs.";
 const TUNING =
   "These years were also used while the strategy's settings were chosen, so the result looks better than it would on days it had never seen. Treat it as a hint, not proof.";
+const MARKET_SAME =
+  "The market here is an equal amount put in every stock the strategy could have picked from, over the same dates. Beating it means the picks did better than simply buying all of those stocks.";
+const MARKET_INDEX = "The market here is the Nifty 500 index over the same dates.";
+const TODAYS_STOCKS =
+  "Uses today's 500 stocks, so past failures are missing and results look better than they were.";
+const TRADES = "How many trades the backtest made. Under 30 is too few to learn much.";
+const NEW_RULES =
+  "The strategy's buy rule was changed on or before this day. Only ideas found with the current rule count here; older ones are left out.";
 
 const growth = (t: Test) =>
   t.market_end_inr == null
@@ -44,6 +52,8 @@ const testLabel = (t: Test) =>
     : `Backtest ${yearSpan(t.from, t.to)} (not kept apart from tuning)`;
 
 const fall = (t: Test) => (t.max_drawdown == null ? "" : ` Worst fall ${Math.abs(Math.round(t.max_drawdown))}%.`);
+const tradesText = (t: Test) => ` ${t.trades} ${t.trades === 1 ? "trade" : "trades"}.`;
+const todays = (t: Test) => t.universe === "current";
 
 type Live = ReportCardData["live"];
 
@@ -52,19 +62,30 @@ function liveCounts(l: Live): string {
   return `${ideas}, ${l.up} went up`;
 }
 
+/** Rounded to the one decimal shown, so a tiny average reads "0.0" without a plus or a colour. */
+const tenth = (v: number) => Math.round(v * 10) / 10 || 0;
+
 const excessText = (l: Live) =>
-  l.avg_excess_pct == null ? "" : `, ${l.avg_excess_pct > 0 ? "+" : ""}${formatNum(l.avg_excess_pct, "plain", 1)} points vs Nifty`;
+  l.avg_excess_pct == null
+    ? ""
+    : `, ${tenth(l.avg_excess_pct) > 0 ? "+" : ""}${formatNum(tenth(l.avg_excess_pct), "plain", 1)} points vs Nifty`;
 
 const early = `Too early to judge: needs ${ENOUGH_CLOSED}.`;
+
+/** "Live since 9 Nov", or "New settings since 9 Nov" once the buy rule changed (SPEC §22.3). */
+const sinceLabel = (l: Live, since: string) => `${l.new_rules ? "New settings since" : "Live since"} ${shortDay(since)}`;
+const notLive = (l: Live) => (l.new_rules ? "New settings: no idea logged yet." : "Not live yet: no idea has been logged.");
 
 /** The whole card as two plain sentences, for tooltips and tests. */
 export function cardText(card: ReportCardData): string {
   const { test: t, live: l } = card;
-  const first = t ? `${testLabel(t)}: ${growth(t)}.${fall(t)}` : "Not tested yet.";
+  const first = t
+    ? `${testLabel(t)}: ${growth(t)}.${fall(t)}${tradesText(t)}${todays(t) ? ` ${TODAYS_STOCKS}` : ""}`
+    : "Not tested yet.";
   let second: string;
-  if (!l.since) second = "Not live yet: no idea has been logged.";
-  else if (l.closed === 0) second = `Live since ${shortDay(l.since)}: no idea has closed yet.`;
-  else second = `Live since ${shortDay(l.since)}: ${liveCounts(l)}${excessText(l)}.${l.enough ? "" : ` ${early}`}`;
+  if (!l.since) second = notLive(l);
+  else if (l.closed === 0) second = `${sinceLabel(l, l.since)}: no idea has closed yet.`;
+  else second = `${sinceLabel(l, l.since)}: ${liveCounts(l)}${excessText(l)}.${l.enough ? "" : ` ${early}`}`;
   return `${first} ${second}`;
 }
 
@@ -73,7 +94,7 @@ function TestLine({ t }: { t: Test | null }) {
     return (
       <p className="m-0 text-muted-foreground" data-testid="card-test">
         Not tested yet
-        <Explain text="No backtest of this strategy has finished yet. Backtests run every Saturday." />
+        <Explain text="No backtest of this strategy's current buy rule has finished yet. Backtests run every Saturday." />
       </p>
     );
   }
@@ -84,6 +105,7 @@ function TestLine({ t }: { t: Test | null }) {
       {t.market_end_inr != null && (
         <>
           ; the market → <Num value={t.market_end_inr} kind="lakh" />
+          <Explain text={t.market === "index" ? MARKET_INDEX : MARKET_SAME} />
         </>
       )}
       .
@@ -93,6 +115,13 @@ function TestLine({ t }: { t: Test | null }) {
           Worst fall <Num value={Math.abs(Math.round(t.max_drawdown))} digits={0} />%.
           <Explain text={WORST_FALL} />
         </>
+      )}{" "}
+      <Num value={t.trades} /> {t.trades === 1 ? "trade" : "trades"}.
+      <Explain text={TRADES} />
+      {todays(t) && (
+        <span className="block text-warning" data-testid="card-todays-stocks">
+          {TODAYS_STOCKS}
+        </span>
       )}
     </p>
   );
@@ -102,21 +131,24 @@ function LiveLine({ l }: { l: Live }) {
   if (!l.since) {
     return (
       <p className="m-0 text-muted-foreground" data-testid="card-live">
-        Not live yet: no idea has been logged.
+        {notLive(l)}
+        {l.new_rules && <Explain text={NEW_RULES} />}
       </p>
     );
   }
   if (l.closed === 0) {
     return (
       <p className="m-0 text-muted-foreground" data-testid="card-live">
-        Live since {shortDay(l.since)}: no idea has closed yet.
+        {sinceLabel(l, l.since)}
+        {l.new_rules && <Explain text={NEW_RULES} />}: no idea has closed yet.
       </p>
     );
   }
-  const x = l.avg_excess_pct;
+  const x = l.avg_excess_pct == null ? null : tenth(l.avg_excess_pct);
   return (
     <p className={cn("m-0 break-words", !l.enough && "text-muted-foreground")} data-testid="card-live">
-      Live since {shortDay(l.since)}: <Num value={l.closed} /> {l.closed === 1 ? "idea" : "ideas"} closed,{" "}
+      {sinceLabel(l, l.since)}
+      {l.new_rules && <Explain text={NEW_RULES} />}: <Num value={l.closed} /> {l.closed === 1 ? "idea" : "ideas"} closed,{" "}
       <Num value={l.up} /> went up
       <Explain text={WENT_UP} />
       {x != null && (
@@ -132,8 +164,8 @@ function LiveLine({ l }: { l: Live }) {
 }
 
 function shortLive(l: Live): string {
-  if (!l.since) return "not live yet";
-  if (l.closed === 0) return `live since ${shortDay(l.since)}, none closed`;
+  if (!l.since) return l.new_rules ? "new settings, not live yet" : "not live yet";
+  if (l.closed === 0) return `${l.new_rules ? "new settings" : "live"} since ${shortDay(l.since)}, none closed`;
   return `live: ${l.up} of ${l.closed} went up${l.enough ? "" : ", too early"}`;
 }
 
@@ -157,6 +189,13 @@ export default function ReportCard({
     const test: ReactNode = t ? (
       <>
         {t.kind === "final" ? "tested" : "backtest"} <Num value={t.start_inr} kind="lakh" /> → <Num value={t.end_inr} kind="lakh" />
+        {t.market_end_inr != null && (
+          <>
+            {" "}
+            (market <Num value={t.market_end_inr} kind="lakh" />)
+          </>
+        )}
+        {todays(t) && " (today's stocks only)"}
       </>
     ) : (
       "not tested yet"
