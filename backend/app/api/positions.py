@@ -309,6 +309,7 @@ class QuickBuy(BaseModel):
     entry_date: str | None = None
     stop: float | None = Field(default=None, gt=0)  # the idea card's plan, when it is not on the watchlist
     target: float | None = Field(default=None, gt=0)
+    strategy_id: int | None = None  # the idea card's strategy, when the stock is not on the watchlist
     paper: bool = False  # practice trade, no money at risk (SPEC §21)
 
 
@@ -348,8 +349,13 @@ def quick_buy(body: QuickBuy) -> dict:
     stop = stop if stop is not None else s["suggested_stop"]
     target = target if target is not None else s["suggested_target"]
     qty = body.qty or s["qty"]
+    if not qty and entry > s["capital"] * MAX_POSITION_PCT / 100:
+        raise HTTPException(400, (
+            f"One share of {symbol} costs more than 20% of your capital (Settings), so no quantity fits. "
+            "Log it from \"I bought\" with a number of shares if you still want it"))  # fmt: skip
     if not qty:
         raise HTTPException(400, f"Could not work out how many shares to log for {symbol}; enter a quantity")
+    strategy_id = plan["strategy_id"] if plan and plan["strategy_id"] is not None else body.strategy_id
     now = timeutil.now().isoformat()
     with db.tx() as c:
         weeks = float(db.get_setting("default_time_stop_weeks", c))
@@ -357,10 +363,10 @@ def quick_buy(body: QuickBuy) -> dict:
         pid = _insert(c, {
             "symbol": symbol, "qty": qty, "entry_date": entry_date, "entry_price": round(entry, 2),
             "stop": stop, "target": target, "time_stop_date": time_stop,
-            "source_strategy_id": plan["strategy_id"] if plan else None, "created_at": now,
+            "source_strategy_id": strategy_id, "created_at": now,
         }, body.paper)  # fmt: skip
         if body.paper:  # a paper buy is a decision to act: the star log says "bought" at once
-            skipped.log_bought(c, symbol, entry, stop, target, plan["strategy_id"] if plan else None)
+            skipped.log_bought(c, symbol, entry, stop, target, strategy_id)
     return _view(pid)
 
 

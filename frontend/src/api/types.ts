@@ -824,6 +824,8 @@ export interface PlanCard {
   regime_fit: boolean;
   plan: { entry: number; stop: number; target: number; rr: number | null } | null;
   strategy: string | null;
+  /** The plan's strategy (its id), so a paper buy is credited to it. */
+  strategy_id?: number | null;
   /** What changed overnight: "new announcement", "results date reached", "moved +4.0%", ... */
   changed: string[];
 }

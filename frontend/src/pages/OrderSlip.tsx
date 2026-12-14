@@ -47,9 +47,11 @@ export default function OrderSlip() {
   if (stopQ != null && entryQ != null && stopQ < entryQ) q.set("stop", String(stopQ));
   const { data: s, isLoading, error } = useApi<Suggest>(`/positions/suggest?${q}`);
 
+  // the same levels the server sized the order on (an unusable stop or target falls back to the suggested
+  // one), so the slip, the copy text and "I placed it" all carry one quantity and one set of levels
   const limit = entryQ ?? s?.last_close ?? null;
-  const stop = stopQ ?? s?.suggested_stop ?? null;
-  const target = targetQ ?? s?.suggested_target ?? null;
+  const stop = limit != null && stopQ != null && stopQ < limit ? stopQ : (s?.suggested_stop ?? null);
+  const target = limit != null && targetQ != null && targetQ > limit ? targetQ : (s?.suggested_target ?? null);
   const ready = s && limit != null && stop != null && target != null && s.qty > 0;
   const advice = slipAdvice();
 
@@ -69,6 +71,11 @@ export default function OrderSlip() {
         <Skeleton className="h-48 w-full" />
       ) : error ? (
         <p className="m-0 text-sm text-danger" role="alert">{error.message}</p>
+      ) : !ready && s && limit != null && limit > (s.capital * 20) / 100 ? (
+        <p className="m-0 text-sm">
+          One share of {symbol} costs more than 20% of your capital (set in Settings), so no number of shares fits
+          this plan safely. Skip this one.
+        </p>
       ) : !ready ? (
         <p className="m-0 text-sm">
           There is no safe number of shares for {symbol} with this plan (the stop must be below the buy price, and the
@@ -94,10 +101,10 @@ export default function OrderSlip() {
               <Num value={target} kind="inr" digits={2} />
             </Row>
             <Row label="Money needed" explain="Shares times the limit price: the cash this order uses.">
-              <Num value={s.qty * limit} kind="inr" />
+              <Num value={s.money_needed} kind="inr" />
             </Row>
             <Row label="Money at risk" explain="Shares times the gap between the limit price and the stop-loss: what you lose if the stop is hit.">
-              <Num value={s.qty * (limit - stop)} kind="inr" />
+              <Num value={s.money_at_risk} kind="inr" />
             </Row>
           </div>
           {s.capped && (
@@ -136,6 +143,7 @@ export default function OrderSlip() {
           symbol={symbol}
           price={limit}
           stop={stop}
+          target={target}
           onClose={() => setPlacing(false)}
           onSaved={(p) => {
             setPlacing(false);

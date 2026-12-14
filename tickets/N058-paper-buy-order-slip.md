@@ -11,3 +11,4 @@ Tests: quantity and the cap; ₹500 risk cap at stage 2; copy text; paper buy cr
 - Ideas are ready in the evening (N060), so the slip is worded for an after-market order (AMO) placed tonight that fills at tomorrow's open: "AMO · Limit buy RELIANCE · 3 shares at ₹2,850 · stop-loss ₹2,760 · target ₹3,030". Before 09:00 IST or after 15:30 IST say "Place as AMO tonight"; during market hours say "Place as a limit order now".
 - The slip also says the money at risk in rupees (quantity × (limit − stop)) and the money needed (quantity × limit).
 - No ladder yet: stage is treated as 1, so Buy stays hidden and only Paper buy shows.
+- 2026-12-14 review: the slip says "Place as AMO tonight" only on a weekday after 15:30; before 09:00 and at weekends it says "Place as AMO now" ("tonight" was wrong at 08:30 or on a Saturday). Market hours are weekdays 09:00 to before 15:30; exchange holidays are not known to the browser, so the hint mentions them.

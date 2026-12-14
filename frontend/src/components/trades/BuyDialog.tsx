@@ -13,6 +13,8 @@ interface Props {
   /** Planned or last price, used as the starting price. */
   price: number | null;
   stop: number | null;
+  /** The order slip's target: when given, the slip's stop and target are saved with the position. */
+  target?: number | null;
   onClose: () => void;
   onSaved: (p: Position) => void;
 }
@@ -21,7 +23,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 /** "I bought" (Q7f): price, number of shares and date, prefilled. One button saves it.
  * The Paper switch logs a practice trade instead, with no money at risk (SPEC §21). */
-export default function BuyDialog({ symbol, price, stop, onClose, onSaved }: Props) {
+export default function BuyDialog({ symbol, price, stop, target, onClose, onSaved }: Props) {
   const q = new URLSearchParams({ symbol });
   if (price != null) q.set("entry", String(price));
   if (stop != null && price != null && stop < price) q.set("stop", String(stop));
@@ -43,6 +45,11 @@ export default function BuyDialog({ symbol, price, stop, onClose, onSaved }: Pro
       const body: Record<string, unknown> = { symbol, entry_date: date, paper };
       if (shownPrice) body.entry_price = Number(shownPrice);
       if (shownQty) body.qty = Number(shownQty);
+      if (target != null) {
+        // the levels the order slip showed (the server drops any that no longer fit the price paid)
+        if (stop != null) body.stop = stop;
+        body.target = target;
+      }
       onSaved(await api.post<Position>("/positions/quick", body));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));

@@ -208,11 +208,23 @@ def log_star(conn, symbol: str) -> None:
 def log_bought(
     conn, symbol: str, entry: float, stop: float | None, target: float | None, strategy_id: int | None
 ) -> None:
-    """A paper buy (SPEC §22.7): this decision bar's star_log row says 'bought' straight away, as the
-    nightly grading does for a real buy. Made if the stock was never starred."""
+    """A paper buy (SPEC §22.7): the star_log says 'bought' straight away, as the nightly grading does
+    for a real buy. A star still being graded within BOUGHT_DAYS is that same idea, so it is marked
+    instead of adding a second row (the nightly job would mark it too, and the idea would count twice).
+    Otherwise this decision bar gets a row, made if the stock was never starred."""
+    now = timeutil.now_iso()
+    since = (timeutil.today() - timedelta(days=BOUGHT_DAYS)).isoformat()
+    marked = conn.execute(
+        "UPDATE star_log SET outcome='bought', updated_at=?, entry_date=NULL, entry_fill=NULL, "
+        "exit_date=NULL, exit_price=NULL, return_pct=NULL "
+        f"WHERE symbol=? AND outcome IN ({','.join('?' * len(REGRADE))}) "
+        "AND substr(starred_at, 1, 10) >= ?",
+        (now, symbol, *REGRADE, since),
+    ).rowcount  # fmt: skip
+    if marked:
+        return
     ref_date = frames.last_trading_date(conn) or timeutil.today().isoformat()
     ref_close = frames.latest_closes([symbol], conn).get(symbol)
-    now = timeutil.now_iso()
     conn.execute(
         "INSERT INTO star_log(symbol, strategy_id, starred_at, ref_date, ref_close, plan_entry, plan_stop, "
         "plan_target, outcome, updated_at) VALUES (?,?,?,?,?,?,?,?, 'bought', ?) "
@@ -237,7 +249,9 @@ def log_unstar(conn, symbol: str) -> None:
     """Unstarred: forget a star made on the newest bar (changed mind the same evening), else date it."""
     last = frames.last_trading_date(conn) or timeutil.today().isoformat()
     open_row = "symbol=? AND unstarred_at IS NULL"
-    conn.execute(f"DELETE FROM star_log WHERE {open_row} AND ref_date >= ?", (symbol, last))
+    # a paper-bought row stays: unstarring a stock you hold is not changing your mind about the idea
+    keep = "outcome != 'bought'"
+    conn.execute(f"DELETE FROM star_log WHERE {open_row} AND ref_date >= ? AND {keep}", (symbol, last))
     conn.execute(f"UPDATE star_log SET unstarred_at=? WHERE {open_row}", (timeutil.now_iso(), symbol))
 
 

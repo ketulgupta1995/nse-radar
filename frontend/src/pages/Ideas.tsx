@@ -86,7 +86,7 @@ function Plan({ row }: { row: IdeaRow }) {
           </>
         ) : null}
       </span>
-      {row.state === "flagged" && <IdeaBuyActions symbol={row.symbol} plan={p} />}
+      {row.state === "flagged" && <IdeaBuyActions symbol={row.symbol} plan={p} strategyId={row.best_strategy_id} />}
     </span>
   );
 }

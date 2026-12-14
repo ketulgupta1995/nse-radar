@@ -76,7 +76,8 @@ def _card(sym: str, data: dict, name: str | None, starred: bool, on_list: bool, 
         "agree_count": data.get("agree_count", 0), "last_close": data.get("last_close"),
         "change_pct": data.get("change_pct"), "sector": (data.get("sector") or {}).get("name"),
         "regime_fit": bool(data.get("regime_fit")), "plan": strat["plan"] if strat else None,
-        "strategy": strat["name"] if strat else None, "changed": why,
+        "strategy": strat["name"] if strat else None, "strategy_id": strat.get("id") if strat else None,
+        "changed": why,
     }  # fmt: skip
 
 

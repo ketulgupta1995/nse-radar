@@ -19,7 +19,16 @@ export function slipPath(symbol: string, plan: IdeaPlan): string {
 }
 
 /** One-tap practice buy of an idea (SPEC §22.7); real Buy stays hidden until ladder stage 2 (N059). */
-export default function IdeaBuyActions({ symbol, plan }: { symbol: string; plan: IdeaPlan }) {
+export default function IdeaBuyActions({
+  symbol,
+  plan,
+  strategyId = null,
+}: {
+  symbol: string;
+  plan: IdeaPlan;
+  /** The idea's strategy, so the paper trade is credited to it. */
+  strategyId?: number | null;
+}) {
   const [busy, setBusy] = useState(false);
   const paperBuy = async () => {
     setBusy(true);
@@ -29,6 +38,7 @@ export default function IdeaBuyActions({ symbol, plan }: { symbol: string; plan:
         entry_price: plan.entry,
         stop: plan.stop,
         target: plan.target,
+        ...(strategyId != null ? { strategy_id: strategyId } : {}),
         paper: true,
       });
       await Promise.all([invalidate("/positions"), invalidate("/home"), invalidate("/paper")]);

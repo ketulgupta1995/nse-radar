@@ -80,3 +80,60 @@ def test_old_callers_still_get_every_old_field(client, path):
     seed()
     s = client.get(path).json()
     assert {"qty", "capital", "risk_pct", "suggested_stop", "suggested_target", "rr"} <= set(s)
+
+
+def _star_rows():
+    with db.tx() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM star_log WHERE symbol='AAA' ORDER BY id")]
+
+
+def test_paper_buy_of_an_idea_starred_last_week_marks_that_row_not_a_second_one(client):
+    seed()
+    client.post("/api/watchlist", json={"symbol": "AAA"})
+    client.patch("/api/watchlist/AAA", json={"starred": True})
+    with db.tx() as c:  # the star was on an older bar and is still being graded
+        c.execute("UPDATE star_log SET ref_date='2026-10-20', outcome='waiting' WHERE symbol='AAA'")
+    client.post("/api/positions/quick", json={"symbol": "AAA", "entry_price": 100, "paper": True})
+    rows = _star_rows()
+    assert [(r["ref_date"], r["outcome"]) for r in rows] == [("2026-10-20", "bought")]
+    from app.signals import skipped
+
+    assert skipped.summary(rows)["bought"] == 1
+
+
+def test_unstarring_the_same_evening_keeps_the_paper_buy_in_the_log(client):
+    seed()
+    client.post("/api/watchlist", json={"symbol": "AAA"})
+    client.patch("/api/watchlist/AAA", json={"starred": True})
+    client.post("/api/positions/quick", json={"symbol": "AAA", "entry_price": 100, "paper": True})
+    client.patch("/api/watchlist/AAA", json={"starred": False})
+    assert [r["outcome"] for r in _star_rows()] == ["bought"]
+
+
+def test_paper_buy_is_credited_to_the_idea_s_strategy(client):
+    seed()
+    with db.tx() as c:
+        sid = c.execute("SELECT id FROM strategies LIMIT 1").fetchone()[0]
+    p = client.post("/api/positions/quick", json={
+        "symbol": "AAA", "entry_price": 100, "stop": 95, "target": 110, "strategy_id": sid, "paper": True,
+    }).json()  # fmt: skip
+    with db.tx() as c:
+        row = c.execute("SELECT source_strategy_id FROM positions WHERE id=?", (p["id"],)).fetchone()
+    assert row[0] == sid
+    assert _star_rows()[0]["strategy_id"] == sid
+
+
+def test_a_share_dearer_than_20_percent_of_capital_gets_a_plain_refusal(client):
+    seed()
+    db.set_setting("capital_inr", 400)  # 20% = Rs 80, one share costs Rs 100
+    body = {"symbol": "AAA", "entry_price": 100, "stop": 95, "paper": True}
+    r = client.post("/api/positions/quick", json=body)
+    assert r.status_code == 400 and "20% of your capital" in r.json()["detail"]
+
+
+def test_paper_buy_works_before_the_star_log_exists(client):
+    seed()
+    with db.tx() as c:
+        c.execute("DROP TABLE star_log")
+    r = client.post("/api/positions/quick", json={"symbol": "AAA", "entry_price": 100, "paper": True})
+    assert r.status_code == 200 and r.json()["paper"] is True

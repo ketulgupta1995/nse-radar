@@ -1,21 +1,28 @@
 import { formatNum } from "@/components/Num";
 
-/** Minutes since midnight on the Indian market clock, whatever the browser's time zone is. */
-export function istMinutes(now: Date = new Date()): number {
+/** Weekday (0 = Sunday) and minutes since midnight on the Indian market clock, whatever the browser's time zone is. */
+function istClock(now: Date): { day: number; minutes: number } {
   const parts = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
     timeZone: "Asia/Kolkata",
   }).formatToParts(now);
-  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
-  return get("hour") * 60 + get("minute");
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(get("weekday"));
+  return { day, minutes: Number(get("hour")) * 60 + Number(get("minute")) };
 }
 
-/** Market hours are 09:00 to 15:30 India time (before 09:00 and after 15:30 an order waits as an AMO). */
+export function istMinutes(now: Date = new Date()): number {
+  return istClock(now).minutes;
+}
+
+/** Market hours are 09:00 to 15:30 India time on weekdays; outside them (and at weekends) an order waits as an AMO.
+ * Exchange holidays are not known here, so the hint mentions them. */
 export function isMarketHours(now: Date = new Date()): boolean {
-  const m = istMinutes(now);
-  return m >= 9 * 60 && m <= 15 * 60 + 30;
+  const { day, minutes } = istClock(now);
+  return day >= 1 && day <= 5 && minutes >= 9 * 60 && minutes < 15 * 60 + 30;
 }
 
 export function slipAdvice(now: Date = new Date()): { amo: boolean; headline: string; hint: string } {
@@ -23,13 +30,15 @@ export function slipAdvice(now: Date = new Date()): { amo: boolean; headline: st
     return {
       amo: false,
       headline: "Place as a limit order now",
-      hint: "The market is open. A limit order buys only at your price or better, so it can wait until the price comes to you.",
+      hint: "The market is open. A limit order buys only at your price or better, so it can wait until the price comes to you. On a market holiday the market is shut: place it as an AMO instead.",
     };
   }
+  const { day, minutes } = istClock(now);
+  const tonight = day >= 1 && day <= 5 && minutes >= 15 * 60 + 30;
   return {
     amo: true,
-    headline: "Place as AMO tonight",
-    hint: "An AMO (after-market order) is placed now and goes to the exchange when the market opens tomorrow. A limit order buys only at your price or better.",
+    headline: tonight ? "Place as AMO tonight" : "Place as AMO now",
+    hint: "An AMO (after-market order) is placed while the market is shut and goes to the exchange when it next opens. A limit order buys only at your price or better.",
   };
 }
 

@@ -44,9 +44,23 @@ test("copy text uses the AMO wording in the evening and a plain limit order in m
 test("advice flips at 09:00 and 15:30 India time", () => {
   expect(isMarketHours(MORNING_BEFORE_OPEN)).toBe(false);
   expect(isMarketHours(new Date("2026-12-14T03:30:00Z"))).toBe(true); // 09:00 IST
-  expect(isMarketHours(new Date("2026-12-14T10:00:00Z"))).toBe(true); // 15:30 IST
+  expect(isMarketHours(new Date("2026-12-14T09:59:00Z"))).toBe(true); // 15:29 IST
+  expect(isMarketHours(new Date("2026-12-14T10:00:00Z"))).toBe(false); // 15:30 IST: the market has closed
   expect(slipAdvice(AFTER_CLOSE).headline).toBe("Place as AMO tonight");
   expect(slipAdvice(MIDDAY).headline).toBe("Place as a limit order now");
+  expect(slipAdvice(MORNING_BEFORE_OPEN).headline).toBe("Place as AMO now"); // not "tonight" at 08:30
+});
+
+test("at the weekend the slip never says the market is open", () => {
+  const saturdayNoon = new Date("2026-12-19T06:30:00Z"); // Saturday 12:00 IST
+  const sundayNight = new Date("2026-12-20T14:30:00Z"); // Sunday 20:00 IST
+  expect(isMarketHours(saturdayNoon)).toBe(false);
+  expect(slipAdvice(saturdayNoon).headline).toBe("Place as AMO now");
+  expect(slipAdvice(sundayNight).amo).toBe(true);
+  expect(copyText(LEVELS, saturdayNoon)).toMatch(/^AMO · /);
+  // a Monday 02:00 IST is still Sunday evening in UTC: the India clock decides
+  expect(isMarketHours(new Date("2026-12-20T20:30:00Z"))).toBe(false);
+  expect(isMarketHours(new Date("2026-12-21T04:00:00Z"))).toBe(true); // Monday 09:30 IST
 });
 
 function renderSlip(path = "/trades/slip/reliance?entry=2850&stop=2760&target=3030") {
@@ -108,7 +122,9 @@ test("I placed it opens the buy form with the slip's price", async () => {
   await waitFor(() => expect(price[1].value).toBe("3"));
   fireEvent.click(screen.getByText("Save"));
   await waitFor(() => expect(post).toHaveBeenCalled());
-  expect(post.mock.calls[0][1]).toMatchObject({ symbol: "RELIANCE", entry_price: 2850, qty: 3, paper: false });
+  expect(post.mock.calls[0][1]).toMatchObject({
+    symbol: "RELIANCE", entry_price: 2850, qty: 3, stop: 2760, target: 3030, paper: false,
+  });
   expect(await screen.findByText("My trades page")).toBeTruthy();
 });
 
@@ -125,5 +141,38 @@ test("Paper buy posts a paper position with the plan and Buy stays hidden", asyn
   expect(screen.queryByText("Buy")).toBeNull();
   fireEvent.click(screen.getByText("Paper buy"));
   await waitFor(() => expect(post).toHaveBeenCalledWith("/positions/quick", { symbol: "AAA", entry_price: 100, stop: 95, target: 112, paper: true }));
+  // with the idea's strategy, the paper trade is credited to it
+  cleanup();
+  post.mockClear();
+  render(
+    <QueryClientProvider client={makeQueryClient()}>
+      <MemoryRouter>
+        <IdeaBuyActions symbol="AAA" plan={plan!} strategyId={7} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByText("Paper buy"));
+  await waitFor(() => expect(post.mock.calls[0][1]).toMatchObject({ strategy_id: 7, paper: true }));
   expect(screen.getByText("Order slip").closest("a")?.getAttribute("href")).toBe("/trades/slip/AAA?entry=100&stop=95&target=112");
+});
+
+test("a stop above the limit is not used: the slip shows the stop and money the server sized on", async () => {
+  // the server ignores a stop at or above the entry and sizes on its suggested stop; the slip must agree
+  const sized: Suggest = { ...suggest, suggested_stop: 2780, suggested_target: 2990, qty: 4, money_needed: 11400, money_at_risk: 280 };
+  const get = vi.spyOn(api, "get").mockResolvedValue(sized as never);
+  vi.spyOn(api, "post").mockResolvedValue({ symbol: "RELIANCE", paper: false } as Position as never);
+  renderSlip("/trades/slip/RELIANCE?entry=2850&stop=2900&target=2800");
+  await waitFor(() => expect(screen.getByText("Limit price")).toBeTruthy());
+  expect(get.mock.calls[0][0]).not.toContain("stop=");
+  expect(screen.getByText("₹2,780.00")).toBeTruthy(); // the suggested stop, not 2,900
+  expect(screen.getByText("₹2,990.00")).toBeTruthy(); // the suggested target, not 2,800 (below the price)
+  expect(screen.getByText("₹11,400")).toBeTruthy();
+  expect(screen.getByText("₹280")).toBeTruthy();
+});
+
+test("a share dearer than 20% of capital says so plainly", async () => {
+  vi.spyOn(api, "get").mockResolvedValue({ ...suggest, qty: 0, money_needed: 0, money_at_risk: 0, capital: 10000 } as never);
+  renderSlip();
+  expect(await screen.findByText(/costs more than 20% of your capital/)).toBeTruthy();
+  expect(screen.queryByText("Copy for your broker")).toBeNull();
 });
