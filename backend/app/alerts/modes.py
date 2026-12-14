@@ -87,13 +87,17 @@ def build(symbol: str, flagging: list[dict], records: dict, summary: dict | None
     )  # fmt: skip
 
 
-def listed_symbols(conn: sqlite3.Connection) -> set[str]:
-    """Stocks the owner follows: on the watchlist (starred or not) or held in an open position, real or
-    paper. Discovery alerts are only for these (SPEC §22.6)."""
+def listed_symbols(conn: sqlite3.Connection) -> dict[str, str]:
+    """{symbol: IST day it was first listed} for stocks the owner follows: on the watchlist (starred or
+    not) or held in an open position, real or paper. Discovery alerts are only for these (SPEC §22.6),
+    and only for flags that appear on a later day than that: starring an idea from the plan or
+    paper-buying it must not echo back as an alert about the idea just acted on."""
     rows = conn.execute(
-        "SELECT symbol FROM watchlist UNION SELECT symbol FROM positions WHERE status='open'"
+        "SELECT symbol, MIN(day) FROM (SELECT symbol, substr(added_at, 1, 10) AS day FROM watchlist "
+        "UNION ALL SELECT symbol, substr(created_at, 1, 10) FROM positions WHERE status='open') "
+        "GROUP BY symbol"
     )
-    return {r[0] for r in rows}
+    return {r[0]: r[1] for r in rows}
 
 
 def load_mode(conn: sqlite3.Connection) -> str:

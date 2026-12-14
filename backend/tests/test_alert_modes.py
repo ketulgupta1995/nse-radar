@@ -119,6 +119,24 @@ def test_discover_alerts_for_starred_and_held_stocks_real_and_paper(world):  # n
     assert [d.symbol for d in read(discover.scan)] == ["PAPR", "REAL", "STAR"]
 
 
+def test_discover_no_echo_for_a_stock_listed_after_it_was_flagged(world):  # noqa: F811
+    """Starring an idea from the evening plan, or paper-buying it, must not send an alert about it."""
+    with db.tx() as c:
+        sid = add_strategy(c, "Mine")
+        result(c, sid, "OLD", first_seen="2026-11-02")
+        for sym in ("EARLY", "STAR", "PAPR"):
+            result(c, sid, sym)  # flagged in the run of 2026-11-06
+        c.execute("UPDATE strategies SET pinned=1")
+        follow(c, "EARLY")  # listed 2026-10-01, before the flag
+        c.execute(
+            "INSERT INTO watchlist(symbol, added_at, starred) VALUES ('STAR', '2026-11-06T20:10:00+05:30', 1)"
+        )
+        add_position(c, "PAPR", created_at="2026-11-06T20:12:00+05:30")
+        c.execute("UPDATE positions SET paper=1 WHERE symbol='PAPR'")
+    set_mode("walkforward")
+    assert [d.symbol for d in read(discover.scan)] == ["EARLY"]
+
+
 def test_discover_ignores_switched_off_strategies(world):  # noqa: F811
     """§22: switched-off strategies keep running (to keep their live record) but never raise alerts."""
     with db.tx() as c:

@@ -66,7 +66,8 @@ def candidates(conn: sqlite3.Connection) -> tuple[str | None, list[modes.Candida
     after the bar day (a weekend or next-morning catch-up run is later), hence `>=`. A stock already
     alerted on or after that day is skipped, so a morning run on yesterday's bar and the evening run
     on today's bar alert it once. The strategies listed are all enabled ones that flag it now.
-    Only watchlisted or held stocks are kept (SPEC §22.6); the rest show in the evening plan."""
+    Only watchlisted or held stocks are kept (SPEC §22.6), and a flag counts as new only when it first
+    appeared on a later day than the stock was listed; the rest show in the evening plan."""
     as_of = conn.execute(
         "SELECT MAX(r.as_of) FROM strategy_results r JOIN strategies s ON s.id=r.strategy_id "
         "WHERE s.enabled=1"
@@ -85,7 +86,7 @@ def candidates(conn: sqlite3.Connection) -> tuple[str | None, list[modes.Candida
         if r["symbol"] not in listed:
             continue
         flagged.setdefault(r["symbol"], []).append(dict(r))
-        if r["first_seen"] >= as_of and r["id"] in established:
+        if r["first_seen"] >= as_of and r["first_seen"] > listed[r["symbol"]] and r["id"] in established:
             new_since[r["symbol"]] = max(new_since.get(r["symbol"], ""), r["first_seen"])
     alerted = _alerted(conn)
     symbols = sorted(s for s, since in new_since.items() if alerted.get(s, "") < since)
@@ -128,4 +129,4 @@ def scan(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
     return out
 
 
-register(AlertScanner("discover", "New stock ideas", scan))
+register(AlertScanner("discover", "Strategy flagged a stock you follow", scan))

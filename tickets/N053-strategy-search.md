@@ -10,3 +10,4 @@ Tests: the space for a known rule (thresholds, period ladder, exit groups, portf
 
 ## Notes for the planner
 - The first full search is run by the owner on the laptop (Opus + owner), after review. It needs a local price store current to the latest trading day.
+- **Migration number (from the N057 review, 2026-12-14):** N057 shipped `030_quiet_screen_new.sql` and `SCHEMA_VERSION = 30` while 029 was still unbuilt. `db._migrate` only runs files numbered above the DB's stored version, so a `029_*` added now would be skipped on every DB already at 30 (prod after its next drain, the local DB). Number this migration 031 (or the next free number) and set `SCHEMA_VERSION` to match; do not use 029.

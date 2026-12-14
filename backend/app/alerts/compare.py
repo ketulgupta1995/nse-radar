@@ -31,7 +31,7 @@ def _history(conn: sqlite3.Connection, since: str) -> dict[tuple[str, str], list
     out: dict[tuple[str, str], list[sqlite3.Row]] = {}
     listed = modes.listed_symbols(conn)  # discovery alerts are only for watchlisted or held stocks (§22.6)
     for r in rows:
-        if r["symbol"] not in listed:
+        if r["symbol"] not in listed or r["as_of"] <= listed[r["symbol"]]:  # flagged before it was listed
             continue
         out.setdefault((r["as_of"], r["symbol"]), []).append(r)
     return out

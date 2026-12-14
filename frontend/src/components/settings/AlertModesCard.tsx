@@ -12,7 +12,7 @@ export const MODES: { id: AlertMode; label: string; text: string }[] = [
   { id: "backtest", label: "Beat the market in tests", text: "Stocks flagged by a strategy that beat the market in its past-year test, or one you pinned." },
   { id: "agreement", label: "Strategies agree", text: "Stocks flagged by 2 or more strategies, or by 1 while its sector is among the strongest." },
   { id: "top5", label: "Top 5 a day", text: "Every flagged stock is scored; only the best 5 each day alert you." },
-  { id: "watchlist", label: "Watchlist only", text: "No new-idea alerts at all; only stocks you follow alert you." },
+  { id: "watchlist", label: "Watchlist only", text: "No alerts when a strategy flags a stock you follow; only the always-on alerts below." },
 ];
 
 const COLUMNS: [string, string][] = [
@@ -38,7 +38,8 @@ export default function AlertModesCard() {
   return (
     <SettingsSection title="Alerts" onSave={save}>
       <p className="muted">
-        Choose which new stocks are worth an alert. Alerts about stocks you follow are always on, in every mode:
+        New ideas for stocks you don't follow never alert you; they show in the evening plan. Choose when a strategy
+        newly flagging a stock on your watchlist or one you hold is worth an alert. These alerts are always on, in every mode:
         reached your buy price, close to your stop, stop or target hit, results within 3 days, important news, and time stops.
       </p>
       <div role="radiogroup" aria-label="Alert mode" className="mt-2 grid gap-2">
