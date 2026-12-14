@@ -7,12 +7,13 @@ First match wins: `exit`, `place_order`, then `hold` or `wait`. Pure functions: 
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import quote, urlencode
 
 MARKET_OPEN = (9, 0)  # IST, same hours as the order slip (frontend lib/orderSlip.ts)
 MARKET_CLOSE = (15, 30)
 BUILD_FROM = (17, 30)  # the evening build starts here (SPEC §22.9)
+GIVE_UP = (21, 0)  # no build by now: a market holiday or NSE is late, so show the last ideas again
 NEAR_TARGET_ATRS = 1.0
 
 
@@ -70,15 +71,28 @@ def _sell_when(now: datetime) -> str:
     return "Sell at the next open (AMO now)."
 
 
-def exit_step(now: datetime, positions: list[dict], atr_of: Callable[[str], float | None]) -> dict | None:
-    """A position that closed at or below its stop wins; else one within 1 ATR of its target."""
-    held = [p for p in positions if p.get("last_close") is not None]
+def _sell_how(now: datetime, p: dict) -> str:
+    """A real trade is sold at the broker; a practice trade is only closed in the app (no order to place)."""
+    if p.get("paper"):
+        return "It is a practice trade: close it in My trades, no real order needed."
+    return _sell_when(now)
+
+
+def exit_step(
+    now: datetime, positions: list[dict], atr_of: Callable[[str], float | None], prices_day: str | None = None
+) -> dict | None:
+    """A position that closed at or below its stop wins; else one within 1 ATR of its target.
+    `prices_day` is the latest trading day with prices: a close from before the buy says nothing about it."""
+    held = [
+        p for p in positions
+        if p.get("last_close") is not None and (not prices_day or p.get("entry_date", "") <= prices_day)
+    ]  # fmt: skip
     for p in held:
         if p.get("stop") and p["last_close"] <= p["stop"]:
             sym = p["symbol"]
             paper = " (practice trade)" if p.get("paper") else ""
             return _step("exit", f"{sym} closed below its stop {inr(p['stop'])}",
-                         f"{sym} closed below its stop {inr(p['stop'])}{paper}. {_sell_when(now)}",
+                         f"{sym} closed below its stop {inr(p['stop'])}{paper}. {_sell_how(now, p)}",
                          {"label": "Open My trades", "to": "/trades"}, sym)  # fmt: skip
     for p in held:
         target, last = p.get("target"), p["last_close"]
@@ -91,7 +105,7 @@ def exit_step(now: datetime, positions: list[dict], atr_of: Callable[[str], floa
             paper = " (practice trade)" if p.get("paper") else ""
             return _step("exit", f"{sym} {word} its target {inr(target)}",
                          f"{sym} {word} its target {inr(target)}{paper}. Consider taking the profit. "
-                         f"{_sell_when(now)}",
+                         f"{_sell_how(now, p)}",
                          {"label": "Open My trades", "to": "/trades"}, sym)  # fmt: skip
     return None
 
@@ -101,13 +115,22 @@ def slip_path(symbol: str, plan: dict) -> str:
     return f"/trades/slip/{quote(symbol)}?{q}"
 
 
-def order_step(now: datetime, idea: dict, sized: dict) -> dict | None:
-    """The top idea with the order slip's numbers; None when the money does not stretch to one share."""
+def order_step(
+    now: datetime, idea: dict, sized: dict, built: dict | None = None, fresh: bool = True
+) -> dict | None:
+    """The top idea with the order slip's numbers; None when the money does not stretch to one share.
+    Not `fresh`: the newest build is older than the one due (holiday, NSE late, a failed build), so the
+    idea is called the latest one and says which day's prices it came from."""
     if sized["qty"] < 1:
         return None
     sym, plan = idea["symbol"], idea["plan"]
     shares = f"{sized['qty']} {'share' if sized['qty'] == 1 else 'shares'}"
-    lead = "Tonight's idea" if after_close(now) else "Today's idea"
+    lead = ("Tonight's idea" if after_close(now) else "Today's idea") if fresh else "Latest idea"
+    note = None
+    if not fresh:
+        when = _day_text((built or {}).get("day"))
+        note = (f"No new ideas have come in yet (a market holiday, NSE is late or the build failed), "
+                f"so this one is from {when} prices. Check the price before you place it.")  # fmt: skip
     body = (
         f"{shares} at {inr(plan['entry'])} · stop {inr(plan['stop'])} · "
         f"{inr(sized['money_needed'])} needed, at most {inr(sized['money_at_risk'])} at risk."
@@ -115,8 +138,9 @@ def order_step(now: datetime, idea: dict, sized: dict) -> dict | None:
     order = {"qty": sized["qty"], "limit": plan["entry"], "stop": plan["stop"], "target": plan["target"],
              "money_needed": sized["money_needed"], "money_at_risk": sized["money_at_risk"],
              "capped": sized.get("capped", False), "strategy_id": idea.get("strategy_id")}  # fmt: skip
-    return _step("place_order", f"{lead}: buy {sym}", body,
-                 {"label": "Order slip", "to": slip_path(sym, plan)}, sym, order=order)  # fmt: skip
+    action = {"label": "Order slip", "to": slip_path(sym, plan)}
+    return _step("place_order", f"{lead}: buy {sym}", f"{body} {note}" if note else body,
+                 action, sym, order=order, note=note)  # fmt: skip
 
 
 def next_build_due(now: datetime) -> str:
@@ -129,35 +153,81 @@ def next_build_due(now: datetime) -> str:
     return f"{day.strftime('%a')} {day.day} {day.strftime('%b')} evening, about 18:00"
 
 
+def _day_text(day: str | None) -> str:
+    if not day:
+        return "earlier"
+    d = date.fromisoformat(day)
+    return f"{d.strftime('%a')} {d.day} {d.strftime('%b')}'s"
+
+
+def due_day(now: datetime) -> date:
+    """The trading day whose ideas Home should show: today from 15:30 on a weekday, else the last weekday
+    before today. Holidays are not known ahead (see `ideas_state`)."""
+    if after_close(now):
+        return now.date()
+    d = now.date() - timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
+def ideas_state(now: datetime, built: dict | None) -> str:
+    """`fresh`: the build for the due day is in (or that day was a recorded holiday). `waiting`: a weekday
+    evening before GIVE_UP with tonight's build not in yet, so yesterday's idea is not shown as tonight's.
+    `late`: otherwise (a holiday evening, NSE very late, a failed build): show the latest ideas, labelled."""
+    built = built or {}
+    latest = max(built.get("day") or "", built.get("closed_day") or "")
+    if latest >= due_day(now).isoformat():
+        return "fresh"
+    if after_close(now) and _minutes(now) < GIVE_UP[0] * 60 + GIVE_UP[1]:
+        return "waiting"
+    return "late"
+
+
 def ideas_ready(now: datetime, built: dict | None) -> bool:
-    """False on a weekday evening until tonight's build has finished (not yesterday's idea as tonight's)."""
-    if not after_close(now):
-        return True
-    return bool(built and built.get("day") == now.date().isoformat())
+    return ideas_state(now, built) != "waiting"
 
 
 def not_ready_step(now: datetime, built: dict | None, n_open: int) -> dict:
     if built and built.get("at"):
         stamp = datetime.fromisoformat(built["at"])
-        last = f"The last build finished {stamp.day} {stamp.strftime('%b')} at {stamp.strftime('%H:%M')}."
+        last = f"The last ideas were built {stamp.day} {stamp.strftime('%b')} at {stamp.strftime('%H:%M')}."
     else:
-        last = "No build has finished yet."
-    body = f"They are built about 20 minutes after NSE publishes the day's prices. {last}"
+        last = "No ideas have been built yet."
+    body = (
+        "They usually arrive around 18:00, about 20 minutes after NSE publishes the day's prices "
+        f"(none come on a market holiday). {last}"
+    )
     if n_open:
-        body += f" Meanwhile your {n_open} {'trade is' if n_open == 1 else 'trades are'} inside their plans."
+        one = "your 1 trade is inside its plan"
+        trades = one if n_open == 1 else f"your {n_open} trades are inside their plans"
+        body += f" Meanwhile {trades}."
     return _step("wait", "Tonight's ideas are not ready yet", body, None)
 
 
-def hold_step(n_open: int) -> dict:
+def _too_dear_text(too_dear: list[str]) -> str:
+    """Ideas skipped because no whole number of shares fits the capital and risk limits."""
+    if not too_dear:
+        return ""
+    n = len(too_dear)
+    which = ", ".join(too_dear[:3]) + (" and more" if n > 3 else "")
+    return (f" {n} {'idea was' if n == 1 else 'ideas were'} skipped ({which}): not even one share fits "
+            "your capital (one trade uses at most 20% of it) and the most you risk per trade.")  # fmt: skip
+
+
+def hold_step(n_open: int, too_dear: list[str] | None = None) -> dict:
     body = (
         "Your 1 trade is inside its plan." if n_open == 1 else f"Your {n_open} trades are inside their plans."
     )
+    body += _too_dear_text(too_dear or [])
     return _step("hold", "Nothing to do today", body, {"label": "Open My trades", "to": "/trades"})
 
 
-def wait_step(now: datetime) -> dict:
+def wait_step(now: datetime, too_dear: list[str] | None = None) -> dict:
     when = "tonight" if after_close(now) else "today"
     body = f"Doing nothing is a fine trade. The next ideas are due {next_build_due(now)}."
+    if too_dear:
+        return _step("wait", f"No idea fits your capital {when}", body + _too_dear_text(too_dear), None)
     return _step("wait", f"No ideas {when}", body, None)
 
 
@@ -168,21 +238,25 @@ def decide(
     built: dict | None,
     size: Callable[[dict], dict],
     atr_of: Callable[[str], float | None],
+    prices_day: str | None = None,
 ) -> dict:
-    """`positions`: open ones (real and paper) with symbol, stop, target, last_close, paper.
-    `ideas`: flagged ideas from switched-on strategies, best first, each {symbol, plan, strategy_id}."""
-    step = exit_step(now, positions, atr_of)
+    """`positions`: open ones (real and paper) with symbol, stop, target, last_close, paper, entry_date.
+    `ideas`: flagged ideas from switched-on strategies, best first, each {symbol, plan, strategy_id}.
+    `built`: the evening build setting ({day, at, closed_day?}); `prices_day`: the latest day with prices."""
+    step = exit_step(now, positions, atr_of, prices_day)
     if step:
         return step
-    ready = ideas_ready(now, built)
-    held = {p["symbol"] for p in positions}
-    if ready:
-        for idea in ideas:
-            if idea["symbol"] in held or not idea.get("plan"):
-                continue
-            step = order_step(now, idea, size(idea["plan"]))
-            if step:
-                return step
-    else:
+    state = ideas_state(now, built)
+    if state == "waiting":
         return not_ready_step(now, built, len(positions))
-    return hold_step(len(positions)) if positions else wait_step(now)
+    held = {p["symbol"] for p in positions}
+    too_dear: list[str] = []
+    for idea in ideas:
+        if idea["symbol"] in held or not idea.get("plan"):
+            continue
+        sized = size(idea["plan"])
+        step = order_step(now, idea, sized, built, fresh=state == "fresh")
+        if step:
+            return step
+        too_dear.append(idea["symbol"])
+    return hold_step(len(positions), too_dear) if positions else wait_step(now, too_dear)

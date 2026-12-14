@@ -218,6 +218,18 @@ test("place_order shows the slip numbers, Paper buy posts a paper trade and Orde
   );
 });
 
+test("an idea from an older build says which day's prices it is from", async () => {
+  const note = "No new ideas have come in yet (a market holiday, NSE is late or the build failed), so this one is from Fri 6 Nov's prices. Check the price before you place it.";
+  mockApi(home({ next_step: { ...orderStep, title: "Latest idea: buy AAA", note } }));
+  page();
+  expect((await screen.findByTestId("order-note")).textContent).toBe(note);
+  cleanup();
+  mockApi(home({ next_step: orderStep }));
+  page();
+  await screen.findByTestId("order-line");
+  expect(screen.queryByTestId("order-note")).toBeNull();
+});
+
 test("place_order wording follows the market clock: limit order now in market hours", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-10T11:00:00+05:30"));

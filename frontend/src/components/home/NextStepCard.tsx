@@ -33,7 +33,7 @@ export function SinceLink({ since }: { since: DashboardSince | null }) {
       <button
         type="button"
         aria-expanded={open}
-        className="cursor-pointer border-0 bg-transparent p-0 text-accent underline"
+        className="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-left text-accent underline md:min-h-0"
         style={{ font: "inherit" }}
         onClick={() => setOpen((o) => !o)}
       >
@@ -109,6 +109,9 @@ export function NextStepCard({ step, since, loading }: { step: NextStep | undefi
       </p>
       <h2 className="m-0 mt-1 font-display text-2xl">{step.title}</h2>
       {step.order ? <OrderLine order={step.order} /> : <p className="m-0 mt-1 break-words">{step.body}</p>}
+      {step.order && step.note && (
+        <p className="m-0 mt-1 break-words text-sm text-warning" data-testid="order-note">{step.note}</p>
+      )}
       {advice && (
         <p className="m-0 mt-1 text-sm text-muted-foreground" data-testid="order-when">
           {advice.headline}.<Explain text={advice.hint} />

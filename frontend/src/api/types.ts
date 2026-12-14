@@ -847,6 +847,8 @@ export interface NextStep {
   body: string;
   action: { label: string; to: string } | null;
   symbol: string | null;
+  /** Only for place_order from an older build (holiday, NSE late): which day's prices the idea is from. */
+  note?: string | null;
   /** Only for place_order: the order slip's numbers (same sizing, 20% cap). */
   order?: {
     qty: number;

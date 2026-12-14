@@ -134,17 +134,37 @@ def _atr_of(symbol: str) -> float | None:
 
 
 def _ideas(cards: list[dict], snap: dict, held: set[str]) -> list[dict]:
-    """Flagged ideas not yet bought (real or paper): most strategies agreeing first, then plan order."""
+    """Flagged ideas not yet bought (real or paper) and not sold since the build: most strategies agreeing
+    first, then plan order."""
     order = {s: i for i, s in enumerate(snap.get("plan", []))}
     found = [c for c in cards if c["agree_count"] > 0 and c["plan"] and c["symbol"] not in held]
     found.sort(key=lambda c: (-c["agree_count"], order.get(c["symbol"], len(order))))
     return [{"symbol": c["symbol"], "plan": c["plan"], "strategy_id": c["strategy_id"]} for c in found]
 
 
-def _sizer():
-    """The order slip's sizing (`positions.size_position`, stage 1, 20% cap) from the saved settings."""
-    capital = float(db.get_setting("capital_inr"))
-    risk_pct = float(db.get_setting("risk_per_trade_pct"))
+HOME_SETTINGS = ("capital_inr", "risk_per_trade_pct", "evening_build")
+
+
+def _home_settings(c) -> dict:
+    """The few settings Home's next step needs, in one query (each read is a round trip on Vercel)."""
+    marks = ",".join("?" * len(HOME_SETTINGS))
+    rows = c.execute(f"SELECT key, value FROM settings WHERE key IN ({marks})", HOME_SETTINGS)
+    return {r["key"]: json.loads(r["value"]) for r in rows}
+
+
+def _sold_since(c, day: str | None) -> set[str]:
+    """Symbols with a trade (real or paper) closed on or after `day`: just sold, so not tonight's buy."""
+    if not day:
+        return set()
+    rows = c.execute("SELECT DISTINCT symbol FROM positions WHERE status='closed' AND exit_date >= ?", (day,))
+    return {r["symbol"] for r in rows}
+
+
+def _sizer(settings: dict):
+    """The order slip's sizing: `positions.suggest()` sizes with `size_position` from these two settings
+    at stage 1 (20% cap), and the idea's own stop (always below its entry) is the stop the slip and Paper
+    buy use, so the numbers match."""
+    capital, risk_pct = float(settings["capital_inr"]), float(settings["risk_per_trade_pct"])
     return lambda plan: positions_api.size_position(capital, risk_pct, plan["entry"], plan["stop"])
 
 
@@ -159,13 +179,16 @@ def home() -> dict:
         stage = summaries.stages(c, [r["symbol"] for r in wrows])
         unseen = _unseen(c)
         cards = plan_cards(c, snap, wrows)
+        settings = _home_settings(c)
+        sold = _sold_since(c, snap.get("as_of"))
     counts = {k: 0 for k in summaries.STAGES}
     for s in stage.values():
         counts[s] += 1
     open_positions = positions_api.list_positions("open")
     extra = dashboard.extras(open_positions)
-    held = {p["symbol"] for p in open_positions}
-    ideas, built = _ideas(cards, snap, held), extra["data"]["plan_built"]
-    step = next_step.decide(timeutil.now(), open_positions, ideas, built, _sizer(), _atr_of)
+    held = {p["symbol"] for p in open_positions} | sold
+    ideas = _ideas(cards, snap, held)
+    step = next_step.decide(timeutil.now(), open_positions, ideas, settings.get("evening_build"),
+                            _sizer(settings), _atr_of, extra["data"]["last_trading_date"])  # fmt: skip
     return {**snap, "watchlist_stages": counts, "unseen_alerts": unseen, "plan_cards": cards[:CARDS_MAX],
             "plan_total": len(cards), "next_step": step, **extra}  # fmt: skip

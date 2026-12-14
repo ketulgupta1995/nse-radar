@@ -14,6 +14,7 @@ from app.config import TZ
 MON = "2026-11-09"
 BUILT_MON = {"day": MON, "at": "2026-11-09T18:52:00+05:30", "minutes": 19.5}
 BUILT_FRI = {"day": "2026-11-06", "at": "2026-11-06T18:40:00+05:30", "minutes": 20}
+BUILT_FRI_13 = {"day": "2026-11-13", "at": "2026-11-13T18:40:00+05:30", "minutes": 20}
 PLAN = {"entry": 100.0, "stop": 95.0, "target": 110.0, "rr": 2.0}
 
 
@@ -151,14 +152,15 @@ def test_exit_wording_follows_the_ist_clock(world, client, monkeypatch, stamp, w
         ("2026-11-09T15:29", BUILT_FRI, "place_order", "Today's idea: buy AAA"),
         ("2026-11-09T15:30", BUILT_FRI, "wait", "Tonight's ideas are not ready yet"),
         ("2026-11-09T15:30", BUILT_MON, "place_order", "Tonight's idea: buy AAA"),
-        ("2026-11-09T23:30", None, "wait", "Tonight's ideas are not ready yet"),
-        (
-            "2026-11-14T12:00",
-            BUILT_FRI,
-            "place_order",
-            "Today's idea: buy AAA",
-        ),  # Saturday: Friday's build is current
-        ("2026-11-15T22:00", BUILT_FRI, "place_order", "Today's idea: buy AAA"),  # Sunday night
+        ("2026-11-09T20:59", None, "wait", "Tonight's ideas are not ready yet"),
+        # from 21:00 with no build (a holiday, NSE late): the last idea again, not called tonight's
+        ("2026-11-09T21:00", BUILT_FRI, "place_order", "Latest idea: buy AAA"),
+        ("2026-11-09T23:30", BUILT_FRI, "place_order", "Latest idea: buy AAA"),
+        ("2026-11-14T12:00", BUILT_FRI_13, "place_order", "Today's idea: buy AAA"),  # Saturday: Friday's build
+        ("2026-11-15T22:00", BUILT_FRI_13, "place_order", "Today's idea: buy AAA"),  # Sunday night
+        ("2026-11-14T12:00", BUILT_FRI, "place_order", "Latest idea: buy AAA"),  # a week old: not today's
+        ("2026-11-10T10:00", BUILT_FRI, "place_order", "Latest idea: buy AAA"),  # Monday's build missing
+        ("2026-11-10T10:00", {**BUILT_FRI, "closed_day": MON}, "place_order", "Today's idea: buy AAA"),  # holiday
     ],
 )
 def test_ist_boundaries_and_not_ready_before_tonights_build(
@@ -169,9 +171,13 @@ def test_ist_boundaries_and_not_ready_before_tonights_build(
     got = step(client)
     assert (got["kind"], got["title"]) == (kind, title)
     if kind == "wait":
-        assert "20 minutes after NSE publishes" in got["body"]
+        assert "usually arrive around 18:00" in got["body"]
         assert ("6 Nov at 18:40" in got["body"]) == (built is BUILT_FRI)
         assert got["symbol"] is None and got["action"] is None
+    if title.startswith("Latest"):
+        assert got["note"].startswith("No new ideas have come in yet") and "Fri 6 Nov's prices" in got["note"]
+    elif kind == "place_order":
+        assert got["note"] is None
 
 
 def test_not_ready_mentions_trades_but_a_hit_stop_still_comes_first(world, client, monkeypatch):  # noqa: F811
@@ -240,3 +246,60 @@ def test_home_shows_the_top_3_and_counts_them_all(world, client, monkeypatch):  
     at(monkeypatch, "2026-11-09T19:00")
     d = client.get("/api/home").json()
     assert [c["symbol"] for c in d["plan_cards"]] == ["AAA", "BBB", "CCC"] and d["plan_total"] == 5
+
+
+def test_home_order_equals_the_slip_and_what_paper_buy_saves(world, client, monkeypatch):  # noqa: F811
+    setup({"UP": strategy_ids()[:1]}, hold=False)
+    db.set_setting("capital_inr", 50000)
+    at(monkeypatch, "2026-11-09T19:00")
+    order = step(client)["order"]
+    q = f"symbol=UP&entry={order['limit']}&stop={order['stop']}"
+    slip = client.get(f"/api/positions/suggest?{q}").json()
+    assert (slip["qty"], slip["money_needed"], slip["money_at_risk"]) == (
+        order["qty"], order["money_needed"], order["money_at_risk"])  # fmt: skip
+    saved = client.post("/api/positions/quick", json={
+        "symbol": "UP", "entry_price": order["limit"], "stop": order["stop"], "target": order["target"],
+        "paper": True}).json()  # fmt: skip
+    assert (saved["qty"], saved["entry_price"], saved["stop"], saved["target"]) == (
+        order["qty"], order["limit"], order["stop"], order["target"])  # fmt: skip
+
+
+def test_a_practice_trade_is_closed_in_the_app_not_sold_at_the_broker(world, client, monkeypatch):  # noqa: F811
+    setup({}, built=None)
+    with db.tx() as c:
+        c.execute("UPDATE positions SET stop=300, paper=1")
+    frames.invalidate()
+    at(monkeypatch, "2026-11-09T19:00")
+    got = step(client)
+    assert got["kind"] == "exit" and "AMO" not in got["body"]
+    assert got["body"].endswith("It is a practice trade: close it in My trades, no real order needed.")
+
+
+def test_no_sell_from_a_close_older_than_the_buy(world, client, monkeypatch):  # noqa: F811
+    setup({})  # prices end Fri 6 Nov
+    with db.tx() as c:
+        c.execute("UPDATE positions SET stop=300, entry_date='2026-11-09'")  # bought Monday, after the close
+    frames.invalidate()
+    at(monkeypatch, "2026-11-09T12:00")
+    assert step(client)["kind"] == "hold"
+
+
+def test_a_stock_sold_since_the_build_is_not_suggested_again(world, client, monkeypatch):  # noqa: F811
+    ids = strategy_ids()[:1]
+    setup({"AAA": ids, "BBB": ids}, hold=False)
+    with db.tx() as c:
+        c.execute("INSERT INTO positions(symbol, qty, entry_date, entry_price, stop, status, exit_date, "
+                  "exit_price, paper, created_at) VALUES ('AAA', 5, '2026-11-02', 100, 95, 'closed', ?, 94, 1, "
+                  "'x')", (DAYS[-1],))  # fmt: skip
+    frames.invalidate()
+    at(monkeypatch, "2026-11-09T19:00")
+    assert step(client)["symbol"] == "BBB"
+
+
+def test_ideas_too_dear_for_the_capital_are_named_not_hidden(world, client, monkeypatch):  # noqa: F811
+    setup({"AAA": strategy_ids()[:1]}, hold=False)
+    db.set_setting("capital_inr", 400)  # 20% is 80: one share at 100 does not fit
+    at(monkeypatch, "2026-11-09T19:00")
+    got = step(client)
+    assert got["kind"] == "wait" and got["title"] == "No idea fits your capital tonight"
+    assert "1 idea was skipped (AAA): not even one share fits" in got["body"]
