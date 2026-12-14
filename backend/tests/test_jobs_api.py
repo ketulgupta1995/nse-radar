@@ -81,15 +81,44 @@ def test_refresh_and_status(c):
         with db.tx() as conn:
             q = "SELECT job FROM job_runs WHERE id=?"
             queued = sorted(conn.execute(q, (i,)).fetchone()[0] for i in ids)
-        # every job flagged refresh (including generated source jobs) is queued once, then one forced
-        # evening build that does not fetch again (SPEC §22.9)
+        # every job flagged refresh (including generated source jobs) is queued once, then one evening
+        # build that does not fetch again (SPEC §22.9)
         assert queued == sorted([*(j.name for j in registry.all_jobs() if j.refresh), "evening_build"])
         with db.tx() as conn:
             build = conn.execute("SELECT params FROM job_runs WHERE job='evening_build'").fetchone()
-        assert json.loads(build[0]) == {"fetch": False, "force": True}
+        assert json.loads(build[0]) == {"fetch": False}
         assert "fresh" in queued
         s = c.get("/api/jobs/status").json()
         assert s["updating"] is True and s["background"]["queued"] == len(ids)
         assert {"interactive", "last_trading_date"} <= set(s)
     finally:
         registry._JOBS.pop("fresh", None)
+
+
+def _builds() -> list[tuple[str, str]]:
+    with db.tx() as conn:
+        return [
+            (r[0], r[1])
+            for r in conn.execute("SELECT params, trigger FROM job_runs WHERE job='evening_build'")
+        ]
+
+
+def test_refresh_adds_no_build_while_one_runs(c):
+    """2026-12-14: Refresh now during the scheduled build (params {}) queued a second full build."""
+    c.post("/api/jobs/pause", json={"paused": True})
+    with db.tx() as conn:
+        conn.execute(
+            "INSERT INTO job_runs(job, params, trigger, status, queued_at, started_at) "
+            "VALUES ('evening_build', '{}', 'schedule', 'running', 't', 't')"
+        )
+    c.post("/api/jobs/refresh")
+    assert _builds() == [("{}", "schedule")]
+
+
+def test_refresh_forces_the_build_only_after_failed_steps(c):
+    c.post("/api/jobs/pause", json={"paused": True})
+    db.set_setting(
+        "evening_build", {"day": "2026-12-14", "at": "t", "minutes": 50, "failed": ["price_checks"]}
+    )
+    c.post("/api/jobs/refresh")
+    assert [json.loads(p) for p, _ in _builds()] == [{"fetch": False, "force": True}]

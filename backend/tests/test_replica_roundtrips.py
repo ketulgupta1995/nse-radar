@@ -75,3 +75,29 @@ def test_event_factors_refresh_is_one_batch(remote):
     assert remote["remote"] == 1  # was ~11 per symbol: deletes first, then every read went remote
     with db.tx() as c:
         assert c.execute("SELECT COUNT(*) FROM event_factors").fetchone()[0] == N
+
+
+def test_outcome_writes_stay_batched(remote, monkeypatch):
+    """One `execute` per outcome row (~1 KB of SQL each) passed the replica's batch limit at ~2,000 rows, and
+    every row became its own round trip to Turso: signals_track took 5-21 minutes (2026-12-14)."""
+    import json
+
+    from app import db
+    from app.signals import outcome
+
+    monkeypatch.setattr(outcome, "WRITE_CHUNK", 1500)
+    cfg = json.dumps({"exits": [{"type": "time_stop", "params": {"days": 5}}], "notional_inr": 100000})
+    n = 2500  # past the old limit (2 MB / ~1.1 KB a row)
+    with db.tx() as c:
+        c.executemany(
+            "INSERT INTO signals(source, strategy_id, symbol, as_of, reasons, planned_entry, atr14, "
+            "planned_stop, planned_target, exit_config, score_weights, app_version, bars_as_of, created_at) "
+            "VALUES ('shortlist',?,?,'2099-01-01','[]',100,2,96,108,?,'{}','x','2099-01-01','t')",
+            [(i // N, SYMS[i % N], cfg) for i in range(n)],  # unique per (strategy, symbol, day)
+        )
+    remote["remote"] = 0
+    counts = outcome.update_outcomes()
+    assert counts["pending"] == n
+    assert remote["remote"] == 2  # one batch per chunk; was one round trip per row
+    with db.tx() as c:
+        assert c.execute("SELECT COUNT(*) FROM signal_outcomes").fetchone()[0] == n

@@ -17,6 +17,7 @@ from app.backtest.costs import fill_price, trade_costs
 log = logging.getLogger(__name__)
 
 STALE_DAYS = 14
+WRITE_CHUNK = 2000  # outcome rows per transaction: ~430 KB of SQL, one batch on the replica (dbdriver)
 STATUSES = ("pending", "open", "closed", "no_data")
 COLUMNS = (
     "status", "entry_date", "entry_fill", "gap_pct", "stop_level", "target_level", "exit_date",
@@ -220,16 +221,26 @@ def update_outcomes(ctx=None) -> dict:
             rows.append((s["id"], compute_outcome(_with_exits(s, own), frame, bench, model, newest_bar)))
         except Exception:
             log.exception("outcome failed for signal %s", s["id"])
+    _save(rows)
+    statuses = {sid: o["status"] for sid, o in existing.items()} | {sid: o["status"] for sid, o in rows}
+    counts = dict.fromkeys(STATUSES, 0)
+    for st in statuses.values():  # counted here: reading them back after the writes went to Turso
+        counts[st] = counts.get(st, 0) + 1
+    return counts
+
+
+def _save(rows: list[tuple[int, dict]]) -> None:
+    """Upsert in chunks of WRITE_CHUNK rows, one multi-row statement per chunk and transaction. One
+    `execute` per row made ~4,400 statements (~4.8 MB of SQL), past the replica's batch limit, so every row
+    became its own round trip to Turso: 5-21 minutes a night (2026-12-14)."""
     now = timeutil.now_iso()
     cols = ("signal_id", *COLUMNS, "updated_at")
     sql = (
         f"INSERT INTO signal_outcomes({', '.join(cols)}) VALUES ({','.join('?' * len(cols))}) "
         f"ON CONFLICT(signal_id) DO UPDATE SET {', '.join(f'{k}=excluded.{k}' for k in cols[1:])}"
     )
-    with db.tx() as c:
-        for sid, o in rows:
-            c.execute(sql, (sid, *(o[k] for k in COLUMNS), now))
-        counts = dict.fromkeys(STATUSES, 0)
-        for r in c.execute("SELECT status, COUNT(*) AS n FROM signal_outcomes GROUP BY status"):
-            counts[r["status"]] = r["n"]
-    return counts
+    for start in range(0, len(rows), WRITE_CHUNK):
+        with db.tx() as c:
+            c.executemany(
+                sql, [(sid, *(o[k] for k in COLUMNS), now) for sid, o in rows[start : start + WRITE_CHUNK]]
+            )
