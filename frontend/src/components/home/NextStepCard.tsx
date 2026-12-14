@@ -99,7 +99,7 @@ function OrderLine({ order }: { order: NonNullable<NextStep["order"]> }) {
   );
 }
 
-export function NextStepCard({ step, since, loading }: { step: NextStep | undefined; since: DashboardSince | null; loading: boolean }) {
+export function NextStepCard({ step, since, loading, stage = 1 }: { step: NextStep | undefined; since: DashboardSince | null; loading: boolean; stage?: number }) {
   if (loading || !step) return <Skeleton className="mb-4 h-32" data-testid="next-step-loading" />;
   const advice = step.kind === "place_order" ? slipAdvice() : null;
   return (
@@ -110,6 +110,9 @@ export function NextStepCard({ step, since, loading }: { step: NextStep | undefi
       </p>
       <h2 className="m-0 mt-1 font-display text-2xl">{step.title}</h2>
       {step.order ? <OrderLine order={step.order} /> : <p className="m-0 mt-1 break-words">{step.body}</p>}
+      {step.paper_closed && (
+        <p className="m-0 mt-1 break-words text-sm text-muted-foreground" data-testid="paper-closed">{step.paper_closed}</p>
+      )}
       {step.kind === "place_order" && <ReportCard card={step.card} className="mt-2" />}
       {step.order && step.note && (
         <p className="m-0 mt-1 break-words text-sm text-warning" data-testid="order-note">{step.note}</p>
@@ -124,6 +127,7 @@ export function NextStepCard({ step, since, loading }: { step: NextStep | undefi
           symbol={step.symbol}
           plan={{ entry: step.order.limit, stop: step.order.stop, target: step.order.target }}
           strategyId={step.order.strategy_id}
+          stage={stage}
         />
       ) : (
         step.action && (

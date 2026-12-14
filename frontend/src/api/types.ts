@@ -427,6 +427,8 @@ export interface Suggest {
   capital: number;
   risk_pct: number;
   rr: number | null;
+  /** The trust-ladder stage the sizing used (stage 2 risks at most ₹500). */
+  stage?: number;
   next_results?: NextResults | null;
 }
 
@@ -854,6 +856,8 @@ export interface NextStep {
   symbol: string | null;
   /** Only for place_order from an older build (holiday, NSE late): which day's prices the idea is from. */
   note?: string | null;
+  /** What the evening build closed for you at the open (paper trades close themselves), or null. */
+  paper_closed?: string | null;
   /** Only for place_order: the idea's strategy's report card (§22.4). */
   card?: ReportCardData | null;
   /** Only for place_order: the order slip's numbers (same sizing, 20% cap). */
@@ -869,7 +873,52 @@ export interface NextStep {
   };
 }
 
+/** SPEC §22.8 (N059): where you stand on the trust ladder. */
+export interface LadderPaper {
+  since: string | null;
+  weeks: number;
+  weeks_needed: number;
+  closed: number;
+  closed_needed: number;
+  open: number;
+  avg_return_pct: number | null;
+  model_avg_return_pct: number | null;
+  gap_points: number | null;
+  gap_allowed: number;
+  ok: boolean;
+}
+export interface LadderReal {
+  since: string | null;
+  months: number;
+  months_needed: number;
+  closed: number;
+  closed_needed: number;
+  open: number;
+  avg_return_pct: number | null;
+  paper_avg_return_pct: number | null;
+  gap_points: number | null;
+  gap_allowed: number;
+  ok: boolean;
+}
+export interface Ladder {
+  stage: 1 | 2 | 3;
+  name: string;
+  /** One plain sentence: "Stage 1 of 3 · Practice: 6 of 15 paper trades closed, 3 of 6 weeks. Next: ..." */
+  summary: string;
+  progress: {
+    paper: LadderPaper;
+    real: LadderReal;
+    holding: { n: number; avg_return_pct: number | null; model_avg_return_pct: number | null; gap_points: number | null; gap_allowed: number; ok: boolean } | null;
+  };
+  /** Set when you qualified for stage 3 but your last real trades fell behind the model. */
+  drop: { reason: string; from_stage: 3; to_stage: 2 } | null;
+  next: { needs: string[] };
+  risk_cap_inr: number | null;
+}
+
 export interface HomeData {
+  /** Missing from an older server. */
+  ladder?: Ladder;
   next_step: NextStep;
   /** All ideas in the plan; `plan_cards` holds only the top few. */
   plan_total: number;
@@ -1453,6 +1502,8 @@ export interface WeeklyReview {
   trades: { bought: number; sold: number; wins: number };
   /** Missing in reviews stored before N051. */
   paper_trades?: { bought: number; sold: number; wins: number };
+  /** Missing in reviews stored before N059. */
+  ladder?: Ladder;
 }
 
 /** SPEC §21: your paper record against the model portfolio over the same dates (N051). */

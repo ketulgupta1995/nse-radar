@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from app import db, timeutil
 from app.analytics import calendar, frames, indicators
+from app.api import ladder
 from app.signals import skipped
 
 router = APIRouter()
@@ -128,8 +129,9 @@ def size_position(
 
 
 def suggest(
-    symbol: str, entry: float | None = None, stop: float | None = None, stage: int = 1
+    symbol: str, entry: float | None = None, stop: float | None = None, stage: int | None = None
 ) -> dict:
+    """Sizing for a buy. `stage` is the trust-ladder stage (SPEC §22.8); left out, it is the owner's own."""
     symbol = symbol.upper()
     frame = frames.load_frame(symbol)
     last = float(frame["close"].iloc[-1]) if len(frame) else None
@@ -142,6 +144,8 @@ def suggest(
         risk_pct = float(db.get_setting("risk_per_trade_pct", c))
         k = float(db.get_setting("atr_stop_multiple", c))
         upcoming = calendar.next_results(c, [symbol]).get(symbol)
+        if stage is None:
+            stage = ladder.current_stage(c)
     suggested_stop = round(entry - k * atr, 2) if atr is not None else None
     use_stop = stop if stop is not None else suggested_stop
     risk_share = entry - use_stop if use_stop is not None and entry > use_stop else None
@@ -159,6 +163,7 @@ def suggest(
         "capped": sized["capped"],
         "capital": capital,
         "risk_pct": risk_pct,
+        "stage": stage,
         "rr": round((target - entry) / risk_share, 2) if risk_share and target else None,
         "next_results": upcoming,
     }
@@ -170,7 +175,9 @@ def checklist_questions() -> dict:
 
 
 @router.get("/positions/suggest")
-def get_suggest(symbol: str, entry: float | None = None, stop: float | None = None, stage: int = 1) -> dict:
+def get_suggest(
+    symbol: str, entry: float | None = None, stop: float | None = None, stage: int | None = None
+) -> dict:
     return suggest(symbol, entry, stop, stage)
 
 

@@ -2086,7 +2086,7 @@ Owner decision 2026-12-10. Measured on Dec 7–9: the work takes about 20 minute
 1. Target day = today on a weekday from 17:30 IST, else the last weekday (`target_day(now)`). The setting `evening_build` `{day, at, minutes, failed, closed_day?}` already covers it → "Up to date", nothing fetched.
 2. Runs inline (`runner.run_inline`: its own `job_runs` row, no follow-ups) the **refresh** jobs of the first source in `ordered("bars")`. Primary bars not yet at the target day → "Waiting for NSE", stop. The primary source recorded the target day (a past day) as not found → market closed: `closed_day` is set, stop.
 3. Then the refresh jobs of the first source in `ordered("index")` (only now: the index is many small files). NIFTY 500 not at the target day → waiting, stop.
-4. Runs `STEPS` inline, in order, each once: `event_factors, price_checks, fundamentals_merge, strategies_run, signals_track, model_portfolio, sector_snapshot, swing_radar, summaries_build, skipped_track, alerts_scan`. A failing step is recorded and the rest still run. Saves the setting.
+4. Runs `STEPS` inline, in order, each once: `event_factors, price_checks, fundamentals_merge, strategies_run, signals_track, model_portfolio, sector_snapshot, swing_radar, summaries_build, skipped_track, paper_close, alerts_scan`. A failing step is recorded and the rest still run. Saves the setting.
 - `params.force` builds whatever the data is; `params.fetch=false` skips steps 2–3. "Refresh now" (`POST /jobs/refresh`) queues the refresh jobs (stage 1) plus `evening_build {"force": true, "fetch": false}` (stage 7), so the build runs after them, once.
 
 **What changed around it.**

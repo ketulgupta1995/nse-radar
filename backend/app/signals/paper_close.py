@@ -1,0 +1,80 @@
+"""Paper trades close themselves (SPEC §22.8, N059 planner notes): the owner will not remember to log paper
+sells, and ladder stage 1 never ends while they stay open.
+
+A paper position is closed once a close is at or below its stop, at or above its target, or on or past its
+time-stop date. The fill is the NEXT trading day's open (the first bar after the trigger bar), exactly the
+"sell at the next open" the app tells a real trade to do. When that bar is not in yet the position waits.
+Only open paper positions are touched: a real position is never closed by the app.
+"""
+
+from __future__ import annotations
+
+import logging
+
+import pandas as pd
+
+from app import db
+from app.analytics import frames
+
+log = logging.getLogger(__name__)
+REASONS = ("stop", "target", "time stop")  # the exit reasons the "I sold" checklist already uses
+
+
+def _trigger(close: float, day: str, pos: dict) -> str | None:
+    """Why a bar with this close ends the trade: the stop first, then the target, then the time limit."""
+    if pos["stop"] is not None and close <= pos["stop"]:
+        return "stop"
+    if pos["target"] is not None and close >= pos["target"]:
+        return "target"
+    if pos["time_stop_date"] and day >= pos["time_stop_date"]:
+        return "time stop"
+    return None
+
+
+def decide(frame: pd.DataFrame, pos: dict) -> dict | None:
+    """`{exit_date, exit_price, exit_reason}` when the position should be closed now, else None (nothing
+    triggered, or triggered but the next day's bar is not in yet). Bars on the buy day itself are before the
+    buy, so only later bars count."""
+    if frame is None or frame.empty:
+        return None
+    days = [pd.Timestamp(ts).date().isoformat() for ts in frame.index]
+    for i, day in enumerate(days):
+        if day <= pos["entry_date"]:
+            continue
+        reason = _trigger(float(frame["close"].iloc[i]), day, pos)
+        if reason is None:
+            continue
+        if i + 1 >= len(days):
+            return None  # triggered on the newest bar: the fill bar is tomorrow's
+        return {"exit_date": days[i + 1], "exit_price": round(float(frame["open"].iloc[i + 1]), 2),
+                "exit_reason": reason}  # fmt: skip
+    return None
+
+
+def close_due() -> dict[str, int]:
+    """Close every open paper position that is due; counts per exit reason (no symbols: the log is public)."""
+    with db.tx() as c:
+        if not db.has_column(c, "positions", "paper"):
+            return {}
+        rows = [dict(r) for r in c.execute(
+            "SELECT id, symbol, entry_date, stop, target, time_stop_date FROM positions "
+            "WHERE paper=1 AND status='open' ORDER BY id")]  # fmt: skip
+    counts: dict[str, int] = {}
+    for pos in rows:
+        try:
+            frame = frames.load_frame(pos["symbol"], pos["entry_date"])
+        except Exception:  # noqa: BLE001 - one stock's bad data must not stop the others
+            log.warning("paper close: no prices for position %s", pos["id"])
+            continue
+        done = decide(frame, pos)
+        if done is None:
+            continue
+        with db.tx() as c:
+            cur = c.execute(  # `status='open' AND paper=1`: a second run, or a manual close, changes nothing
+                "UPDATE positions SET status='closed', exit_date=?, exit_price=?, exit_reason=? "
+                "WHERE id=? AND status='open' AND paper=1",
+                (done["exit_date"], done["exit_price"], done["exit_reason"], pos["id"]),
+            )
+        if cur.rowcount:
+            counts[done["exit_reason"]] = counts.get(done["exit_reason"], 0) + 1
+    return counts

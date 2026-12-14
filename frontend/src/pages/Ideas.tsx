@@ -7,7 +7,7 @@ import Num from "@/components/Num";
 import IdeasHistory from "@/components/ideas/IdeasHistory";
 import ReportCard from "@/components/strategies/ReportCard";
 import { StockLink, usePeek } from "@/components/stock/peek";
-import IdeaBuyActions from "@/components/trades/PaperBuy";
+import IdeaBuyActions, { useLadderStage } from "@/components/trades/PaperBuy";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
@@ -73,6 +73,7 @@ function Strategies({ row }: { row: IdeaRow }) {
 }
 
 function Plan({ row }: { row: IdeaRow }) {
+  const stage = useLadderStage();
   const p = row.plan;
   if (!p) return <span className="text-muted-foreground">—</span>;
   return (
@@ -88,7 +89,7 @@ function Plan({ row }: { row: IdeaRow }) {
           </>
         ) : null}
       </span>
-      {row.state === "flagged" && <IdeaBuyActions symbol={row.symbol} plan={p} strategyId={row.best_strategy_id} held={row.held ?? null} />}
+      {row.state === "flagged" && <IdeaBuyActions symbol={row.symbol} plan={p} strategyId={row.best_strategy_id} held={row.held ?? null} stage={stage} />}
     </span>
   );
 }

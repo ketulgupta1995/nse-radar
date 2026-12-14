@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 
 from app import db, timeutil
 from app.analytics import frames, next_step, summaries
-from app.api import dashboard
+from app.api import dashboard, ladder
 from app.api import positions as positions_api
 from app.sources import store
 
@@ -153,20 +153,24 @@ def _home_settings(c) -> dict:
     return {r["key"]: json.loads(r["value"]) for r in rows}
 
 
-def _sold_since(c, day: str | None) -> set[str]:
-    """Symbols with a trade (real or paper) closed on or after `day`: just sold, so not tonight's buy."""
+def _sold_since(c, day: str | None) -> list[dict]:
+    """Trades (real or paper) closed on or after `day`: just sold, so not tonight's buy. `auto` marks the
+    paper trades the evening build closed itself (no exit checklist), which Home reports."""
     if not day:
-        return set()
-    rows = c.execute("SELECT DISTINCT symbol FROM positions WHERE status='closed' AND exit_date >= ?", (day,))
-    return {r["symbol"] for r in rows}
+        return []
+    rows = c.execute(
+        "SELECT symbol, exit_reason, exit_price, exit_checklist_id IS NULL AS auto, "
+        + ("paper" if db.has_column(c, "positions", "paper") else "0 AS paper")
+        + " FROM positions WHERE status='closed' AND exit_date >= ? ORDER BY exit_date, id", (day,))
+    return [dict(r) for r in rows]
 
 
-def _sizer(settings: dict):
+def _sizer(settings: dict, stage: int = 1):
     """The order slip's sizing: `positions.suggest()` sizes with `size_position` from these two settings
-    at stage 1 (20% cap), and the idea's own stop (always below its entry) is the stop the slip and Paper
-    buy use, so the numbers match."""
+    and the ladder stage (20% cap; at stage 2 at most Rs 500 at risk), and the idea's own stop (always
+    below its entry) is the stop the slip and Paper buy use, so the numbers match."""
     capital, risk_pct = float(settings["capital_inr"]), float(settings["risk_per_trade_pct"])
-    return lambda plan: positions_api.size_position(capital, risk_pct, plan["entry"], plan["stop"])
+    return lambda plan: positions_api.size_position(capital, risk_pct, plan["entry"], plan["stop"], stage)
 
 
 @router.get("/home")
@@ -183,15 +187,18 @@ def home() -> dict:
         settings = _home_settings(c)
         sold = _sold_since(c, snap.get("as_of"))
         holding = positions_api.held_kinds(c)
+        lad = ladder.evaluate(c)  # one small query of your own trades (the model's only after 15 paper ones)
     counts = {k: 0 for k in summaries.STAGES}
     for s in stage.values():
         counts[s] += 1
     open_positions = positions_api.list_positions("open")
     extra = dashboard.extras(open_positions)
-    held = {p["symbol"] for p in open_positions} | sold
+    held = {p["symbol"] for p in open_positions} | {r["symbol"] for r in sold}
     ideas = _ideas(cards, snap, held)
-    step = next_step.decide(timeutil.now(), open_positions, ideas, settings.get("evening_build"),
-                            _sizer(settings), _atr_of, extra["data"]["last_trading_date"])  # fmt: skip
+    step = next_step.decide(
+        timeutil.now(), open_positions, ideas, settings.get("evening_build"), _sizer(settings, lad["stage"]),
+        _atr_of, extra["data"]["last_trading_date"])  # fmt: skip
+    step["paper_closed"] = next_step.paper_closed_note([r for r in sold if r["paper"] and r["auto"]])
     shown = [{**card, "held": holding.get(card["symbol"])} for card in cards[:CARDS_MAX]]
     return {**snap, "watchlist_stages": counts, "unseen_alerts": unseen, "plan_cards": shown,
-            "plan_total": len(cards), "next_step": step, **extra}  # fmt: skip
+            "plan_total": len(cards), "next_step": step, "ladder": lad, **extra}  # fmt: skip

@@ -264,7 +264,7 @@ def test_home_order_equals_the_slip_and_what_paper_buy_saves(world, client, monk
         order["qty"], order["limit"], order["stop"], order["target"])  # fmt: skip
 
 
-def test_a_practice_trade_is_closed_in_the_app_not_sold_at_the_broker(world, client, monkeypatch):  # noqa: F811
+def test_a_practice_trade_closes_itself_so_nothing_is_asked_of_the_owner(world, client, monkeypatch):  # noqa: F811
     setup({}, built=None)
     with db.tx() as c:
         c.execute("UPDATE positions SET stop=300, paper=1")
@@ -272,7 +272,7 @@ def test_a_practice_trade_is_closed_in_the_app_not_sold_at_the_broker(world, cli
     at(monkeypatch, "2026-11-09T19:00")
     got = step(client)
     assert got["kind"] == "exit" and "AMO" not in got["body"]
-    assert got["body"].endswith("It is a practice trade: close it in My trades, no real order needed.")
+    assert "closes it for you at the next open" in got["body"] and got["body"].endswith("Nothing to do.")
 
 
 def test_no_sell_from_a_close_older_than_the_buy(world, client, monkeypatch):  # noqa: F811

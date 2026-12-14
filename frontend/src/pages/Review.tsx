@@ -5,6 +5,7 @@ import { ApiError, api } from "@/api/client";
 import type { ReviewStrategy, WeeklyReview } from "@/api/types";
 import Explain from "@/components/Explain";
 import Num from "@/components/Num";
+import { LadderBody } from "@/components/home/LadderStrip";
 import { DISCLAIMER } from "@/components/stock/SummaryStrip";
 import { skippedSentence } from "@/components/trades/SkippedIdeas";
 import { Badge } from "@/components/ui/badge";
@@ -123,6 +124,15 @@ export default function Review() {
         <p className="m-0">{off ? `${plural(off, "strategy is", "strategies are")} worth turning off.` : "No strategy needs turning off this week."}</p>
         <DataTable columns={columns} data={data.strategies} getRowId={(s) => String(s.id)} />
       </Card>
+      {data.ladder && (
+        <Card className="flex flex-col gap-2 p-3" data-testid="review-ladder">
+          <h2 className="m-0 text-base">
+            Your trust ladder
+            <Explain text="Where you stand on the path from paper trades to normal-size real trades. It moves up on evidence (enough closed trades, over enough time, close to the model's record) and drops back one step if your real trades fall behind. Advice only: you can still trade as you choose." />
+          </h2>
+          <LadderBody ladder={data.ladder} />
+        </Card>
+      )}
       <Card className="flex flex-col gap-2 p-3" data-testid="review-alerts">
         <h2 className="m-0 text-base">
           What the alerts led to

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, api } from "@/api/client";
-import type { Position } from "@/api/types";
+import type { Ladder, Position } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toaster";
-import { invalidate } from "@/lib/query";
+import { invalidate, useApi } from "@/lib/query";
 
 /** Open position in the stock: a real one, or only practice (paper) ones. */
 export type Held = "real" | "paper" | null;
@@ -22,12 +22,21 @@ export function slipPath(symbol: string, plan: IdeaPlan): string {
   return `/trades/slip/${encodeURIComponent(symbol)}?${q}`;
 }
 
-/** One-tap practice buy of an idea (SPEC §22.7); real Buy stays hidden until ladder stage 2 (N059). */
+/** The trust-ladder stage (SPEC §22.8), from one shared `/ladder` request; 1 until it is known. Home passes
+ * the stage it already has, so this is for pages that do not load `/home`. */
+export function useLadderStage(): number {
+  const { data } = useApi<Ladder>("/ladder");
+  return data?.stage ?? 1;
+}
+
+/** One-tap practice buy of an idea (SPEC §22.7). Real **Buy** (which opens the order slip) shows from ladder
+ * stage 2 (§22.8); before that the slip is offered as "Order slip" and the stage is only advice. */
 export default function IdeaBuyActions({
   symbol,
   plan,
   strategyId = null,
   held = null,
+  stage = 1,
 }: {
   symbol: string;
   plan: IdeaPlan;
@@ -35,6 +44,8 @@ export default function IdeaBuyActions({
   strategyId?: number | null;
   /** An open position in this stock: no second buy is offered. */
   held?: Held;
+  /** Ladder stage: Buy (real) is shown from 2. */
+  stage?: number;
 }) {
   const [busy, setBusy] = useState(false);
   if (held) {
@@ -71,9 +82,15 @@ export default function IdeaBuyActions({
       <Button className="min-h-11 md:min-h-8" disabled={busy} onClick={() => void paperBuy()} title="Practise this idea with no real money">
         Paper buy
       </Button>
-      <Button asChild variant="outline" className="min-h-11 md:min-h-8">
-        <Link to={slipPath(symbol, plan)}>Order slip</Link>
-      </Button>
+      {stage >= 2 ? (
+        <Button asChild className="min-h-11 md:min-h-8" title={stage === 2 ? "A real trade: the order slip risks at most ₹500" : "A real trade: opens the order slip"}>
+          <Link to={slipPath(symbol, plan)}>Buy</Link>
+        </Button>
+      ) : (
+        <Button asChild variant="outline" className="min-h-11 md:min-h-8">
+          <Link to={slipPath(symbol, plan)}>Order slip</Link>
+        </Button>
+      )}
     </div>
   );
 }

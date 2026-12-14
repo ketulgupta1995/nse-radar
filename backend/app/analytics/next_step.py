@@ -72,9 +72,11 @@ def _sell_when(now: datetime) -> str:
 
 
 def _sell_how(now: datetime, p: dict) -> str:
-    """A real trade is sold at the broker; a practice trade is only closed in the app (no order to place)."""
+    """A real trade is sold at the broker. A practice trade closes itself in the evening build, at the next
+    open (SPEC §22.8): nothing to sell and nothing to log."""
     if p.get("paper"):
-        return "It is a practice trade: close it in My trades, no real order needed."
+        return ("It is a practice trade: the app closes it for you at the next open, in the evening update "
+                "that has that day's prices. Nothing to do.")
     return _sell_when(now)
 
 
@@ -108,6 +110,20 @@ def exit_step(
                          f"{_sell_how(now, p)}",
                          {"label": "Open My trades", "to": "/trades"}, sym)  # fmt: skip
     return None
+
+
+_CLOSED_WORDS = {"stop": "hit its stop", "target": "reached its target", "time stop": "ran out of time"}
+
+
+def paper_closed_note(closed: list[dict]) -> str | None:
+    """What the app closed for the owner, e.g. "Closed for you at the open: TCS (practice trade) hit its
+    stop, sold at ₹2,810." Each row has symbol, exit_reason and exit_price."""
+    parts = [
+        f"{r['symbol']} (practice trade) {_CLOSED_WORDS.get(r['exit_reason'], 'was closed')}, "
+        f"sold at {inr(r['exit_price'])}"
+        for r in closed
+    ]
+    return f"Closed for you at the open: {'; '.join(parts)}." if parts else None
 
 
 def slip_path(symbol: str, plan: dict) -> str:

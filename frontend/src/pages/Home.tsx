@@ -6,6 +6,7 @@ import type { Alert, HomeData, PlanBuilt, PlanCard } from "../api/types";
 import Explain from "../components/Explain";
 import FirstRunPanel from "../components/FirstRunPanel";
 import { notifyStatusChanged } from "../components/StatusIndicator";
+import { LadderStrip } from "@/components/home/LadderStrip";
 import { MarketSentence, NextStepCard } from "@/components/home/NextStepCard";
 import ReportCard from "@/components/strategies/ReportCard";
 import { StockLink, usePeek } from "@/components/stock/peek";
@@ -48,7 +49,7 @@ async function toggleStar(card: PlanCard): Promise<void> {
   await Promise.all([invalidate("/home"), invalidate("/watchlist")]);
 }
 
-export function PlanCardView({ card, showChanges }: { card: PlanCard; showChanges: boolean }) {
+export function PlanCardView({ card, showChanges, stage = 1 }: { card: PlanCard; showChanges: boolean; stage?: number }) {
   const { open } = usePeek();
   const star = async () => {
     try {
@@ -105,7 +106,7 @@ export function PlanCardView({ card, showChanges }: { card: PlanCard; showChange
           explain="The strategy's plan: sell if the price falls to the stop, aim for the target. The tall line is the latest price."
         />
         <ReportCard card={card.card} compact className="mb-2" />
-        {card.plan && <IdeaBuyActions symbol={card.symbol} plan={card.plan} strategyId={card.strategy_id} held={card.held ?? null} />}
+        {card.plan && <IdeaBuyActions symbol={card.symbol} plan={card.plan} strategyId={card.strategy_id} held={card.held ?? null} stage={stage} />}
         {showChanges && card.changed.length > 0 && (
           <p className="mb-0 mt-2 text-sm text-warning" data-testid="changed-line">
             Changed: {card.changed.join(", ")}
@@ -116,7 +117,7 @@ export function PlanCardView({ card, showChanges }: { card: PlanCard; showChange
   );
 }
 
-export function PlanSection({ cards, total, loading, now }: { cards: PlanCard[]; total?: number; loading: boolean; now?: Date }) {
+export function PlanSection({ cards, total, loading, now, stage = 1 }: { cards: PlanCard[]; total?: number; loading: boolean; now?: Date; stage?: number }) {
   const planTime = isPlanTime(now);
   return (
     <Card className="min-w-0" data-testid="plan-section">
@@ -137,7 +138,7 @@ export function PlanSection({ cards, total, loading, now }: { cards: PlanCard[];
         <EmptyState title="Nothing on the list yet">Star a stock, or wait for tonight's ideas to be worked out.</EmptyState>
       ) : (
         <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-2">
-          {cards.map((c) => <PlanCardView key={c.symbol} card={c} showChanges={!planTime} />)}
+          {cards.map((c) => <PlanCardView key={c.symbol} card={c} showChanges={!planTime} stage={stage} />)}
         </ul>
       )}
       {total !== undefined && total > cards.length && (
@@ -298,9 +299,10 @@ export default function Home() {
   const loading = home.isPending;
   const sections = (
     <>
-      <NextStepCard step={data?.next_step} since={data?.since ?? null} loading={loading} />
+      <NextStepCard step={data?.next_step} since={data?.since ?? null} loading={loading} stage={data?.ladder?.stage} />
+      <LadderStrip ladder={data?.ladder} loading={loading} />
       <div className={phone ? "flex flex-col gap-4" : "grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start gap-4"}>
-        <PlanSection cards={data?.plan_cards ?? []} total={data?.plan_total} loading={loading} />
+        <PlanSection cards={data?.plan_cards ?? []} total={data?.plan_total} loading={loading} stage={data?.ladder?.stage} />
         <AlertCards alerts={alerts.data ?? []} loading={alerts.isPending} />
       </div>
       {!loading && <MarketSentence regime={data?.regime} />}

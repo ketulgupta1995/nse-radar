@@ -146,6 +146,13 @@ def _trades(conn: sqlite3.Connection, start: str, end: str, paper: bool) -> dict
     return {"bought": row["bought"] or 0, "sold": row["sold"] or 0, "wins": row["wins"] or 0}
 
 
+def _ladder(conn: sqlite3.Connection, today: date) -> dict:
+    """Where the owner stands on the trust ladder (SPEC §22.8) this week."""
+    from app.api import ladder  # lazy: the API layer imports this package
+
+    return ladder.evaluate(conn, today)
+
+
 def build(conn: sqlite3.Connection, today: date, at: str) -> dict:
     """The SPEC §20.2 review of the WEEK_DAYS days ending `today`."""
     start, end = (today - timedelta(days=WEEK_DAYS - 1)).isoformat(), today.isoformat()
@@ -157,6 +164,7 @@ def build(conn: sqlite3.Connection, today: date, at: str) -> dict:
         "skipped": summary, "skipped_week": week,
         "trades": _trades(conn, start, end, False),
         "paper_trades": _trades(conn, start, end, True),
+        "ladder": _ladder(conn, today),
     }  # fmt: skip
 
 
