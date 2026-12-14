@@ -29,8 +29,8 @@ export function useLadderStage(): number {
   return data?.stage ?? 1;
 }
 
-/** One-tap practice buy of an idea (SPEC §22.7). Real **Buy** (which opens the order slip) shows from ladder
- * stage 2 (§22.8); before that the slip is offered as "Order slip" and the stage is only advice. */
+/** One-tap practice buy of an idea (SPEC §22.7). Real **Buy** (which opens the order slip) shows only from
+ * ladder stage 2 (§22.8): at stage 1 the card offers practice alone, with no way into a real order. */
 export default function IdeaBuyActions({
   symbol,
   plan,
@@ -82,13 +82,9 @@ export default function IdeaBuyActions({
       <Button className="min-h-11 md:min-h-8" disabled={busy} onClick={() => void paperBuy()} title="Practise this idea with no real money">
         Paper buy
       </Button>
-      {stage >= 2 ? (
+      {stage >= 2 && (
         <Button asChild className="min-h-11 md:min-h-8" title={stage === 2 ? "A real trade: the order slip risks at most ₹500" : "A real trade: opens the order slip"}>
           <Link to={slipPath(symbol, plan)}>Buy</Link>
-        </Button>
-      ) : (
-        <Button asChild variant="outline" className="min-h-11 md:min-h-8">
-          <Link to={slipPath(symbol, plan)}>Order slip</Link>
         </Button>
       )}
     </div>

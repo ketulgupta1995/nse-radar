@@ -131,3 +131,61 @@ def test_home_says_what_was_closed(client):
     note = client.get("/api/home").json()["next_step"]["paper_closed"]
     assert note == "Closed for you at the open: AAA (practice trade) hit its stop, sold at ₹92."
     assert row(pid)["exit_checklist_id"] is None
+
+
+# ---- review fixes ------------------------------------------------------------------------------------
+
+
+def test_a_split_after_the_buy_does_not_fake_a_stop_and_the_fill_is_in_the_buy_days_prices(client, monkeypatch):
+    seed()
+    pid = buy(True, stop=95, target=110)  # bought at 100 on 28 Oct; a 1:2 split goes ex on 30 Oct
+    monkeypatch.setattr(pc.adjust, "adjustment_factors", lambda sym, conn: [("2026-10-28", 0.9), ("2026-10-30", 0.5)])
+    # today's adjusted frame: 29 Oct is halved (98 -> 49); from 30 Oct the prices are post-split (96 -> 48)
+    add_bars([(49.5, 50, 48.5, 49), (48.5, 49, 47.8, 48), (48, 49, 47.9, 48.5), (48, 48.2, 46.5, 47), (46, 47, 45, 46)])
+    assert pc.close_due() == {"stop": 1}  # 49 <= 95 would have closed it on 29 Oct without the scaling
+    r = row(pid)  # 3 Nov closed 47 (94 before the split) <= 95; sold at 4 Nov's open 46, i.e. 92 per old share
+    assert (r["exit_reason"], r["exit_date"], r["exit_price"]) == ("stop", "2026-11-04", 92)
+
+
+def test_entry_scale_counts_only_events_after_the_buy(client, monkeypatch):
+    monkeypatch.setattr(pc.adjust, "adjustment_factors",
+                        lambda sym, conn: [("2026-01-05", 0.2), ("2026-10-28", 0.9), ("2026-11-02", 0.5)])
+    assert pc.entry_scale("AAA", BUY, None) == 0.5
+
+
+class _NoRowcount:
+    """A connection whose write results are unknown, like a COMMIT batch on the Actions replica."""
+
+    def __init__(self, conn):
+        self._c = conn
+
+    def execute(self, sql, params=()):
+        cur = self._c.execute(sql, params)
+        if sql.lstrip().upper().startswith("UPDATE"):
+            class Cur:
+                @property
+                def rowcount(self):
+                    raise AssertionError("rowcount of a batched write is unknown on the replica")
+            return Cur()
+        return cur
+
+    def __getattr__(self, name):
+        return getattr(self._c, name)
+
+
+def test_never_reads_a_write_result_so_the_replica_batch_works(client, monkeypatch):
+    import contextlib
+
+    seed()
+    pid = buy(True)
+    add_bars([(100, 101, 93, 94), (92, 93, 90, 91)])
+    real_tx = pc.db.tx
+
+    @contextlib.contextmanager
+    def tx():
+        with real_tx() as c:
+            yield _NoRowcount(c)
+
+    monkeypatch.setattr(pc.db, "tx", tx)
+    assert pc.close_due() == {"stop": 1} and row(pid)["status"] == "closed"
+    assert pc.close_due() == {}

@@ -40,14 +40,18 @@ def test_questions(client):
 
 def test_suggest_sizing(client):
     seed()
-    r = client.get("/api/positions/suggest", params={"symbol": "AAA", "entry": 100, "stop": 95}).json()
+    practice = {"symbol": "AAA", "entry": 100, "stop": 95, "paper": True}
+    r = client.get("/api/positions/suggest", params=practice).json()
     assert r["qty"] == 1000 and r["risk_per_share"] == 5 and r["suggested_target"] == 110 and r["rr"] == 2
     flat = client.get("/api/positions/suggest", params={"symbol": "AAA", "entry": 100, "stop": 100})
     assert flat.json()["qty"] == 0
-    d = client.get("/api/positions/suggest", params={"symbol": "AAA"}).json()
+    d = client.get("/api/positions/suggest", params={"symbol": "AAA", "paper": True}).json()
     assert d["last_close"] == 100 and d["atr14"] == 4 and d["suggested_stop"] == 92  # 100 - 2*4
     assert d["qty"] == 625 and d["capital"] == 500000  # 5000 / 8
     assert client.get("/api/positions/suggest", params={"symbol": "NOPE"}).status_code == 400
+    # a real buy before ladder stage 2 risks at most what stage 2 would (Rs 500), not 1% of Rs 5 lakh
+    real = client.get("/api/positions/suggest", params={"symbol": "AAA", "entry": 100, "stop": 95}).json()
+    assert real["qty"] == 100 and real["money_at_risk"] == 500
 
 
 def test_create_validation(client):

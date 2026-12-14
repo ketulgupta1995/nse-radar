@@ -153,7 +153,7 @@ test("Paper buy posts a paper position with the plan and Buy stays hidden", asyn
   );
   fireEvent.click(screen.getByText("Paper buy"));
   await waitFor(() => expect(post.mock.calls[0][1]).toMatchObject({ strategy_id: 7, paper: true }));
-  expect(screen.getByText("Order slip").closest("a")?.getAttribute("href")).toBe("/trades/slip/AAA?entry=100&stop=95&target=112");
+  expect(screen.queryByText("Order slip")).toBeNull(); // stage 1: practice only, no real order on the card
 });
 
 test("a stop above the limit is not used: the slip shows the stop and money the server sized on", async () => {

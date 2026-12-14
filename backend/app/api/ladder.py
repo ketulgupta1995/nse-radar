@@ -9,12 +9,15 @@ the sizing (`size_position(..., stage)`, stage 2 risks at most Rs 500 a trade) a
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from bisect import bisect_right
+from datetime import date, timedelta
+from itertools import accumulate
 
 from fastapi import APIRouter
 
 from app import db, timeutil
 from app.api.paper import _MODEL, _record
+from app.signals import model
 
 router = APIRouter()
 
@@ -31,6 +34,9 @@ RISK_CAP_INR = 500  # stage 2: at most this much lost per trade if the stop is h
 STAGE_NAMES = {1: "Practice", 2: "Small real trades", 3: "Normal"}
 
 _COLS = "paper, status, entry_date, exit_date, entry_price, exit_price, qty, source_strategy_id"
+# the model's closed trades with their exit day, so the stage-1 test can be replayed day by day
+_MODEL_EXITS = ("SELECT entry_price, qty, exit_price, exit_date FROM model_trades "
+                "WHERE status='closed' AND exit_date IS NOT NULL AND entry_date >= ?")  # fmt: skip
 
 
 def _rows(c: sqlite3.Connection) -> tuple[list[dict], list[dict]]:
@@ -69,34 +75,78 @@ def _days(first: str | None, today: date) -> int:
     return 0 if not first else max(0, (today - date.fromisoformat(first)).days)
 
 
+class _Running:
+    """Average net return of the trades closed on or before a day, from (exit_date, return) pairs."""
+
+    def __init__(self, rows: list[dict], cost: dict | None) -> None:
+        pairs = sorted((r["exit_date"], model.net_return_pct(r, cost)) for r in rows if r["exit_date"])
+        self.days = [d for d, _ in pairs]
+        self.sums = list(accumulate(x for _, x in pairs))
+
+    def avg(self, day: str) -> float | None:
+        n = bisect_right(self.days, day)
+        return round(self.sums[n - 1] / n, 2) if n else None
+
+
+def _passed_on(
+    done: list[dict], first: str, theirs: list[dict], today: date, cost: dict | None
+) -> str | None:
+    """The first day the stage-1 rules all held, judged only on the paper and model trades closed by then;
+    None: not yet. Stage 2 is earned once, so a later dip in the paper record does not take it away (the
+    drop-back rule is stage 3's), and real trades count from this day on."""
+    if len(done) < PAPER_CLOSED:
+        return None
+    exits = sorted(r["exit_date"] for r in done)
+    weeks_in = (date.fromisoformat(first) + timedelta(weeks=PAPER_WEEKS)).isoformat()
+    start = max(exits[PAPER_CLOSED - 1], weeks_in)
+    if start > today.isoformat():
+        return None
+    mine, model_run = _Running(done, cost), _Running(theirs, cost)
+    for day in sorted({start, *(d for d in exits + model_run.days if start < d <= today.isoformat())}):
+        gap = _points(mine.avg(day), model_run.avg(day))
+        if gap is not None and gap <= PAPER_GAP:
+            return day
+    return None
+
+
 def _paper(c: sqlite3.Connection, rows: list[dict], today: date, cost: dict | None) -> dict:
     done = _closed(rows)
     first = rows[0]["entry_date"] if rows else None
     you = _record(done, cost)["avg_return_pct"] if done else None
-    theirs = _model_avg(c, first, cost) if first and len(done) >= PAPER_CLOSED else None
-    gap = _points(you, theirs)
-    ok = bool(rows) and _weeks(first, today) >= PAPER_WEEKS and len(done) >= PAPER_CLOSED
+    passed = None
+    theirs = None
+    if first and len(done) >= PAPER_CLOSED:  # the model's trades are read only once they can matter
+        model_rows = [dict(r) for r in c.execute(_MODEL_EXITS, (first,))]
+        theirs = _record(model_rows, cost)["avg_return_pct"]
+        passed = _passed_on(done, first, model_rows, today, cost)
     return {
         "since": first, "weeks": _weeks(first, today), "weeks_needed": PAPER_WEEKS, "closed": len(done),
         "closed_needed": PAPER_CLOSED, "open": len(rows) - len(done), "avg_return_pct": you,
-        "model_avg_return_pct": theirs, "gap_points": gap, "gap_allowed": PAPER_GAP,
-        "ok": ok and gap is not None and gap <= PAPER_GAP,
+        "model_avg_return_pct": theirs, "gap_points": _points(you, theirs), "gap_allowed": PAPER_GAP,
+        "passed_on": passed, "ok": passed is not None,
     }  # fmt: skip
 
 
-def _real(rows: list[dict], paper_avg: float | None, today: date, cost: dict | None) -> dict:
-    done = _closed(rows)
-    first = rows[0]["entry_date"] if rows else None
+def _real(rows: list[dict], paper_avg: float | None, passed_on: str | None, today: date,
+          cost: dict | None) -> tuple[dict, list[dict]]:
+    """Stage-2 progress and the real trades it counts: those bought on or after the day stage 1 was passed
+    (a real trade from before, e.g. one logged before the ladder existed, was not a stage-2 trade)."""
+    counted = [r for r in rows if passed_on and r["entry_date"] >= passed_on]
+    done = _closed(counted)
+    first = counted[0]["entry_date"] if counted else None
     you = _record(done, cost)["avg_return_pct"] if done else None
     gap = _points(you, paper_avg)
     days = _days(first, today)
-    ok = bool(rows) and days >= REAL_DAYS and len(done) >= REAL_CLOSED
+    time_ok = bool(counted) and days >= REAL_DAYS
+    # whole months for the eye, but never "3 of 3" before the 91 days are really up
+    months = days // 30 if time_ok else min(days // 30, REAL_MONTHS - 1)
     return {
-        "since": first, "months": days // 30, "months_needed": REAL_MONTHS, "closed": len(done),
-        "closed_needed": REAL_CLOSED, "open": len(rows) - len(done), "avg_return_pct": you,
-        "paper_avg_return_pct": paper_avg, "gap_points": gap, "gap_allowed": REAL_GAP,
-        "ok": ok and gap is not None and gap <= REAL_GAP,
-    }  # fmt: skip
+        "since": first, "months": months, "months_needed": REAL_MONTHS, "time_ok": time_ok,
+        "closed": len(done), "closed_needed": REAL_CLOSED, "open": len(counted) - len(done),
+        "not_counted": len(rows) - len(counted), "avg_return_pct": you, "paper_avg_return_pct": paper_avg,
+        "gap_points": gap, "gap_allowed": REAL_GAP,
+        "ok": time_ok and len(done) >= REAL_CLOSED and gap is not None and gap <= REAL_GAP,
+    }, counted  # fmt: skip
 
 
 def _holding(c: sqlite3.Connection, rows: list[dict], cost: dict) -> dict:
@@ -142,7 +192,7 @@ def _needs_real(r: dict) -> list[str]:
         return ["Place your first real trade from an idea's Buy button. The order slip risks at most "
                 f"₹{RISK_CAP_INR} on it."]  # fmt: skip
     out = []
-    if r["months"] < r["months_needed"]:
+    if not r["time_ok"]:
         out.append(f"Keep going: {r['months']} of {r['months_needed']} months since your first real trade.")
     if r["closed"] < r["closed_needed"]:
         out.append(f"Get {_n(r['closed_needed'] - r['closed'], 'more real trade')} closed "
@@ -159,28 +209,30 @@ def _summary(stage: int, p: dict, r: dict, drop: str | None) -> str:
                 f"{p['weeks']} of {p['weeks_needed']} weeks. Next: real trades with at most "
                 f"₹{RISK_CAP_INR} at risk.")  # fmt: skip
     if stage == 2:
-        head = "Back at stage 2 of 3" if drop else "Stage 2 of 3"
-        tail = f" {drop}" if drop else ""
-        return (f"{head} · Small real trades: {r['closed']} of {r['closed_needed']} real trades closed, "
-                f"{r['months']} of {r['months_needed']} months. Each risks at most ₹{RISK_CAP_INR}.{tail} "
-                "Next: normal sizing.")  # fmt: skip
+        # stateless: the app cannot tell "dropped back" from "never got there", so it says neither
+        tail = f" Normal sizing is on hold: {drop[0].lower()}{drop[1:]}" if drop else " Next: normal sizing."
+        return (f"Stage 2 of 3 · Small real trades: {r['closed']} of {r['closed_needed']} real trades "
+                f"closed, {r['months']} of {r['months_needed']} months. Each risks at most "
+                f"₹{RISK_CAP_INR}.{tail}")  # fmt: skip
     return (f"Stage 3 of 3 · Normal: risk per trade follows your Settings. It stays this way while your last "
             f"{LAST_N} real trades stay within {HOLD_GAP:g} points of the model.")
 
 
-def evaluate(c: sqlite3.Connection, today: date | None = None) -> dict:
-    """`{stage, name, summary, progress: {paper, real, holding}, drop, next: {needs}}` (SPEC §22.8)."""
+def evaluate(c: sqlite3.Connection, today: date | None = None, cost: dict | None = None) -> dict:
+    """`{stage, name, summary, progress: {paper, real, holding}, drop, next: {needs}}` (SPEC §22.8).
+    `cost`: the cost model when the caller already read it (Home reads its settings in one query)."""
     today = today or timeutil.today()
     paper_rows, real_rows = _rows(c)
-    cost = db.get_setting("cost_model", c) if paper_rows or real_rows else None
+    if cost is None and (paper_rows or real_rows):
+        cost = db.get_setting("cost_model", c)
     paper = _paper(c, paper_rows, today, cost)
-    real = _real(real_rows, paper["avg_return_pct"], today, cost)
+    real, counted = _real(real_rows, paper["avg_return_pct"], paper["passed_on"], today, cost)
     holding, drop = None, None
     stage = 1
     if paper["ok"]:
         stage = 2
         if real["ok"]:
-            holding = _holding(c, real_rows, cost)
+            holding = _holding(c, counted, cost)
             if holding["ok"]:
                 stage = 3
             else:

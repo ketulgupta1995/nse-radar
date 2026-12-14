@@ -14,9 +14,10 @@ import logging
 import pandas as pd
 
 from app import db
-from app.analytics import frames
+from app.analytics import adjust, frames
 
 log = logging.getLogger(__name__)
+_OPEN = "SELECT 1 FROM positions WHERE id=? AND status='open' AND paper=1"
 REASONS = ("stop", "target", "time stop")  # the exit reasons the "I sold" checklist already uses
 
 
@@ -31,10 +32,24 @@ def _trigger(close: float, day: str, pos: dict) -> str | None:
     return None
 
 
+def entry_scale(symbol: str, entry_date: str, conn) -> float:
+    """How much splits and bonuses AFTER the buy have scaled the adjusted frame (0.5 after a 1:2 split: the
+    product of their factors, as `adjust.apply_factors` uses them). Frames are adjusted with today's factors,
+    so every bar is in today's price scale while the position's stop, target and entry price are in the buy
+    day's scale; dividing the frame by this puts the bars back in the buy day's scale (the same idea as
+    `skipped._scaled` and `model._scale`). The exit price is then in the buy day's scale too, so the
+    trade's return and P&L stay right with the stored quantity."""
+    scale = 1.0
+    for ex_date, factor in adjust.adjustment_factors(symbol, conn):
+        if ex_date > entry_date and factor:
+            scale *= factor
+    return scale
+
+
 def decide(frame: pd.DataFrame, pos: dict) -> dict | None:
     """`{exit_date, exit_price, exit_reason}` when the position should be closed now, else None (nothing
     triggered, or triggered but the next day's bar is not in yet). Bars on the buy day itself are before the
-    buy, so only later bars count."""
+    buy, so only later bars count. The frame must be in the buy day's price scale (`entry_scale`)."""
     if frame is None or frame.empty:
         return None
     days = [pd.Timestamp(ts).date().isoformat() for ts in frame.index]
@@ -63,6 +78,10 @@ def close_due() -> dict[str, int]:
     for pos in rows:
         try:
             frame = frames.load_frame(pos["symbol"], pos["entry_date"])
+            with db.read() as c:
+                scale = entry_scale(pos["symbol"], pos["entry_date"], c)
+            if scale != 1.0:  # a split or bonus since the buy: compare and fill in the buy day's prices
+                frame = frame.assign(open=frame["open"] / scale, close=frame["close"] / scale)
         except Exception:  # noqa: BLE001 - one stock's bad data must not stop the others
             log.warning("paper close: no prices for position %s", pos["id"])
             continue
@@ -70,11 +89,14 @@ def close_due() -> dict[str, int]:
         if done is None:
             continue
         with db.tx() as c:
-            cur = c.execute(  # `status='open' AND paper=1`: a second run, or a manual close, changes nothing
+            # Still open? Asked with a read, not `rowcount`: on the Actions replica a write's result is
+            # unknown after COMMIT (dbdriver), and asking before it would send the transaction remote.
+            still = c.execute(_OPEN, (pos["id"],)).fetchone()
+            c.execute(  # `status='open' AND paper=1` again: a run in parallel, or a manual close, wins
                 "UPDATE positions SET status='closed', exit_date=?, exit_price=?, exit_reason=? "
                 "WHERE id=? AND status='open' AND paper=1",
                 (done["exit_date"], done["exit_price"], done["exit_reason"], pos["id"]),
             )
-        if cur.rowcount:
+        if still:
             counts[done["exit_reason"]] = counts.get(done["exit_reason"], 0) + 1
     return counts

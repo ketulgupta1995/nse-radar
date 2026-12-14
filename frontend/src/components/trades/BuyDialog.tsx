@@ -27,13 +27,15 @@ export default function BuyDialog({ symbol, price, stop, target, onClose, onSave
   const q = new URLSearchParams({ symbol });
   if (price != null) q.set("entry", String(price));
   if (stop != null && price != null && stop < price) q.set("stop", String(stop));
-  const { data: suggest } = useApi<Suggest>(`/positions/suggest?${q}`);
   const [entry, setEntry] = useState<string | null>(null);
   const [qty, setQty] = useState<string | null>(null);
   const [date, setDate] = useState(today());
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [paper, setPaper] = useState(false);
+  // a real buy before ladder stage 2 is sized with the ₹500 cap; practice with your own setting (§22.8)
+  if (paper) q.set("paper", "true");
+  const { data: suggest } = useApi<Suggest>(`/positions/suggest?${q}`);
 
   const shownPrice = entry ?? String(price ?? suggest?.last_close ?? "");
   const shownQty = qty ?? (suggest && suggest.qty > 0 ? String(suggest.qty) : "");

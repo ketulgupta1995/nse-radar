@@ -98,8 +98,8 @@ test("I bought opens a prefilled dialog and saves a quick buy", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-test("the Paper switch logs a practice buy", async () => {
-  serve(board);
+test("the Paper switch logs a practice buy, sized as practice", async () => {
+  const get = serve(board);
   const post = vi.spyOn(api, "post").mockResolvedValue(pos(9, "RRR", { paper: true }) as never);
   wrap();
   const card = (await screen.findAllByTestId("trade-card")).find((c) => c.textContent?.startsWith("RRR")) as HTMLElement;
@@ -107,6 +107,8 @@ test("the Paper switch logs a practice buy", async () => {
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("switch", { name: "Paper trade" }));
   expect(within(dialog).getByText("Paper buy: RRR")).toBeTruthy();
+  // practice asks for practice sizing (a real buy before ladder stage 2 is capped at Rs 500 at risk)
+  await waitFor(() => expect(get.mock.calls.some(([p]) => String(p).startsWith("/positions/suggest") && String(p).includes("paper=true"))).toBe(true));
   await waitFor(() => expect((within(dialog).getAllByRole("spinbutton")[1] as HTMLInputElement).value).toBe("625"));
   fireEvent.click(within(dialog).getByText("Save"));
   await waitFor(() => expect(post).toHaveBeenCalled());

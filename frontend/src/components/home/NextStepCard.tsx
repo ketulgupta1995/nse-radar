@@ -110,6 +110,11 @@ export function NextStepCard({ step, since, loading, stage = 1 }: { step: NextSt
       </p>
       <h2 className="m-0 mt-1 font-display text-2xl">{step.title}</h2>
       {step.order ? <OrderLine order={step.order} /> : <p className="m-0 mt-1 break-words">{step.body}</p>}
+      {step.practice && (
+        <p className="m-0 mt-1 break-words text-sm text-muted-foreground" data-testid="practice-note">
+          Practice first: paper-buy it, no real money. Real buying opens at stage 2 of your trust ladder (below).
+        </p>
+      )}
       {step.paper_closed && (
         <p className="m-0 mt-1 break-words text-sm text-muted-foreground" data-testid="paper-closed">{step.paper_closed}</p>
       )}

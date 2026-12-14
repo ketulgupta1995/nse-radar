@@ -128,7 +128,7 @@ export default function Review() {
         <Card className="flex flex-col gap-2 p-3" data-testid="review-ladder">
           <h2 className="m-0 text-base">
             Your trust ladder
-            <Explain text="Where you stand on the path from paper trades to normal-size real trades. It moves up on evidence (enough closed trades, over enough time, close to the model's record) and drops back one step if your real trades fall behind. Advice only: you can still trade as you choose." />
+            <Explain text="Where you stand on the path from paper trades to normal-size real trades. It moves up on evidence (enough closed trades, over enough time, close to the model's record) and stage 3 drops back to stage 2 while your last 20 real trades are more than 3 points behind the model. Advice only: you can still trade as you choose." />
           </h2>
           <LadderBody ladder={data.ladder} />
         </Card>

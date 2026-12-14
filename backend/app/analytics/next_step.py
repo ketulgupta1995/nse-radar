@@ -89,6 +89,8 @@ def exit_step(
         p for p in positions
         if p.get("last_close") is not None and (not prices_day or p.get("entry_date", "") <= prices_day)
     ]  # fmt: skip
+    # real money first: a practice trade (which closes itself) must never hide a real stop or target
+    held.sort(key=lambda p: bool(p.get("paper")))
     for p in held:
         if p.get("stop") and p["last_close"] <= p["stop"]:
             sym = p["symbol"]
@@ -101,7 +103,8 @@ def exit_step(
         if not target:
             continue
         atr = atr_of(p["symbol"]) if last >= target * 0.8 else None
-        if last >= target or (atr is not None and target - last <= NEAR_TARGET_ATRS * atr):
+        near = atr is not None and target - last <= NEAR_TARGET_ATRS * atr and not p.get("paper")
+        if last >= target or near:  # near is a real trade's call; a practice one closes only at the target
             sym = p["symbol"]
             word = "reached" if last >= target else "is close to"
             paper = " (practice trade)" if p.get("paper") else ""
@@ -132,11 +135,13 @@ def slip_path(symbol: str, plan: dict) -> str:
 
 
 def order_step(
-    now: datetime, idea: dict, sized: dict, built: dict | None = None, fresh: bool = True
+    now: datetime, idea: dict, sized: dict, built: dict | None = None, fresh: bool = True,
+    practice: bool = False,
 ) -> dict | None:
     """The top idea with the order slip's numbers; None when the money does not stretch to one share.
     Not `fresh`: the newest build is older than the one due (holiday, NSE late, a failed build), so the
-    idea is called the latest one and says which day's prices it came from."""
+    idea is called the latest one and says which day's prices it came from. `practice`: trust-ladder
+    stage 1 (SPEC §22.8), so the step is a paper buy, not a real order."""
     if sized["qty"] < 1:
         return None
     sym, plan = idea["symbol"], idea["plan"]
@@ -155,8 +160,9 @@ def order_step(
              "money_needed": sized["money_needed"], "money_at_risk": sized["money_at_risk"],
              "capped": sized.get("capped", False), "strategy_id": idea.get("strategy_id")}  # fmt: skip
     action = {"label": "Order slip", "to": slip_path(sym, plan)}
-    return _step("place_order", f"{lead}: buy {sym}", f"{body} {note}" if note else body,
-                 action, sym, order=order, note=note, card=idea.get("card"))  # fmt: skip
+    verb = "paper-buy" if practice else "buy"
+    return _step("place_order", f"{lead}: {verb} {sym}", f"{body} {note}" if note else body,
+                 action, sym, order=order, note=note, card=idea.get("card"), practice=practice)  # fmt: skip
 
 
 def next_build_due(now: datetime) -> str:
@@ -255,6 +261,7 @@ def decide(
     size: Callable[[dict], dict],
     atr_of: Callable[[str], float | None],
     prices_day: str | None = None,
+    practice: bool = False,
 ) -> dict:
     """`positions`: open ones (real and paper) with symbol, stop, target, last_close, paper, entry_date.
     `ideas`: flagged ideas from switched-on strategies, best first, each {symbol, plan, strategy_id}.
@@ -271,7 +278,7 @@ def decide(
         if idea["symbol"] in held or not idea.get("plan"):
             continue
         sized = size(idea["plan"])
-        step = order_step(now, idea, sized, built, fresh=state == "fresh")
+        step = order_step(now, idea, sized, built, fresh=state == "fresh", practice=practice)
         if step:
             return step
         too_dear.append(idea["symbol"])

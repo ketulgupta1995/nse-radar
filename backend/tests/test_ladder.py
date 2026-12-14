@@ -33,12 +33,12 @@ def trade(c, paper: bool, ret: float | None, entry: int, exit_: int = 1, strateg
     )  # fmt: skip
 
 
-def model(c, ret: float, n: int = 1, since: int = 200, today: date = TODAY) -> None:
+def model(c, ret: float, n: int = 1, since: int = 200, today: date = TODAY, exit_: int = 1) -> None:
     for _ in range(n):
         c.execute(
             "INSERT INTO model_trades(strategy_id, symbol, entry_date, entry_price, qty, exit_date, exit_price, "
             "status) VALUES (1, 'BBB', ?, 100, 10, ?, ?, 'closed')",
-            (day(since, today), day(1, today), 100 * (1 + ret / 100)),
+            (day(since, today), day(exit_, today), 100 * (1 + ret / 100)),
         )  # fmt: skip
 
 
@@ -48,11 +48,17 @@ def _zero_costs(client):
 
 
 def paper_book(c, *, first: int = 50, closed: int = 15, ret: float = 5.0, model_ret: float = 5.0,
-               today: date = TODAY) -> None:
-    """`closed` paper trades, the first bought `first` days ago, plus model trades over the same dates."""
+               today: date = TODAY, done: int = 2) -> None:
+    """`closed` paper trades, the first bought `first` days ago, closed `done` days ago, plus model trades
+    over the same dates closed the day after."""
     for i in range(closed):
-        trade(c, True, ret, entry=first if i == 0 else 30, exit_=2, today=today)
-    model(c, model_ret, 3, since=first, today=today)
+        trade(c, True, ret, entry=first if i == 0 else max(30, done + 1), exit_=done, today=today)
+    model(c, model_ret, 3, since=first, today=today, exit_=done - 1)
+
+
+def passed_paper(c, **kw) -> None:
+    """A paper record that passed stage 1 about 200 days ago, before any of the real trades below."""
+    paper_book(c, first=300, done=200, **kw)
 
 
 def real_book(c, *, first: int = 100, closed: int = 15, ret: float = 5.0) -> None:
@@ -127,7 +133,7 @@ def test_the_model_side_covers_only_the_same_dates(client):
 @pytest.mark.parametrize(("first", "stage_now"), [(90, 2), (91, 3)])
 def test_three_months_boundary(client, first, stage_now):
     with db.tx() as c:
-        paper_book(c)
+        passed_paper(c)
         real_book(c, first=first)
     assert stage()["stage"] == stage_now
 
@@ -135,7 +141,7 @@ def test_three_months_boundary(client, first, stage_now):
 @pytest.mark.parametrize(("closed", "stage_now"), [(14, 2), (15, 3)])
 def test_fifteen_real_trades_boundary(client, closed, stage_now):
     with db.tx() as c:
-        paper_book(c)
+        passed_paper(c)
         real_book(c, closed=closed)
     assert stage()["stage"] == stage_now
 
@@ -143,14 +149,14 @@ def test_fifteen_real_trades_boundary(client, closed, stage_now):
 @pytest.mark.parametrize(("ret", "stage_now"), [(3.0, 3), (2.99, 2), (8.0, 3)])
 def test_real_within_two_points_of_paper_boundary(client, ret, stage_now):
     with db.tx() as c:
-        paper_book(c, ret=5.0, model_ret=5.0)
+        passed_paper(c, ret=5.0, model_ret=5.0)
         real_book(c, ret=ret)
     assert stage()["stage"] == stage_now
 
 
 def test_stage_2_needs_are_plain_sentences(client):
     with db.tx() as c:
-        paper_book(c)
+        passed_paper(c)
         real_book(c, first=40, closed=4)
     r = stage()
     assert r["stage"] == 2 and r["risk_cap_inr"] == 500
@@ -163,7 +169,8 @@ def test_stage_2_needs_are_plain_sentences(client):
 
 def test_drops_back_to_stage_2_with_the_reason(client):
     with db.tx() as c:
-        paper_book(c, ret=5.0, model_ret=7.0)  # paper 2 points under the model: just passes
+        passed_paper(c, ret=5.0, model_ret=7.0)  # paper 2 points under the model: just passes
+        model(c, 7.0, 3, since=100)  # the model over the real trades' dates
         real_book(c, ret=3.0)  # real 2 under paper but 4 under the model: past the 3-point limit
     r = stage()
     assert r["stage"] == 2
@@ -171,14 +178,16 @@ def test_drops_back_to_stage_2_with_the_reason(client):
     assert r["drop"]["reason"] == ("Your last 15 real trades average +3.0% against the model's +7.0% over the "
                                    "same dates, more than 3 points behind.")  # fmt: skip
     assert r["next"]["needs"] == [r["drop"]["reason"] + " Get back within 3 points to return to stage 3."]
-    assert r["summary"].startswith("Back at stage 2 of 3")
+    # stateless, so it never claims "back at": the owner may never have been at stage 3
+    assert r["summary"].startswith("Stage 2 of 3") and "Normal sizing is on hold: your last 15" in r["summary"]
     assert r["risk_cap_inr"] == 500
 
 
 @pytest.mark.parametrize(("model_ret", "stage_now"), [(6.0, 3), (6.01, 2)])
 def test_stage_3_stays_at_exactly_three_points_behind_the_model(client, model_ret, stage_now):
     with db.tx() as c:
-        paper_book(c, ret=5.0, model_ret=model_ret)
+        passed_paper(c, ret=5.0, model_ret=model_ret)
+        model(c, model_ret, 3, since=100)
         real_book(c, ret=3.0)
     r = stage()
     # the paper record is 1 point (or 1.01) behind the model; the real one is 3 (or 3.01) behind it
@@ -191,7 +200,7 @@ def test_stage_3_stays_at_exactly_three_points_behind_the_model(client, model_re
 
 def test_only_the_last_20_real_trades_are_held_against_the_model(client):
     with db.tx() as c:
-        paper_book(c, ret=5.0, model_ret=6.0)
+        passed_paper(c, ret=5.0, model_ret=6.0)
         for i in range(10):  # old poor trades, then 20 good ones: the all-trades average still passes stage 2
             trade(c, False, 2.0, entry=120, exit_=90 - i, strategy=None)
         for _ in range(20):
@@ -207,7 +216,8 @@ def test_real_trades_never_count_as_paper_progress_and_the_reverse(client):
     with db.tx() as c:
         real_book(c, first=100, closed=20)  # lots of real trades, no paper ones
     r = stage()
-    assert r["stage"] == 1 and r["progress"]["paper"]["closed"] == 0 and r["progress"]["real"]["closed"] == 20
+    assert r["stage"] == 1 and r["progress"]["paper"]["closed"] == 0
+    assert r["progress"]["real"]["closed"] == 0 and r["progress"]["real"]["not_counted"] == 20
     with db.tx() as c:
         c.execute("DELETE FROM positions")
         paper_book(c)
@@ -262,5 +272,60 @@ def test_stage_2_cap_reaches_home_the_slip_and_paper_buy_and_they_agree(world, c
 
 def test_stage_1_sizes_with_your_own_setting(world, client):
     db.set_setting("capital_inr", 500000)
-    one = client.get("/api/positions/suggest?symbol=UP&entry=100&stop=95").json()
+    one = client.get("/api/positions/suggest?symbol=UP&entry=100&stop=95&paper=true").json()
     assert one["stage"] == 1 and one["money_at_risk"] == 5000
+
+
+# ---- review fixes: stage 2 is earned once; real trades count from then; honest months -------------------
+
+
+def test_real_trades_from_before_stage_2_do_not_count(client):
+    with db.tx() as c:
+        real_book(c, first=100, closed=15)  # logged long before the paper record passed (yesterday)
+        paper_book(c)
+    r = stage()
+    assert r["stage"] == 2 and r["progress"]["paper"]["passed_on"] == day(1)
+    assert r["progress"]["real"]["closed"] == 0 and r["progress"]["real"]["not_counted"] == 15
+    assert r["next"]["needs"][0].startswith("Place your first real trade")
+
+
+def test_stage_2_is_kept_when_the_paper_record_later_slips(client):
+    with db.tx() as c:
+        passed_paper(c)  # passed ~200 days ago at +5% against the model's +5%
+        for _ in range(15):  # then practice goes badly: the all-time paper average is now far behind
+            trade(c, True, -20.0, entry=60, exit_=10)
+    r = stage()
+    assert r["progress"]["paper"]["gap_points"] > 2 and r["stage"] == 2
+
+
+def test_stage_1_waits_for_the_model_and_passes_on_the_first_day_the_rules_held(client):
+    with db.tx() as c:
+        paper_book(c, first=80, done=40, ret=1.0, model_ret=10.0)  # 9 points behind when they closed ...
+        model(c, -10.0, 3, since=80, exit_=20)  # ... until the model's later trades bring it to 0 vs +1
+    r = stage()
+    assert r["stage"] == 2 and r["progress"]["paper"]["passed_on"] == day(20)
+
+
+def test_months_never_show_3_of_3_before_the_91_days(client):
+    with db.tx() as c:
+        passed_paper(c)
+        real_book(c, first=90)
+    r = stage()
+    assert r["stage"] == 2 and r["progress"]["real"]["months"] == 2
+    assert r["next"]["needs"] == ["Keep going: 2 of 3 months since your first real trade."]
+
+
+def test_a_real_buy_before_stage_2_risks_no_more_than_stage_2_would(world, client):
+    db.set_setting("capital_inr", 500000)  # 1% = Rs 5,000
+    real = client.get("/api/positions/suggest?symbol=UP&entry=100&stop=95").json()
+    paper = client.get("/api/positions/suggest?symbol=UP&entry=100&stop=95&paper=true").json()
+    assert real["stage"] == 1 and real["money_at_risk"] == 500
+    assert paper["money_at_risk"] == 5000  # practice sizes with your own setting
+
+
+def test_stage_1_next_step_is_a_paper_buy(world, client, monkeypatch):
+    setup({"UP": strategy_ids()[:1]}, hold=False)
+    at(monkeypatch, "2026-11-09T19:00")
+    got = step(client)
+    assert got["kind"] == "place_order" and got["practice"] is True
+    assert got["title"] == "Tonight's idea: paper-buy UP"

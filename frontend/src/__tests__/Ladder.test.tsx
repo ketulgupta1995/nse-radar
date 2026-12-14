@@ -115,7 +115,7 @@ test("Home: the strip sits right under the next step card, before the plan", asy
   expect(strip.getAttribute("data-stage")).toBe("1");
 });
 
-test("Buy by stage: hidden at stage 1, shown from stage 2 on plan cards and the next step, opening the slip", async () => {
+test("Buy by stage: no way into a real order at stage 1, Buy from stage 2 on plan cards and the next step", async () => {
   for (const [l, buy] of [[STAGE1, false], [STAGE2, true], [STAGE3, true]] as const) {
     mockHome(home(l, order));
     renderHome();
@@ -124,7 +124,8 @@ test("Buy by stage: hidden at stage 1, shown from stage 2 on plan cards and the 
     for (const w of [next, cardAAA]) {
       expect(w.queryByRole("link", { name: "Buy" }) !== null).toBe(buy);
       expect(w.getByRole("button", { name: "Paper buy" })).toBeTruthy(); // practice is always there
-      expect(w.queryByRole("link", { name: "Order slip" }) !== null).toBe(!buy);
+      expect(w.queryByRole("link", { name: "Order slip" })).toBeNull(); // the slip is a real order
+      expect(w.queryAllByRole("link").some((a) => a.getAttribute("href")?.startsWith("/trades/slip/"))).toBe(buy);
     }
     if (buy) {
       expect(next.getByRole("link", { name: "Buy" }).getAttribute("href")).toBe("/trades/slip/AAA?entry=100&stop=95&target=112");
@@ -182,4 +183,11 @@ test("the weekly review has a ladder section", async () => {
   const sec = within(await screen.findByTestId("review-ladder"));
   expect(sec.getByTestId("ladder-summary").textContent).toContain("Stage 2 of 3");
   expect(sec.getByText("Get 11 more real trades closed (4 of 15).")).toBeTruthy();
+});
+
+test("stage 1's next step says it is practice", async () => {
+  mockHome(home(STAGE1, { ...order, title: "Tonight's idea: paper-buy AAA", practice: true }));
+  renderHome();
+  const next = within(await screen.findByTestId("next-step"));
+  expect(next.getByTestId("practice-note").textContent).toContain("Real buying opens at stage 2");
 });

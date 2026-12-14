@@ -200,7 +200,7 @@ test("next step card comes first, with the since link inside it and no Since str
   expect(before(screen.getByTestId("next-step"), await screen.findByTestId("plan-section"))).toBe(true);
 });
 
-test("place_order shows the slip numbers, Paper buy posts a paper trade and Order slip links to the slip", async () => {
+test("place_order shows the slip numbers and Paper buy posts a paper trade; stage 1 offers no real order", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-09T19:00:00+05:30"));
   const post = mockApi(home({ next_step: orderStep }));
@@ -211,7 +211,8 @@ test("place_order shows the slip numbers, Paper buy posts a paper trade and Orde
   const line = (card.getByTestId("order-line").textContent ?? "").replaceAll("ⓘ", "");
   expect(line).toBe("100 shares at ₹100 · stop ₹95 · ₹10,000 needed, at most ₹500 at risk.");
   expect(card.getByTestId("order-when").textContent).toContain("Place as AMO tonight");
-  expect(card.getByRole("link", { name: "Order slip" }).getAttribute("href")).toBe("/trades/slip/AAA?entry=100&stop=95&target=112");
+  expect(card.queryByRole("link", { name: "Order slip" })).toBeNull();
+  expect(card.queryByRole("link", { name: "Buy" })).toBeNull();
   fireEvent.click(card.getByRole("button", { name: "Paper buy" }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith("/positions/quick", { symbol: "AAA", entry_price: 100, stop: 95, target: 112, strategy_id: 7, paper: true }),
@@ -311,9 +312,8 @@ test("phone: next step, plan, alerts, then the market sentence stack in order; R
     screen.getByTestId("alerts-section"), screen.getByTestId("market-sentence"),
   ];
   for (let i = 1; i < order.length; i++) expect(before(order[i - 1], order[i])).toBe(true);
-  // tap targets: both buy buttons are at least 44 px high on a phone
+  // tap targets: the buy button is at least 44 px high on a phone
   expect(within(screen.getByTestId("next-step")).getByRole("button", { name: "Paper buy" }).className).toContain("min-h-11");
-  expect(within(screen.getByTestId("next-step")).getByRole("link", { name: "Order slip" }).className).toContain("min-h-11");
   expect(screen.getByRole("button", { name: "Refresh now" }).textContent).toBe("");
   await act(async () => setPhone(false));
 });

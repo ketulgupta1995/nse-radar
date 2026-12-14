@@ -8,7 +8,7 @@ import pytest
 from test_dashboard import DAYS, world  # noqa: F401  (fixture)
 
 from app import db, timeutil
-from app.analytics import frames
+from app.analytics import frames, next_step
 from app.config import TZ
 
 MON = "2026-11-09"
@@ -70,7 +70,7 @@ def test_place_order_shows_the_slip_numbers(world, client, monkeypatch):  # noqa
     at(monkeypatch, "2026-11-09T19:00")
     got = step(client)
     assert got["kind"] == "place_order" and got["symbol"] == "AAA"
-    assert got["title"] == "Tonight's idea: buy AAA"
+    assert got["title"] == "Tonight's idea: paper-buy AAA"  # ladder stage 1: practice first
     assert got["body"] == "100 shares at ₹100 · stop ₹95 · ₹10,000 needed, at most ₹500 at risk."
     assert got["order"] == {"qty": 100, "limit": 100.0, "stop": 95.0, "target": 110.0, "money_needed": 10000.0,
                             "money_at_risk": 500.0, "capped": False, "strategy_id": s1}  # fmt: skip
@@ -78,8 +78,8 @@ def test_place_order_shows_the_slip_numbers(world, client, monkeypatch):  # noqa
         "label": "Order slip",
         "to": "/trades/slip/AAA?entry=100.0&stop=95.0&target=110.0",
     }
-    # the same numbers as the order slip's own suggestion
-    s = client.get("/api/positions/suggest?symbol=UP&entry=100&stop=95").json()
+    # the same numbers as Paper buy's own suggestion
+    s = client.get("/api/positions/suggest?symbol=UP&entry=100&stop=95&paper=true").json()
     assert (s["qty"], s["money_needed"], s["money_at_risk"]) == (100, 10000, 500)
 
 
@@ -106,15 +106,14 @@ def test_exit_stop_beats_everything_even_before_tonights_build(world, client, mo
 def test_exit_when_within_one_atr_of_target_or_past_it_and_paper_counts(world, client, monkeypatch):  # noqa: F811
     setup({"AAA": strategy_ids()[:1]})
     with db.tx() as c:
-        c.execute("UPDATE positions SET paper=1, target=250")  # close is ~249.5, ATR ~2: inside 1 ATR
+        c.execute("UPDATE positions SET target=250")  # close is ~249.5, ATR ~2: inside 1 ATR
     frames.invalidate()
     at(monkeypatch, "2026-11-09T19:00")
     got = step(client)
-    assert (
-        got["kind"] == "exit"
-        and "close to its target ₹250" in got["body"]
-        and "(practice trade)" in got["body"]
-    )
+    assert got["kind"] == "exit" and "close to its target ₹250" in got["body"]
+    with db.tx() as c:  # a practice trade near its target: nothing to do (it closes itself at the target)
+        c.execute("UPDATE positions SET paper=1")
+    assert step(client)["kind"] == "place_order"
     with db.tx() as c:
         c.execute("UPDATE positions SET target=240")
     frames.invalidate()
@@ -147,20 +146,20 @@ def test_exit_wording_follows_the_ist_clock(world, client, monkeypatch, stamp, w
 @pytest.mark.parametrize(
     ("stamp", "built", "kind", "title"),
     [
-        ("2026-11-09T08:59", BUILT_FRI, "place_order", "Today's idea: buy AAA"),
-        ("2026-11-09T09:00", BUILT_FRI, "place_order", "Today's idea: buy AAA"),
-        ("2026-11-09T15:29", BUILT_FRI, "place_order", "Today's idea: buy AAA"),
+        ("2026-11-09T08:59", BUILT_FRI, "place_order", "Today's idea: paper-buy AAA"),
+        ("2026-11-09T09:00", BUILT_FRI, "place_order", "Today's idea: paper-buy AAA"),
+        ("2026-11-09T15:29", BUILT_FRI, "place_order", "Today's idea: paper-buy AAA"),
         ("2026-11-09T15:30", BUILT_FRI, "wait", "Tonight's ideas are not ready yet"),
-        ("2026-11-09T15:30", BUILT_MON, "place_order", "Tonight's idea: buy AAA"),
+        ("2026-11-09T15:30", BUILT_MON, "place_order", "Tonight's idea: paper-buy AAA"),
         ("2026-11-09T20:59", None, "wait", "Tonight's ideas are not ready yet"),
         # from 21:00 with no build (a holiday, NSE late): the last idea again, not called tonight's
-        ("2026-11-09T21:00", BUILT_FRI, "place_order", "Latest idea: buy AAA"),
-        ("2026-11-09T23:30", BUILT_FRI, "place_order", "Latest idea: buy AAA"),
-        ("2026-11-14T12:00", BUILT_FRI_13, "place_order", "Today's idea: buy AAA"),  # Saturday: Friday's build
-        ("2026-11-15T22:00", BUILT_FRI_13, "place_order", "Today's idea: buy AAA"),  # Sunday night
-        ("2026-11-14T12:00", BUILT_FRI, "place_order", "Latest idea: buy AAA"),  # a week old: not today's
-        ("2026-11-10T10:00", BUILT_FRI, "place_order", "Latest idea: buy AAA"),  # Monday's build missing
-        ("2026-11-10T10:00", {**BUILT_FRI, "closed_day": MON}, "place_order", "Today's idea: buy AAA"),  # holiday
+        ("2026-11-09T21:00", BUILT_FRI, "place_order", "Latest idea: paper-buy AAA"),
+        ("2026-11-09T23:30", BUILT_FRI, "place_order", "Latest idea: paper-buy AAA"),
+        ("2026-11-14T12:00", BUILT_FRI_13, "place_order", "Today's idea: paper-buy AAA"),  # Saturday: Friday's build
+        ("2026-11-15T22:00", BUILT_FRI_13, "place_order", "Today's idea: paper-buy AAA"),  # Sunday night
+        ("2026-11-14T12:00", BUILT_FRI, "place_order", "Latest idea: paper-buy AAA"),  # a week old: not today's
+        ("2026-11-10T10:00", BUILT_FRI, "place_order", "Latest idea: paper-buy AAA"),  # Monday's build missing
+        ("2026-11-10T10:00", {**BUILT_FRI, "closed_day": MON}, "place_order", "Today's idea: paper-buy AAA"),  # holiday
     ],
 )
 def test_ist_boundaries_and_not_ready_before_tonights_build(
@@ -316,3 +315,14 @@ def test_held_stocks_are_marked_on_home_and_ideas(world, client, monkeypatch):  
     assert (rows["AAA"], rows["BBB"], rows["CCC"]) == ("real", "paper", None)
     position("BBB", paper=0)  # a real one next to the paper one: real wins
     assert {c["symbol"]: c["held"] for c in client.get("/api/home").json()["plan_cards"]}["BBB"] == "real"
+
+
+def test_a_practice_stop_never_hides_a_real_one_and_practice_near_target_asks_nothing():
+    now = datetime(2026, 11, 9, 19, 0)
+    paper = {"symbol": "PAP", "stop": 100.0, "target": None, "last_close": 90.0, "paper": True, "entry_date": "2026-11-01"}
+    real = {"symbol": "REAL", "stop": 100.0, "target": None, "last_close": 95.0, "paper": False, "entry_date": "2026-11-01"}
+    got = next_step.exit_step(now, [paper, real], lambda s: None)
+    assert got["symbol"] == "REAL" and "AMO" in got["body"]
+    near = {"symbol": "PAP", "stop": 50.0, "target": 110.0, "last_close": 105.0, "paper": True, "entry_date": "2026-11-01"}
+    assert next_step.exit_step(now, [near], lambda s: 10.0) is None  # within 1 ATR, but nothing to do for practice
+    assert next_step.exit_step(now, [{**near, "paper": False}], lambda s: 10.0)["symbol"] == "PAP"

@@ -89,7 +89,8 @@ def test_quick_buy_fills_from_plan(client):
     client.post("/api/watchlist", json={"symbol": "AAA", "plan": {"entry": 100, "stop": 95, "target": 110}})
     p = client.post("/api/positions/quick", json={"symbol": "aaa"}).json()
     assert p["entry_price"] == 100 and p["stop"] == 95 and p["target"] == 110
-    assert p["qty"] == 1000 and p["entry_date"] == timeutil.today().isoformat()  # 5000 risk / 5 per share
+    # a real buy at ladder stage 1 risks at most Rs 500 (stage 2's cap), not 1% of Rs 5 lakh: 500 / 5
+    assert p["qty"] == 100 and p["entry_date"] == timeutil.today().isoformat()
     assert p["time_stop_date"] is not None
     with db.tx() as c:
         assert c.execute("SELECT entry_checklist_id FROM positions").fetchone()[0] is None
@@ -100,7 +101,9 @@ def test_quick_buy_fills_from_plan(client):
 def test_quick_buy_with_only_a_symbol_and_overrides(client):
     seed()  # not on the watchlist: stop and target come from suggest() (ATR 4, k 2)
     p = client.post("/api/positions/quick", json={"symbol": "AAA"}).json()
-    assert p["entry_price"] == 100 and p["stop"] == 92 and p["target"] == 116 and p["qty"] == 625
+    assert p["entry_price"] == 100 and p["stop"] == 92 and p["target"] == 116 and p["qty"] == 62  # 500 / 8
+    paper = client.post("/api/positions/quick", json={"symbol": "AAA", "paper": True}).json()
+    assert paper["qty"] == 625  # practice at stage 1 sizes with your own setting: 5000 / 8
     q = client.post("/api/positions/quick", json={"symbol": "AAA", "qty": 7, "entry_price": 101.5,
                                                   "entry_date": "2026-10-20"}).json()
     assert (q["qty"], q["entry_price"], q["entry_date"]) == (7, 101.5, "2026-10-20")

@@ -858,6 +858,8 @@ export interface NextStep {
   note?: string | null;
   /** What the evening build closed for you at the open (paper trades close themselves), or null. */
   paper_closed?: string | null;
+  /** Only for place_order: trust-ladder stage 1, so the step is a paper buy, not a real order. */
+  practice?: boolean;
   /** Only for place_order: the idea's strategy's report card (§22.4). */
   card?: ReportCardData | null;
   /** Only for place_order: the order slip's numbers (same sizing, 20% cap). */
@@ -885,16 +887,21 @@ export interface LadderPaper {
   model_avg_return_pct: number | null;
   gap_points: number | null;
   gap_allowed: number;
+  /** The first day the stage-1 rules all held; stage 2 stays earned from then on. */
+  passed_on?: string | null;
   ok: boolean;
 }
 export interface LadderReal {
   since: string | null;
   months: number;
   months_needed: number;
+  time_ok?: boolean;
   closed: number;
   closed_needed: number;
   open: number;
   avg_return_pct: number | null;
+  /** Real trades bought before stage 2 was earned: not counted. */
+  not_counted?: number;
   paper_avg_return_pct: number | null;
   gap_points: number | null;
   gap_allowed: number;

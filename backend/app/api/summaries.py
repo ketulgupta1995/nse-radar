@@ -143,7 +143,7 @@ def _ideas(cards: list[dict], snap: dict, held: set[str]) -> list[dict]:
             for c in found]
 
 
-HOME_SETTINGS = ("capital_inr", "risk_per_trade_pct", "evening_build")
+HOME_SETTINGS = ("capital_inr", "risk_per_trade_pct", "evening_build", "cost_model")
 
 
 def _home_settings(c) -> dict:
@@ -168,7 +168,8 @@ def _sold_since(c, day: str | None) -> list[dict]:
 def _sizer(settings: dict, stage: int = 1):
     """The order slip's sizing: `positions.suggest()` sizes with `size_position` from these two settings
     and the ladder stage (20% cap; at stage 2 at most Rs 500 at risk), and the idea's own stop (always
-    below its entry) is the stop the slip and Paper buy use, so the numbers match."""
+    below its entry) is the stop the slip and Paper buy use, so the numbers match. At stage 1 the step is a
+    paper buy, sized like one (`positions.sizing_stage`)."""
     capital, risk_pct = float(settings["capital_inr"]), float(settings["risk_per_trade_pct"])
     return lambda plan: positions_api.size_position(capital, risk_pct, plan["entry"], plan["stop"], stage)
 
@@ -187,7 +188,8 @@ def home() -> dict:
         settings = _home_settings(c)
         sold = _sold_since(c, snap.get("as_of"))
         holding = positions_api.held_kinds(c)
-        lad = ladder.evaluate(c)  # one small query of your own trades (the model's only after 15 paper ones)
+        # one small query of your own trades (the model's only after 15 paper ones)
+        lad = ladder.evaluate(c, cost=settings.get("cost_model"))
     counts = {k: 0 for k in summaries.STAGES}
     for s in stage.values():
         counts[s] += 1
@@ -197,7 +199,7 @@ def home() -> dict:
     ideas = _ideas(cards, snap, held)
     step = next_step.decide(
         timeutil.now(), open_positions, ideas, settings.get("evening_build"), _sizer(settings, lad["stage"]),
-        _atr_of, extra["data"]["last_trading_date"])  # fmt: skip
+        _atr_of, extra["data"]["last_trading_date"], practice=lad["stage"] == 1)  # fmt: skip
     step["paper_closed"] = next_step.paper_closed_note([r for r in sold if r["paper"] and r["auto"]])
     shown = [{**card, "held": holding.get(card["symbol"])} for card in cards[:CARDS_MAX]]
     return {**snap, "watchlist_stages": counts, "unseen_alerts": unseen, "plan_cards": shown,

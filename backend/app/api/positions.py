@@ -128,10 +128,19 @@ def size_position(
     }
 
 
+def sizing_stage(stage: int, paper: bool) -> int:
+    """The stage a buy is sized at. A real buy before stage 2 is earned (the ladder is advice, so it can
+    happen: "I bought" on My trades) gets stage 2's Rs 500 cap, never more than a stage-2 trade would risk.
+    Paper buys size like the stage being practised for (stage 1: your own setting)."""
+    return 2 if stage == 1 and not paper else stage
+
+
 def suggest(
-    symbol: str, entry: float | None = None, stop: float | None = None, stage: int | None = None
+    symbol: str, entry: float | None = None, stop: float | None = None, stage: int | None = None,
+    paper: bool = False,
 ) -> dict:
-    """Sizing for a buy. `stage` is the trust-ladder stage (SPEC §22.8); left out, it is the owner's own."""
+    """Sizing for a buy (real unless `paper`). `stage` is the trust-ladder stage (SPEC §22.8); left out, it
+    is the owner's own."""
     symbol = symbol.upper()
     frame = frames.load_frame(symbol)
     last = float(frame["close"].iloc[-1]) if len(frame) else None
@@ -149,7 +158,7 @@ def suggest(
     suggested_stop = round(entry - k * atr, 2) if atr is not None else None
     use_stop = stop if stop is not None else suggested_stop
     risk_share = entry - use_stop if use_stop is not None and entry > use_stop else None
-    sized = size_position(capital, risk_pct, entry, use_stop, stage)
+    sized = size_position(capital, risk_pct, entry, use_stop, sizing_stage(stage, paper))
     target = round(entry + 2 * risk_share, 2) if risk_share else None
     return {
         "last_close": last,
@@ -176,9 +185,10 @@ def checklist_questions() -> dict:
 
 @router.get("/positions/suggest")
 def get_suggest(
-    symbol: str, entry: float | None = None, stop: float | None = None, stage: int | None = None
+    symbol: str, entry: float | None = None, stop: float | None = None, stage: int | None = None,
+    paper: bool = False,
 ) -> dict:
-    return suggest(symbol, entry, stop, stage)
+    return suggest(symbol, entry, stop, stage, paper)
 
 
 # ---- positions -------------------------------------------------------------------------------
@@ -351,7 +361,7 @@ def quick_buy(body: QuickBuy) -> dict:
             "SELECT strategy_id, plan_entry, plan_stop, plan_target FROM watchlist WHERE symbol=?", (symbol,)
         ).fetchone()
         known = c.execute("SELECT 1 FROM symbols WHERE symbol=?", (symbol,)).fetchone() is not None
-    s0 = suggest(symbol, body.entry_price)  # 400 when there is neither a price nor an entry price
+    s0 = suggest(symbol, body.entry_price, paper=body.paper)  # 400: neither a price nor an entry price
     if s0["last_close"] is None and not known:
         raise HTTPException(400, f"Unknown symbol {symbol}")
     entry = body.entry_price if body.entry_price is not None else s0["last_close"]
@@ -361,7 +371,7 @@ def quick_buy(body: QuickBuy) -> dict:
     p_target = body.target if body.target is not None else p_target
     stop = p_stop if p_stop is not None and p_stop < entry else None
     target = p_target if p_target is not None and p_target > entry else None
-    s = suggest(symbol, entry, stop) if stop is not None else s0
+    s = suggest(symbol, entry, stop, s0["stage"], body.paper) if stop is not None else s0
     stop = stop if stop is not None else s["suggested_stop"]
     target = target if target is not None else s["suggested_target"]
     qty = body.qty or s["qty"]
