@@ -80,11 +80,38 @@ def _sell_how(now: datetime, p: dict) -> str:
     return _sell_when(now)
 
 
+def _check_step(now: datetime, p: dict, what: str, level: float, stale: bool) -> dict:
+    """Instead of "sell": the price crossed the stop or target, but a split or bonus the app has not loaded
+    yet may be the reason (`position_scales`). The owner checks the share count at the broker first."""
+    sym = p["symbol"]
+    if p.get("price_check") and not stale:
+        why = (f"{sym}'s price moved by more than a fifth in one day ({_day_text(p['price_check'])} close), "
+               f"so it shows past its {what} {inr(level)}. That is usually a split or bonus the app has not "
+               "loaded yet, not a real move.")  # fmt: skip
+    else:
+        why = (f"{sym} shows past its {what} {inr(level)}, but tonight's update has not finished checking "
+               "for splits and bonuses yet.")  # fmt: skip
+    if p.get("paper"):
+        then = "It is a practice trade: the app waits until it has caught up. Nothing to do."
+    else:
+        then = ("Check your number of shares at your broker: if it changed, nothing is wrong and you do not "
+                f"need to sell. If it did not, the {what} is real. {_sell_when(now)}")  # fmt: skip
+    return _step("exit", f"Check {sym} at your broker first", f"{why} {then}",
+                 {"label": "Open My trades", "to": "/trades"}, sym, check=True)  # fmt: skip
+
+
 def exit_step(
-    now: datetime, positions: list[dict], atr_of: Callable[[str], float | None], prices_day: str | None = None
+    now: datetime,
+    positions: list[dict],
+    atr_of: Callable[[str], float | None],
+    prices_day: str | None = None,
+    scales_stale: bool = False,
 ) -> dict | None:
     """A position that closed at or below its stop wins; else one within 1 ATR of its target.
-    `prices_day` is the latest trading day with prices: a close from before the buy says nothing about it."""
+    `prices_day` is the latest trading day with prices: a close from before the buy says nothing about it.
+    Positions are in today's prices (`positions._decorate`). A position with `price_check` (a jump no split
+    explains yet), or any position while `scales_stale` (the nightly scales are older than the prices), gets
+    a "check at your broker" step instead of "sell": a false sell is the worst thing this card can say."""
     held = [
         p for p in positions
         if p.get("last_close") is not None and (not prices_day or p.get("entry_date", "") <= prices_day)
@@ -93,6 +120,8 @@ def exit_step(
     held.sort(key=lambda p: bool(p.get("paper")))
     for p in held:
         if p.get("stop") and p["last_close"] <= p["stop"]:
+            if p.get("price_check") or scales_stale:
+                return _check_step(now, p, "stop", p["stop"], scales_stale)
             sym = p["symbol"]
             paper = " (practice trade)" if p.get("paper") else ""
             return _step("exit", f"{sym} closed below its stop {inr(p['stop'])}",
@@ -102,7 +131,10 @@ def exit_step(
         target, last = p.get("target"), p["last_close"]
         if not target:
             continue
-        atr = atr_of(p["symbol"]) if last >= target * 0.8 else None
+        doubt = bool(p.get("price_check")) or scales_stale
+        if doubt and last >= target:
+            return _check_step(now, p, "target", target, scales_stale)
+        atr = atr_of(p["symbol"]) if last >= target * 0.8 and not doubt else None
         near = atr is not None and target - last <= NEAR_TARGET_ATRS * atr and not p.get("paper")
         if last >= target or near:  # near is a real trade's call; a practice one closes only at the target
             sym = p["symbol"]
@@ -262,11 +294,13 @@ def decide(
     atr_of: Callable[[str], float | None],
     prices_day: str | None = None,
     practice: bool = False,
+    scales_stale: bool = False,
 ) -> dict:
-    """`positions`: open ones (real and paper) with symbol, stop, target, last_close, paper, entry_date.
+    """`positions`: open ones (real and paper) with symbol, stop, target, last_close, paper, entry_date
+    (and `price_check`), in today's prices. `scales_stale`: see `exit_step`.
     `ideas`: flagged ideas from switched-on strategies, best first, each {symbol, plan, strategy_id}.
     `built`: the evening build setting ({day, at, closed_day?}); `prices_day`: the latest day with prices."""
-    step = exit_step(now, positions, atr_of, prices_day)
+    step = exit_step(now, positions, atr_of, prices_day, scales_stale)
     if step:
         return step
     state = ideas_state(now, built)

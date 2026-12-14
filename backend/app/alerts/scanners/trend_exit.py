@@ -9,7 +9,7 @@ import pandas as pd
 
 from app import db
 from app.alerts.base import AlertDraft, AlertScanner, day_name, held, inr, register
-from app.analytics import frames
+from app.analytics import adjust, frames, position_scales
 from app.analytics.indicators import _atr
 
 HISTORY_DAYS = 400
@@ -39,8 +39,8 @@ def trend_break(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
     out = []
     for p in _open_positions(conn):
         frame = _frame(p)
-        if len(frame) < n:
-            continue
+        if len(frame) < n or position_scales.jump_day(frame, p["entry_date"]):
+            continue  # an unexplained jump (a split not loaded yet) breaks any average: `price_jump` says so
         avg = frame["close"].rolling(n).mean()
         if pd.isna(avg.iloc[-1]) or frame["close"].iloc[-1] >= avg.iloc[-1]:
             continue
@@ -58,13 +58,15 @@ def trend_break(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
     return out
 
 
-def _trail_hit(p: sqlite3.Row, frame: pd.DataFrame, k: float) -> AlertDraft | None:
+def _trail_hit(p: sqlite3.Row, frame: pd.DataFrame, k: float, scale: float = 1.0) -> AlertDraft | None:
+    """`scale` = `adjust.entry_scale`: the frame is in today's prices, the stored buy price in the buy
+    day's, so the starting high is the buy price x scale (else a 1:2 split reads as a trailing stop hit)."""
     entry = pd.Timestamp(p["entry_date"])
     upto = frame[frame.index <= entry]
     if upto.empty:
         return None
     atr = float(_atr(frame, None, ATR_DAYS).loc[upto.index[-1]])
-    high = float(p["entry_price"])
+    high = float(p["entry_price"]) * scale
     for day, row in frame[frame.index > entry].iterrows():
         level = high - k * atr
         if float(row["low"]) <= level:
@@ -86,9 +88,9 @@ def trail_hit(conn: sqlite3.Connection, now: datetime) -> list[AlertDraft]:
     out = []
     for p in _open_positions(conn):
         frame = _frame(p)
-        if frame.empty:
-            continue
-        draft = _trail_hit(p, frame, k)
+        if frame.empty or position_scales.jump_day(frame, p["entry_date"]):
+            continue  # an unexplained jump: `price_jump` asks the owner to check instead
+        draft = _trail_hit(p, frame, k, adjust.entry_scale(p["symbol"], p["entry_date"], conn))
         if draft is not None:
             out.append(draft)
     return out

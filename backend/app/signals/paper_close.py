@@ -14,7 +14,7 @@ import logging
 import pandas as pd
 
 from app import db
-from app.analytics import frames
+from app.analytics import frames, position_scales
 from app.analytics.adjust import entry_scale  # noqa: F401  (also imported from here by older callers)
 
 log = logging.getLogger(__name__)
@@ -65,6 +65,8 @@ def close_due() -> dict[str, int]:
     for pos in rows:
         try:
             frame = frames.load_frame(pos["symbol"], pos["entry_date"])
+            if position_scales.jump_day(frame, pos["entry_date"]):
+                continue  # a split or bonus not loaded yet: closing now would fill at a wrong price
             with db.read() as c:
                 scale = entry_scale(pos["symbol"], pos["entry_date"], c)
             if scale != 1.0:  # a split or bonus since the buy: compare and fill in the buy day's prices

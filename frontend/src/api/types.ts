@@ -445,7 +445,17 @@ export interface Position {
   exit_date: string | null;
   exit_price: number | null;
   exit_reason: string | null;
+  /** The latest close: today's real price, as the broker shows it. */
   last_close: number | null;
+  /** What was paid a share (buy day's prices). For an open position `entry_price`, `stop` and `target`
+   * are in today's prices; after a split, bonus or demerger since the buy they differ from what was typed. */
+  bought_price?: number;
+  /** Today's prices / the buy day's (0.5 after a 1:2 split); 1 when nothing changed. */
+  price_scale?: number;
+  /** Plain-language note shown when `price_scale` is not 1. */
+  price_note?: string | null;
+  /** A day the price jumped with no split or bonus loaded yet: check at the broker before acting. */
+  price_check?: string | null;
   pnl_inr: number | null;
   pnl_pct: number | null;
   r_multiple: number | null;
@@ -1528,7 +1538,9 @@ export interface PaperSummary {
 export type DecisionMode = "idea" | "holding" | "none";
 export type DecisionVerdictKey =
   | "broken" | "too_old" | "extended" | "wait" | "buy_zone"
-  | "stop_hit" | "target_hit" | "exit_signal" | "hold" | "none";
+  | "stop_hit" | "target_hit" | "exit_signal" | "hold" | "none"
+  /** Holding: a one-day price jump no split or bonus explains yet; check at the broker before acting. */
+  | "price_check";
 
 export interface StrategyLive {
   closed: number;
@@ -1554,7 +1566,10 @@ export interface DecisionPosition {
   id: number;
   qty: number;
   entry_date: string;
+  /** In today's prices, like the chart: after a split since the buy it differs from `bought_price`. */
   entry_price: number | null;
+  /** What was paid a share, in the buy day's prices. */
+  bought_price?: number | null;
   stop: number | null;
   target: number | null;
   pnl_inr: number;

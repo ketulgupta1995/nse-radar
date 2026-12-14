@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app import db, timeutil
-from app.analytics import calendar, frames, indicators, position_scales
+from app.analytics import adjust, calendar, frames, indicators, next_step, position_scales
 from app.api import ladder
 from app.signals import skipped
 
@@ -248,29 +248,46 @@ def _closes(rows: list[tuple[dict, float | None]]) -> dict[str, float | None]:
     return frames.latest_closes({p["symbol"] for p, _ in rows if p["status"] == "open"})
 
 
+PRICE_NOTE = (
+    "A split, bonus or demerger since you bought changed this stock's price. Prices here are in today's "
+    "terms, like your broker's: you paid {bought} a share, which is {now} in today's prices. After a split "
+    "or bonus your broker shows more shares at a lower buy price (after a demerger, also the new company's "
+    "shares); the profit here is the same money."
+)
+
+
 def _decorate(
     p: dict, init: float | None, upcoming: dict[str, dict] | None = None, closes: dict | None = None,
-    scales: dict[int, float] | None = None,
+    stored: dict | None = None,
 ) -> dict:
-    """`scales` = the nightly {position id: scale} (`position_scales`): the latest close is adjusted with
-    today's factors, so it is divided by the scale to be in the buy day's prices like entry, stop and
-    target. `last_close` is therefore in the buy day's prices; `price_scale` says how to get back."""
+    """An open position is shown in TODAY's prices, like the broker and the chart: the latest close is the
+    real price, and after a split, bonus or demerger since the buy the stored entry, stop and target (buy
+    day's prices) are multiplied by the nightly scale (`position_scales`; `stored` = its parsed row).
+    `bought_price` keeps what was paid and `price_note` explains. Profit uses the stored quantity with the
+    buy day's prices (the same rupees as the broker's doubled shares at half the price). Closed positions
+    are left in the buy day's prices (their exit price is stored that way)."""
     today = timeutil.today()
     closed = p["status"] == "closed"
-    scale = 1.0 if closed else (scales or {}).get(p["id"], 1.0)
+    stored = stored or {}
+    scale = 1.0 if closed else stored.get("scales", {}).get(p["id"], 1.0)
     last = p["exit_price"] if closed else (closes or {}).get(p["symbol"])
-    if last is not None and not closed and scale != 1.0:
-        last = round(last / scale, 4)
-    entry, stop, target, qty = p["entry_price"], p["stop"], p["target"], p["qty"]
+    bought, qty = p["entry_price"], p["qty"]
+    entry, stop, target, init = (_today(v, scale) for v in (bought, p["stop"], p["target"], init))
     risk = None
     if init is not None and entry > init:
         risk = entry - init
     end = date.fromisoformat(p["exit_date"]) if closed and p["exit_date"] else today
     p.update(
         paper=bool(p.get("paper")),
+        entry_price=entry,
+        stop=stop,
+        target=target,
+        bought_price=bought,
         price_scale=scale,
+        price_note=None if scale == 1.0 else PRICE_NOTE.format(bought=_inr(bought), now=_inr(entry)),
+        price_check=None if closed else stored.get("jumps", {}).get(p["id"]),
         last_close=last,
-        pnl_inr=round((last - entry) * qty, 2) if last is not None else None,
+        pnl_inr=round((last / scale - bought) * qty, 2) if last is not None else None,
         pnl_pct=round((last / entry - 1) * 100, 2) if last is not None else None,
         r_multiple=round((last - entry) / risk, 2) if last is not None and risk else None,
         to_stop_pct=round((last / stop - 1) * 100, 2) if last is not None and stop and not closed else None,
@@ -282,6 +299,20 @@ def _decorate(
         next_results=(upcoming or {}).get(p["symbol"]) if not closed else None,
     )
     return p
+
+
+_inr = next_step.inr
+
+
+def _today(v: float | None, scale: float) -> float | None:
+    """A stored buy-day price in today's prices (unchanged at scale 1)."""
+    return v if v is None or scale == 1.0 else round(v * scale, 2)
+
+
+def _scale_now(c: sqlite3.Connection, row: sqlite3.Row) -> float:
+    """The position's scale worked out now (a write: one stock, so the few queries are fine), so a price the
+    owner types in today's prices (as My trades shows them) is stored in the buy day's."""
+    return adjust.entry_scale(row["symbol"], row["entry_date"], c)
 
 
 def _fetch(where: str, args: tuple = (), order: str = "id") -> list[tuple[dict, float | None]]:
@@ -439,17 +470,17 @@ def list_positions(status: str = "open") -> list[dict]:
     return list_with_scales(status, None)
 
 
-def list_with_scales(status: str, scales: dict[int, float] | None) -> list[dict]:
-    """The positions route's list. `scales` = the stored position scales when the caller already read them
-    (Home does, in its one settings query); None reads the one settings row (open positions only)."""
+def list_with_scales(status: str, stored: dict | None) -> list[dict]:
+    """The positions route's list. `stored` = the parsed `position_scales` row when the caller already read
+    it (Home does, in its one settings query); None reads that one settings row (open positions only)."""
     if status not in ("open", "closed"):
         raise HTTPException(400, "status must be open or closed")
     order = "entry_date DESC, id DESC" if status == "open" else "exit_date DESC, id DESC"
     found = _fetch("status=?", (status,), order)
     upcoming, closes = _upcoming(found), _closes(found)
-    if scales is None:
-        scales = position_scales.load() if status == "open" and found else {}
-    return [_decorate(p, init, upcoming, closes, scales) for p, init in found]
+    if stored is None:
+        stored = position_scales.load() if status == "open" and found else {}
+    return [_decorate(p, init, upcoming, closes, stored) for p, init in found]
 
 
 @router.post("/positions/{pid}/close")
@@ -462,6 +493,8 @@ def close_position(pid: int, body: CloseIn) -> dict:
             raise HTTPException(400, f"Position {pid} is already closed")
         if body.exit_date < row["entry_date"]:
             raise HTTPException(400, "exit_date: is before the entry date")
+        # the exit price is typed in today's prices (the broker's); the position is stored in the buy day's
+        exit_price = round(answers["exit_price"] / _scale_now(c, row), 4)
         cur = c.execute(
             "INSERT INTO checklists(kind, symbol, answers, created_at) VALUES ('exit',?,?,?)",
             (row["symbol"], json.dumps(answers), timeutil.now().isoformat()),
@@ -469,7 +502,7 @@ def close_position(pid: int, body: CloseIn) -> dict:
         c.execute(
             "UPDATE positions SET status='closed', exit_date=?, exit_price=?, exit_reason=?, "
             "exit_checklist_id=? WHERE id=?",
-            (body.exit_date, answers["exit_price"], answers["exit_reason"], cur.lastrowid, pid),
+            (body.exit_date, exit_price, answers["exit_reason"], cur.lastrowid, pid),
         )
     return _view(pid)
 
@@ -483,6 +516,9 @@ def update_position(pid: int, body: PositionPatch) -> dict:
         row = _get(c, pid)
         if row["status"] != "open":
             raise HTTPException(400, f"Position {pid} is closed")
+        if changes.keys() & {"stop", "target"}:  # typed in today's prices, as My trades shows them
+            scale = _scale_now(c, row)
+            changes = {k: round(v / scale, 4) if k in ("stop", "target") else v for k, v in changes.items()}
         if changes:
             sets = ", ".join(f"{k}=?" for k in changes)
             c.execute(f"UPDATE positions SET {sets} WHERE id=?", (*changes.values(), pid))

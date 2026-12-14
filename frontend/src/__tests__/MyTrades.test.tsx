@@ -126,6 +126,22 @@ test("paper positions are tagged on the board", async () => {
   expect(screen.getAllByText("Paper")).toHaveLength(2); // the sold one too
 });
 
+test("after a split: what was paid, today's prices and a note; a jump asks for a check", async () => {
+  const note = "A split, bonus or demerger since you bought changed this stock's price.";
+  serve({ open: [
+    pos(1, "SPL", { entry_price: 50, bought_price: 100, stop: 45, target: 65, last_close: 55, price_scale: 0.5, price_note: note }),
+    pos(2, "JMP", { price_check: "2026-12-14" }),
+  ] });
+  wrap();
+  const cards = await screen.findAllByTestId("trade-card");
+  const spl = cards.find((c) => c.textContent?.startsWith("SPL")) as HTMLElement;
+  const jmp = cards.find((c) => c.textContent?.startsWith("JMP")) as HTMLElement;
+  expect(spl.textContent).toContain("10 × ₹100.00"); // what was paid, not 10 × ₹50
+  expect(within(spl).getByTestId("split-note").textContent).toBe(note);
+  expect(within(jmp).getByTestId("price-check").textContent).toContain("Check your number of shares at your broker");
+  expect(within(jmp).queryByTestId("split-note")).toBeNull();
+});
+
 test("star toggle patches the watchlist", async () => {
   serve(board);
   const patch = vi.spyOn(api, "patch").mockResolvedValue({} as never);

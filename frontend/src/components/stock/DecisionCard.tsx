@@ -47,6 +47,7 @@ const VERDICT_TONE: Record<DecisionVerdictKey, string> = {
   exit_signal: "text-warning",
   stop_hit: "text-neg",
   target_hit: "text-pos",
+  price_check: "text-warning",
 };
 
 const DAY_FMT: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
@@ -224,8 +225,14 @@ export default function DecisionCard({ sym, inWatchlist, selectedIdeaId, onSelec
         <Explain text="What you have made or lost so far on this position, before it is closed." />
       </p>
       <p className="m-0 text-sm text-muted-foreground">
-        {pos.qty} shares bought at <Num value={pos.entry_price} kind="inr" digits={2} /> on {dayLabel(pos.entry_date)}
+        {pos.qty} shares bought at <Num value={pos.bought_price ?? pos.entry_price} kind="inr" digits={2} /> on {dayLabel(pos.entry_date)}
       </p>
+      {pos.bought_price != null && pos.entry_price != null && pos.bought_price !== pos.entry_price && (
+        <p className="m-0 text-xs text-muted-foreground" data-testid="split-note">
+          A split, bonus or demerger since then changed the price: that is{" "}
+          <Num value={pos.entry_price} kind="inr" digits={2} /> in today&apos;s prices, which the stop, target and chart use. Your broker may show more shares at a lower price; the profit is the same.
+        </p>
+      )}
       <div className="grid grid-cols-3 gap-2 text-sm">
         <Tile label="To stop" explain="How far the price is above the stop, in ATR (a typical day's move) and in rupees.">
           {pos.to_stop_atr != null ? `${pos.to_stop_atr.toFixed(1)} ATR` : "—"}

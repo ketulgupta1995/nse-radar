@@ -26,6 +26,7 @@ INDEX_NAME = "NIFTY 500"
 PRICE_CAPABILITIES = ("bars", "index")
 STEPS = (
     "event_factors",
+    "position_scales",  # right after the day's prices and factors: Home reads it next to the new closes
     "price_checks",
     "fundamentals_merge",
     "strategies_run",
@@ -35,7 +36,6 @@ STEPS = (
     "swing_radar",
     "summaries_build",
     "skipped_track",
-    "position_scales",
     "paper_close",
     "alerts_scan",
 )

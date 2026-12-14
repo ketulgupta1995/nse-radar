@@ -133,18 +133,6 @@ def _atr_of(symbol: str) -> float | None:
     return positions_api._atr14(frames.load_frame(symbol, start))
 
 
-def _atr_in_buy_prices(open_positions: list[dict]):
-    """`_atr_of`, divided by the position's price scale (the ATR comes from the adjusted frame; the target
-    it is compared with is in the buy day's prices)."""
-    scale_of = {p["symbol"]: p.get("price_scale", 1.0) for p in open_positions}
-
-    def atr(symbol: str) -> float | None:
-        v = _atr_of(symbol)
-        return None if v is None else v / scale_of.get(symbol, 1.0)
-
-    return atr
-
-
 def _ideas(cards: list[dict], snap: dict, held: set[str]) -> list[dict]:
     """Flagged ideas not yet bought (real or paper) and not sold since the build: most strategies agreeing
     first, then plan order."""
@@ -205,15 +193,15 @@ def home() -> dict:
     counts = {k: 0 for k in summaries.STAGES}
     for s in stage.values():
         counts[s] += 1
-    scales = position_scales.parse(settings.get(position_scales.KEY))
-    open_positions = positions_api.list_with_scales("open", scales)
+    stored = position_scales.parse(settings.get(position_scales.KEY))
+    open_positions = positions_api.list_with_scales("open", stored)
     extra = dashboard.extras(open_positions)
     held = {p["symbol"] for p in open_positions} | {r["symbol"] for r in sold}
     ideas = _ideas(cards, snap, held)
     step = next_step.decide(
         timeutil.now(), open_positions, ideas, settings.get("evening_build"), _sizer(settings, lad["stage"]),
-        _atr_in_buy_prices(open_positions), extra["data"]["last_trading_date"],
-        practice=lad["stage"] == 1)  # fmt: skip
+        _atr_of, extra["data"]["last_trading_date"], practice=lad["stage"] == 1,
+        scales_stale=position_scales.stale(stored, extra["data"]["last_trading_date"]))  # fmt: skip
     step["paper_closed"] = next_step.paper_closed_note([r for r in sold if r["paper"] and r["auto"]])
     shown = [{**card, "held": holding.get(card["symbol"])} for card in cards[:CARDS_MAX]]
     return {**snap, "watchlist_stages": counts, "unseen_alerts": unseen, "plan_cards": shown,

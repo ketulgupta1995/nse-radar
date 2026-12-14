@@ -39,7 +39,8 @@ def summary() -> dict:
     closed = [r for r in rows if r["status"] == "closed"]
     held = [r for r in rows if r["status"] == "open"]
     last = frames.latest_closes({r["symbol"] for r in held}) if held else {}
-    scales = position_scales.load() if held else {}  # the close is adjusted with today's factors
+    # the close is in today's prices, the stored buy price in the buy day's (a split since: `position_scales`)
+    scales = position_scales.load()["scales"] if held else {}
     open_pnl = [
         (last[r["symbol"]] / scales.get(r["id"], 1.0) - r["entry_price"]) * r["qty"]
         for r in held if last.get(r["symbol"])

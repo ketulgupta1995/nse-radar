@@ -156,8 +156,14 @@ function BoughtCard({ p, onNotes, onSell }: { p: Position; onNotes: (p: Position
           {p.paper && <PaperBadge />}
           <ResultsBadge next={p.next_results} />
         </span>
-        <span className="text-xs text-muted-foreground">{p.qty} × <Num value={p.entry_price} kind="inr" digits={2} /></span>
+        <span className="text-xs text-muted-foreground">{p.qty} × <Num value={p.bought_price ?? p.entry_price} kind="inr" digits={2} /></span>
       </div>
+      {p.price_note && <p className="m-0 text-xs text-muted-foreground" data-testid="split-note">{p.price_note}</p>}
+      {p.price_check && (
+        <p className="m-0 text-xs text-warning" data-testid="price-check">
+          The price jumped on {p.price_check} with no split or bonus loaded yet. Check your number of shares at your broker before acting on the stop or target.
+        </p>
+      )}
       <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
         <span className="text-xs text-muted-foreground">Profit / loss</span>
         <Num value={p.pnl_inr} kind="inr" colored /> <Num value={p.pnl_pct} kind="pct" colored />

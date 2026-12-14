@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from app import db
-from app.analytics import adjust, frames, indicators
+from app.analytics import adjust, frames, indicators, position_scales
 from app.backtest import exits as exits_mod
 from app.signals import outcome
 
@@ -26,6 +26,7 @@ TITLES = {
     "broken": "Plan broken", "too_old": "Too old", "extended": "Extended, skip", "wait": "Wait for a dip",
     "buy_zone": "In buy zone", "stop_hit": "Stop hit", "target_hit": "Target reached",
     "exit_signal": "Exit signal", "hold": "Hold", "none": "No idea today",
+    "price_check": "Check at your broker",
 }  # fmt: skip
 NO_IDEA = "No switched-on strategy flags this stock."
 
@@ -144,10 +145,13 @@ def _holding(
     atr: float | None,
     default_days: int,
 ) -> tuple[dict, str, str]:
-    """(position, verdict key, reason). Stop and target fall back to the strategy's latest idea here."""
+    """(position, verdict key, reason). Stop and target fall back to the strategy's latest idea here.
+
+    Shown in TODAY's prices, like the chart it is drawn on and the broker: after a split, bonus or demerger
+    since the buy the stored entry, stop and target (buy day's prices) are multiplied by `entry_scale`;
+    `bought_price` keeps what was paid. A strategy idea's stop is already in its own (recent) prices.
+    A jump no split explains yet (`position_scales.jump_day`) gives `price_check` instead of a stop."""
     scale = adjust.entry_scale(pos["symbol"], pos["entry_date"], conn)  # one stock: cheap enough here
-    close = close / scale  # the frame is adjusted with today's factors; the position is in the buy day's
-    atr = atr / scale if atr else atr
     sid = pos["source_strategy_id"]
     latest = None
     exits: list[dict] = []
@@ -159,29 +163,43 @@ def _holding(
         ).fetchone()
         srow = conn.execute("SELECT exits FROM strategies WHERE id = ?", (sid,)).fetchone()
         exits = json.loads(srow["exits"]) if srow else []
-    stop = pos["stop"] if pos["stop"] is not None else (latest["planned_stop"] if latest else None)
-    target = pos["target"] if pos["target"] is not None else (latest["planned_target"] if latest else None)
+    stop = pos["stop"] * scale if pos["stop"] is not None else (latest["planned_stop"] if latest else None)
+    target = (
+        pos["target"] * scale if pos["target"] is not None else (latest["planned_target"] if latest else None)
+    )
     if pos["time_stop_date"]:
         max_hold = int(
             np.busday_count(np.datetime64(pos["entry_date"]), np.datetime64(pos["time_stop_date"]))
         )
     else:
         max_hold = _max_hold(latest["exit_config"], default_days) if latest else default_days
-    pnl_pct = (close / pos["entry_price"] - 1) * 100
+    entry = pos["entry_price"] * scale
+    pnl_pct = (close / entry - 1) * 100
+    jump = position_scales.jump_day(frame, pos["entry_date"])
     out = {
         "id": pos["id"],
         "qty": pos["qty"],
         "entry_date": pos["entry_date"],
-        "entry_price": _round(pos["entry_price"]),
+        "entry_price": _round(entry),
+        "bought_price": _round(pos["entry_price"]),
+        "price_scale": scale,
+        "price_check": jump,
         "stop": _round(stop),
         "target": _round(target),
-        "pnl_inr": round((close - pos["entry_price"]) * pos["qty"]),
+        "pnl_inr": round((close / scale - pos["entry_price"]) * pos["qty"]),
         "pnl_pct": _round(pnl_pct),
         "to_stop_atr": None if stop is None or not atr else _round((close - stop) / atr),
         "to_target_atr": None if target is None or not atr else _round((target - close) / atr),
         "days_held": _bars_after(frame, pos["entry_date"]),
         "max_hold_days": max_hold,
     }
+    crossed = (stop is not None and close <= stop) or (target is not None and close >= target)
+    if jump and crossed:
+        return out, "price_check", (
+            f"The price moved by more than a fifth in one day on {_label(jump)}. That is usually a split or "
+            "bonus the app has not loaded yet, not a real move. Check your number of shares at your broker: "
+            "if it changed, nothing is wrong. If it did not, the move is real and your stop and target apply."
+        )
     if stop is not None and close <= stop:
         return out, "stop_hit", f"Today's close {close:.2f} is at or below the stop {stop:.2f}."
     if target is not None and close >= target:

@@ -8,7 +8,8 @@ from app import db
 from app.analytics import adjust, frames
 from app.jobs.defs import evening_build, paper_close
 from app.signals import paper_close as pc
-from app.sources.base import Bar
+from app.sources import registry
+from app.sources.base import Bar, BaseSource, CapabilitySpec
 from app.sources.store import save_bars
 
 BUY = "2026-10-28"  # the seed's last bar (AAA closes at 100 every day)
@@ -136,12 +137,25 @@ def test_home_says_what_was_closed(client):
 # ---- review fixes ------------------------------------------------------------------------------------
 
 
+def unadjusted() -> None:
+    """The seed's bars source, but one whose bars the app adjusts itself (like NSE's bhavcopy), so
+    `adjustment_factors` shapes the frame as in production."""
+    registry.clear()
+    registry.register(type(
+        "raw", (BaseSource,),
+        {"name": "raw", "label": "raw", "description": "d", "homepage": "h",
+         "capabilities": (CapabilitySpec("bars", "by_symbol", (), adjusted=False),)},
+    )())  # fmt: skip
+    frames.invalidate()
+
+
 def test_a_split_after_the_buy_does_not_fake_a_stop_and_the_fill_is_in_the_buy_days_prices(client, monkeypatch):
     seed()
+    unadjusted()
     pid = buy(True, stop=95, target=110)  # bought at 100 on 28 Oct; a 1:2 split goes ex on 30 Oct
     monkeypatch.setattr(adjust, "adjustment_factors", lambda sym, conn: [("2026-10-28", 0.9), ("2026-10-30", 0.5)])
-    # today's adjusted frame: 29 Oct is halved (98 -> 49); from 30 Oct the prices are post-split (96 -> 48)
-    add_bars([(49.5, 50, 48.5, 49), (48.5, 49, 47.8, 48), (48, 49, 47.9, 48.5), (48, 48.2, 46.5, 47), (46, 47, 45, 46)])
+    # raw bars: 29 Oct is pre-split (98, so 49 in today's adjusted frame); from 30 Oct post-split (96 -> 48)
+    add_bars([(99, 100, 97, 98), (48.5, 49, 47.8, 48), (48, 49, 47.9, 48.5), (48, 48.2, 46.5, 47), (46, 47, 45, 46)])
     assert pc.close_due() == {"stop": 1}  # 49 <= 95 would have closed it on 29 Oct without the scaling
     r = row(pid)  # 3 Nov closed 47 (94 before the split) <= 95; sold at 4 Nov's open 46, i.e. 92 per old share
     assert (r["exit_reason"], r["exit_date"], r["exit_price"]) == ("stop", "2026-11-04", 92)

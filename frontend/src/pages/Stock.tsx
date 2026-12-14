@@ -295,7 +295,7 @@ export default function Stock() {
           {info.trade_for_trade && <Badge variant="warning">Trade-for-trade</Badge>}
           <ResultsBadge next={info.next_results} />
           <ClassificationChips value={info.classification} />
-          {position && <span>Open position: {position.qty} @ <Num value={position.entry_price} kind="inr" digits={2} /></span>}
+          {position && <span>Open position: {position.qty} @ <Num value={position.bought_price ?? position.entry_price} kind="inr" digits={2} /></span>}
         </div>
       )}
     </header>
@@ -370,7 +370,7 @@ export default function Stock() {
               TradingView ↗
             </a>
             <div className="ml-auto flex items-center gap-2">
-              {position && <span>Open position: {position.qty} @ <Num value={position.entry_price} kind="inr" digits={2} /></span>}
+              {position && <span>Open position: {position.qty} @ <Num value={position.bought_price ?? position.entry_price} kind="inr" digits={2} /></span>}
               {checklistButton}
             </div>
           </div>
