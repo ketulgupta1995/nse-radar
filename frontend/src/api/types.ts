@@ -840,7 +840,30 @@ export interface LeaderRow {
   change_pct: number | null;
 }
 
+/** The one thing Home asks the owner to do (SPEC §22.5, N056): exit, place_order, hold or wait. */
+export interface NextStep {
+  kind: "exit" | "place_order" | "hold" | "wait";
+  title: string;
+  body: string;
+  action: { label: string; to: string } | null;
+  symbol: string | null;
+  /** Only for place_order: the order slip's numbers (same sizing, 20% cap). */
+  order?: {
+    qty: number;
+    limit: number;
+    stop: number;
+    target: number;
+    money_needed: number;
+    money_at_risk: number;
+    capped: boolean;
+    strategy_id: number | null;
+  };
+}
+
 export interface HomeData {
+  next_step: NextStep;
+  /** All ideas in the plan; `plan_cards` holds only the top few. */
+  plan_total: number;
   at: string | null;
   as_of: string | null;
   regime: Regime | null;

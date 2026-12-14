@@ -5,11 +5,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { setPhone } from "./phone";
 
 import { api } from "../api/client";
-import type { Alert, DashboardSince, HomeData, PlanCard } from "../api/types";
+import type { Alert, DashboardSince, HomeData, NextStep, PlanCard } from "../api/types";
+import { SinceLink, marketSentence, sinceCount } from "../components/home/NextStepCard";
 import StatusIndicator from "../components/StatusIndicator";
 import { formatDay } from "../lib/dates";
 import { makeQueryClient } from "../lib/query";
-import Home, { SinceStrip, groupBySymbol, isPlanTime, planReadyText, sinceCount } from "../pages/Home";
+import Home, { groupBySymbol, isPlanTime, planReadyText } from "../pages/Home";
 
 beforeEach(() => {
   localStorage.clear();
@@ -30,7 +31,17 @@ const card = (over: Partial<PlanCard> = {}): PlanCard => ({
   change_pct: 1, sector: "Metals", regime_fit: true, plan: { entry: 100, stop: 95, target: 112, rr: 2.4 },
   strategy: "Breakout", changed: [], ...over,
 });
+const hold: NextStep = {
+  kind: "hold", title: "Nothing to do today", body: "Your 2 trades are inside their plans.",
+  action: { label: "Open My trades", to: "/trades" }, symbol: null,
+};
+const orderStep: NextStep = {
+  kind: "place_order", title: "Tonight's idea: buy AAA", body: "100 shares at ₹100 · stop ₹95 · ₹10,000 needed, at most ₹500 at risk.",
+  action: { label: "Order slip", to: "/trades/slip/AAA?entry=100&stop=95&target=112" }, symbol: "AAA",
+  order: { qty: 100, limit: 100, stop: 95, target: 112, money_needed: 10000, money_at_risk: 500, capped: false, strategy_id: 7 },
+};
 const home = (over: Partial<HomeData> = {}): HomeData => ({
+  next_step: hold, plan_total: 2,
   at: "x", as_of: "2026-11-06",
   regime: { nifty_vs_200dma_pct: 7.1, trendiness: 0.36, vix: 15.1, breadth_pct: 48, label: "trending up",
     suits: ["breakout", "trend"], high_fear: true },
@@ -91,20 +102,6 @@ test("heading is 'Plan for tomorrow' at 19:00 and 'Today's check' at 10:00 IST",
   expect((await screen.findByTestId("changed-line")).textContent).toContain("new announcement");
 });
 
-test("regime tiles, words, high fear flag and suits chips link to /ideas", async () => {
-  mockApi(home());
-  page();
-  expect(await screen.findByText("Market: Trending up")).toBeTruthy();
-  expect(screen.getByText("High fear")).toBeTruthy();
-  const strip = within(screen.getByTestId("regime-strip"));
-  expect(strip.getByText("Nifty vs its 200-day average")).toBeTruthy();
-  expect(strip.getByText("Trendiness")).toBeTruthy();
-  expect(strip.getByText(/India VIX/)).toBeTruthy();
-  expect(strip.getByText("0.36")).toBeTruthy();
-  expect(strip.getByText("breakout").closest("a")?.getAttribute("href")).toBe("/ideas?style=breakout");
-  expect(strip.getByText("trend").closest("a")?.getAttribute("href")).toBe("/ideas?style=trend");
-});
-
 test("plan cards show agree count, sector, fit; clicking opens the side panel", async () => {
   mockApi(home());
   page();
@@ -140,18 +137,6 @@ test("alerts are grouped by symbol, with Mark seen per card and Mark all", async
   await waitFor(() => expect(post).toHaveBeenCalledWith("/alerts/seen", undefined));
 });
 
-test("leaders board filters by sector chip and links to Markets", async () => {
-  mockApi(home());
-  page();
-  const board = within(await screen.findByTestId("leaders-section"));
-  expect(await board.findByText("LEAD")).toBeTruthy();
-  expect(board.getByText("OILX")).toBeTruthy();
-  fireEvent.click(board.getByRole("button", { name: "Energy" }));
-  expect(board.queryByText("LEAD")).toBeNull();
-  expect(board.getByText("OILX")).toBeTruthy();
-  expect(board.getByText("More").getAttribute("href")).toBe("/markets");
-});
-
 test("visit is recorded on leaving, not on load; Refresh now posts", async () => {
   const post = mockApi(home());
   const { unmount } = page();
@@ -171,21 +156,6 @@ test("stale data is flagged", async () => {
   expect(screen.getByText(/2 price checks/)).toBeTruthy();
 });
 
-test("since strip is hidden when empty, counts when not, and dismissal is remembered", () => {
-  expect(sinceCount(since())).toBe(0);
-  const { container } = render(<MemoryRouter><SinceStrip since={since()} /></MemoryRouter>);
-  expect(container.firstChild).toBeNull();
-  cleanup();
-  const s = since({ positions: [{ symbol: "AAA", change_pct_since_visit: -3 }] });
-  const r = render(<MemoryRouter><SinceStrip since={s} /></MemoryRouter>);
-  expect(screen.getByText("1 position move")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-  expect(screen.queryByText("Since you were away")).toBeNull();
-  r.unmount();
-  render(<MemoryRouter><SinceStrip since={s} /></MemoryRouter>);
-  expect(screen.queryByText("Since you were away")).toBeNull();
-});
-
 test("status indicator shows progress while updating, else the data date", async () => {
   vi.spyOn(api, "get").mockResolvedValueOnce({
     updating: true, last_trading_date: "2026-11-06",
@@ -199,19 +169,126 @@ test("status indicator shows progress while updating, else the data date", async
   expect(await screen.findByText(/Data as of Fri/)).toBeTruthy();
 });
 
-test("phone: regime, plan, alerts, leaders stack in order; Refresh is an icon button", async () => {
+// ---- N056: one next step, top 3, one market sentence ----
+
+test("since link is hidden when nothing changed, counts when something did, and opens the list", () => {
+  expect(sinceCount(since())).toBe(0);
+  const { container } = render(<MemoryRouter><SinceLink since={since()} /></MemoryRouter>);
+  expect(container.firstChild).toBeNull();
+  cleanup();
+  const s = since({ positions: [{ symbol: "AAA", change_pct_since_visit: -3 }], alerts: [alert(1, "AAA", "Stop near")] });
+  render(<MemoryRouter><SinceLink since={s} /></MemoryRouter>);
+  const link = screen.getByRole("button", { name: "2 things changed since your last visit" });
+  expect(screen.queryByText("Stop near")).toBeNull();
+  fireEvent.click(link);
+  expect(screen.getByText("Stop near")).toBeTruthy();
+  expect(screen.getByText("-3.0%")).toBeTruthy();
+});
+
+test("next step card comes first, with the since link inside it and no Since strip or regime tiles on Home", async () => {
+  mockApi(home({ since: since({ positions: [{ symbol: "AAA", change_pct_since_visit: -3 }] }) }));
+  page();
+  const card = within(await screen.findByTestId("next-step"));
+  expect(card.getByText("Nothing to do today")).toBeTruthy();
+  expect(card.getByText("Your 2 trades are inside their plans.")).toBeTruthy();
+  expect(card.getByRole("link", { name: "Open My trades" }).getAttribute("href")).toBe("/trades");
+  expect(card.getByText("1 thing changed since your last visit")).toBeTruthy();
+  expect(screen.queryByText("Since you were away")).toBeNull();
+  expect(screen.queryByTestId("regime-strip")).toBeNull();
+  expect(screen.queryByTestId("leaders-section")).toBeNull();
+  const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(before(screen.getByTestId("next-step"), await screen.findByTestId("plan-section"))).toBe(true);
+});
+
+test("place_order shows the slip numbers, Paper buy posts a paper trade and Order slip links to the slip", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-09T19:00:00+05:30"));
+  const post = mockApi(home({ next_step: orderStep }));
+  post.mockResolvedValue({ qty: 100 } as never);
+  page();
+  const card = within(await screen.findByTestId("next-step"));
+  expect(card.getByText("Tonight's idea: buy AAA")).toBeTruthy();
+  const line = (card.getByTestId("order-line").textContent ?? "").replaceAll("ⓘ", "");
+  expect(line).toBe("100 shares at ₹100 · stop ₹95 · ₹10,000 needed, at most ₹500 at risk.");
+  expect(card.getByTestId("order-when").textContent).toContain("Place as AMO tonight");
+  expect(card.getByRole("link", { name: "Order slip" }).getAttribute("href")).toBe("/trades/slip/AAA?entry=100&stop=95&target=112");
+  fireEvent.click(card.getByRole("button", { name: "Paper buy" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/positions/quick", { symbol: "AAA", entry_price: 100, stop: 95, target: 112, strategy_id: 7, paper: true }),
+  );
+});
+
+test("place_order wording follows the market clock: limit order now in market hours", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-10T11:00:00+05:30"));
+  mockApi(home({ next_step: orderStep }));
+  page();
+  expect((await screen.findByTestId("order-when")).textContent).toContain("Place as a limit order now");
+});
+
+test("exit and wait steps show their sentence and no buy buttons", async () => {
+  const exit: NextStep = {
+    kind: "exit", title: "TCS closed below its stop ₹3,410",
+    body: "TCS closed below its stop ₹3,410. Sell at tomorrow's open (AMO tonight).",
+    action: { label: "Open My trades", to: "/trades" }, symbol: "TCS",
+  };
+  mockApi(home({ next_step: exit }));
+  page();
+  const card = within(await screen.findByTestId("next-step"));
+  expect(card.getByText(/Sell at tomorrow's open \(AMO tonight\)/)).toBeTruthy();
+  expect(card.queryByRole("button", { name: "Paper buy" })).toBeNull();
+  cleanup();
+  mockApi(home({
+    next_step: { kind: "wait", title: "Tonight's ideas are not ready yet", body: "They are built about 20 minutes after NSE publishes the day's prices.", action: null, symbol: null },
+  }));
+  page();
+  expect(await screen.findByText("Tonight's ideas are not ready yet")).toBeTruthy();
+  expect(within(screen.getByTestId("next-step")).queryByRole("link")).toBeNull();
+});
+
+test("the plan shows only what the server sends and says 'See all N in Ideas' when there are more", async () => {
+  mockApi(home({ plan_total: 7, plan_cards: [card({ symbol: "AAA" }), card({ symbol: "BBB" }), card({ symbol: "CCC" })] }));
+  page();
+  const link = await screen.findByRole("link", { name: "See all 7 in Ideas" });
+  expect(link.getAttribute("href")).toBe("/ideas");
+  expect(screen.getAllByTestId(/^plan-card-/).length).toBe(3);
+  cleanup();
+  mockApi(home({ plan_total: 2 }));
+  page();
+  await screen.findByTestId("plan-card-AAA");
+  expect(screen.queryByText(/See all/)).toBeNull();
+});
+
+test("one market sentence from the regime, with the four numbers in its Explain", async () => {
+  expect(marketSentence(null)).toMatch(/not ready yet/);
+  mockApi(home());
+  page();
+  const line = await screen.findByTestId("market-sentence");
+  expect(line.textContent).toContain("Market is trending up: breakout, trend ideas suit it best. Fear is high");
+  expect(within(line).getByRole("link", { name: "Markets" }).getAttribute("href")).toBe("/markets");
+  fireEvent.click(within(line).getByRole("button", { name: "Explain" }));
+  const tip = (await screen.findAllByText(/Nifty vs its 200-day average: \+7.1%/))[0].textContent ?? "";
+  expect(tip).toContain("Trendiness: 0.36");
+  expect(tip).toContain("India VIX: 15.1");
+  expect(tip).toContain("Stocks above their 200-day average: +48%");
+});
+
+test("phone: next step, plan, alerts, then the market sentence stack in order; Refresh is an icon button", async () => {
   setPhone(true);
-  mockApi(home({ since: since({ positions: [{ symbol: "AAA", change_pct_since_visit: -3 }] }) }), [alert(1, "AAA", "x")]);
+  mockApi(home({ next_step: orderStep, since: since({ positions: [{ symbol: "AAA", change_pct_since_visit: -3 }] }) }), [alert(1, "AAA", "x")]);
   page();
   await screen.findByTestId("plan-card-AAA");
   await screen.findByTestId("alert-card");
   expect(screen.getByTestId("home-phone")).toBeTruthy();
   const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
   const order = [
-    screen.getByTestId("regime-strip"), screen.getByTestId("plan-section"),
-    screen.getByTestId("alerts-section"), screen.getByTestId("leaders-section"),
+    screen.getByTestId("next-step"), screen.getByTestId("plan-section"),
+    screen.getByTestId("alerts-section"), screen.getByTestId("market-sentence"),
   ];
   for (let i = 1; i < order.length; i++) expect(before(order[i - 1], order[i])).toBe(true);
+  // tap targets: both buy buttons are at least 44 px high on a phone
+  expect(within(screen.getByTestId("next-step")).getByRole("button", { name: "Paper buy" }).className).toContain("min-h-11");
+  expect(within(screen.getByTestId("next-step")).getByRole("link", { name: "Order slip" }).className).toContain("min-h-11");
   expect(screen.getByRole("button", { name: "Refresh now" }).textContent).toBe("");
   await act(async () => setPhone(false));
 });

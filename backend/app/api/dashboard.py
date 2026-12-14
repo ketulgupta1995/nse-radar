@@ -113,9 +113,10 @@ def _since(c, last_visit: str, open_positions: list[dict]) -> dict:
     }
 
 
-def extras() -> dict:
+def extras(open_positions: list[dict] | None = None) -> dict:
     """{data, since}: the freshness line and, once there is a last visit, what changed since it."""
-    open_positions = positions_api.list_positions("open")
+    if open_positions is None:
+        open_positions = positions_api.list_positions("open")
     with db.read() as c:  # one connection for the small reads: each one is a round trip on Vercel (§17.5)
         last_visit = db.get_setting("last_visit_at", c)
         since = _since(c, last_visit, open_positions) if last_visit else None

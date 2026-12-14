@@ -66,6 +66,8 @@ function mock() {
     if (path === "/home")
       return Promise.resolve({
         leaders: [board("AAA", "Banks"), board("OIL1", NAME)], laggards: [board("ZZZ", "Banks")],
+        regime: { nifty_vs_200dma_pct: 7.1, trendiness: 0.36, vix: 15.1, breadth_pct: 48, label: "trending up",
+          suits: ["breakout", "trend"], high_fear: true },
       });
     if (path.startsWith("/research/reports")) {
       const wanted = new URLSearchParams(path.split("?")[1]).get("sector"); // the server filters
@@ -103,6 +105,23 @@ test("treemap boxes take size from traded value and colour from the snapshot", a
   expect(box(NAME)?.dataset.heat).toBe("neg-2"); // -1 on the same scale
   const w = (el: HTMLElement | null) => parseFloat(el?.style.width ?? "0") * parseFloat(el?.style.height ?? "0");
   expect(w(box("Banks"))).toBeGreaterThan(w(box(NAME)) * 2); // 900 vs 300 traded
+});
+
+test("the market read moved here from Home: four tiles, fear flag and suits links", async () => {
+  mock();
+  page();
+  expect(await screen.findByText("Market: Trending up")).toBeTruthy();
+  expect(screen.getByText("High fear")).toBeTruthy();
+  const strip = within(screen.getByTestId("regime-strip"));
+  expect(strip.getByText("Nifty vs its 200-day average")).toBeTruthy();
+  expect(strip.getByText("Trendiness")).toBeTruthy();
+  expect(strip.getByText(/India VIX/)).toBeTruthy();
+  expect(strip.getByText("Stocks above their 200-day average")).toBeTruthy();
+  expect(strip.getByText("0.36")).toBeTruthy();
+  expect(strip.getByText("breakout").closest("a")?.getAttribute("href")).toBe("/ideas?style=breakout");
+  // the leaders and laggards boards are on this page too
+  expect(await screen.findByText("Leaders")).toBeTruthy();
+  expect(screen.getByText("Laggards")).toBeTruthy();
 });
 
 test("window switch asks for that window", async () => {
@@ -206,8 +225,10 @@ test("phone: four tabs, one section at a time", async () => {
   for (const name of ["Sectors", "Leaders", "Brokers", "Macro"]) expect(screen.getByRole("tab", { name })).toBeTruthy();
   await waitFor(() => expect(box("Banks")).not.toBeNull());
   expect(screen.queryByText("NIFTY 50")).toBeNull();
+  expect(screen.queryByTestId("regime-strip")).toBeNull();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Macro" }));
   await waitFor(() => expect(screen.getByText("NIFTY 50")).toBeTruthy());
+  expect(await screen.findByTestId("regime-strip")).toBeTruthy(); // the market read sits with the macro tiles on a phone
 });
 
 test("a sector too small for the map (linked from a stock) says so instead of an error", async () => {

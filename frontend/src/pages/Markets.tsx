@@ -7,6 +7,7 @@ import type {
   MacroTile,
   MarketBoardRow,
   MarketsMacro,
+  Regime,
   ResearchReport,
   SectorDetail,
   SectorList,
@@ -15,6 +16,7 @@ import type {
 } from "../api/types";
 import Explain from "../components/Explain";
 import Num from "../components/Num";
+import RegimeStrip from "@/components/markets/RegimeStrip";
 import { StockLink, usePeek } from "@/components/stock/peek";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -404,6 +406,12 @@ function BrokersSection() {
 
 // ---- page ----------------------------------------------------------------------------------------
 
+/** Today's market reading (moved here from Home, N056). */
+function RegimeSection() {
+  const { data, isPending } = useApi<{ regime: Regime | null }>("/home");
+  return <RegimeStrip regime={data?.regime} loading={isPending} />;
+}
+
 export default function Markets() {
   const phone = useIsPhone();
   const [tab, setTab] = useState("sectors");
@@ -428,11 +436,13 @@ export default function Markets() {
             <BrokersSection />
           </TabsContent>
           <TabsContent value="macro">
+            <RegimeSection />
             <MacroStrip />
           </TabsContent>
         </Tabs>
       ) : (
         <>
+          <RegimeSection />
           <MacroStrip />
           <SectorsSection />
           <LeadersSection />

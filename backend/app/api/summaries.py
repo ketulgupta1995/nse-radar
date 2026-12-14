@@ -1,12 +1,14 @@
 """Precomputed stock summary and Home snapshot: one-row reads plus a few tiny live ones (SPEC §19.4)."""
 
 import json
+from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException
 
 from app import db, timeutil
-from app.analytics import frames, summaries
+from app.analytics import frames, next_step, summaries
 from app.api import dashboard
+from app.api import positions as positions_api
 from app.sources import store
 
 router = APIRouter()
@@ -53,7 +55,9 @@ def summary(sym: str) -> dict:
     }
 
 
-CARDS_MAX = 15  # "Plan for tomorrow" / "Today's check" cards: starred stocks first, then the snapshot's plan
+CARDS_MAX = 3  # "Plan for tomorrow" / "Today's check" cards on Home (SPEC §22.5); the rest are in Ideas
+CARDS_LOAD = 15  # cards read per request: Home shows CARDS_MAX, `plan_total` counts them all
+ATR_DAYS = 60  # calendar days of bars for a held stock's ATR(14)
 
 
 def _announced(c, symbols: list[str], since_day: str) -> set[str]:
@@ -87,7 +91,7 @@ def plan_cards(c, snap: dict, watch_rows: list) -> list[dict]:
     `watch_rows` are the caller's (symbol, starred) watchlist rows, so no second watchlist read."""
     starred = {r["symbol"] for r in watch_rows if r["starred"]}
     watch = {r["symbol"] for r in watch_rows}
-    order = [*sorted(starred), *[s for s in snap.get("plan", []) if s not in starred]][:CARDS_MAX]
+    order = [*sorted(starred), *[s for s in snap.get("plan", []) if s not in starred]][:CARDS_LOAD]
     if not order:
         return []
     marks = ",".join("?" * len(order))
@@ -105,17 +109,43 @@ def plan_cards(c, snap: dict, watch_rows: list) -> list[dict]:
     today = timeutil.today().isoformat()
     for sym in _announced(c, order, snap.get("as_of") or timeutil.today().isoformat()):
         changed.setdefault(sym, []).append("new announcement")
+    enabled = {r["id"] for r in c.execute("SELECT id FROM strategies WHERE enabled=1")}
     cards = []
     for sym in order:
         if sym not in rows:
             continue
         data = json.loads(rows[sym]["data"])
+        # The summary was built with the strategies that were on then; only switched-on ones count (§22.0).
+        data["strategies"] = [s for s in data.get("strategies", []) if s.get("id") in enabled]
+        data["agree_count"] = len(data["strategies"])
+        if not data["agree_count"] and sym not in starred:
+            continue
         nr = data.get("next_results")
         why = list(changed.get(sym, []))
         if nr and nr["date"] <= today:
             why.append("results date reached")
         cards.append(_card(sym, data, rows[sym]["name"], sym in starred, sym in watch, why))
     return cards
+
+
+def _atr_of(symbol: str) -> float | None:
+    start = (timeutil.today() - timedelta(days=ATR_DAYS)).isoformat()
+    return positions_api._atr14(frames.load_frame(symbol, start))
+
+
+def _ideas(cards: list[dict], snap: dict, held: set[str]) -> list[dict]:
+    """Flagged ideas not yet bought (real or paper): most strategies agreeing first, then plan order."""
+    order = {s: i for i, s in enumerate(snap.get("plan", []))}
+    found = [c for c in cards if c["agree_count"] > 0 and c["plan"] and c["symbol"] not in held]
+    found.sort(key=lambda c: (-c["agree_count"], order.get(c["symbol"], len(order))))
+    return [{"symbol": c["symbol"], "plan": c["plan"], "strategy_id": c["strategy_id"]} for c in found]
+
+
+def _sizer():
+    """The order slip's sizing (`positions.size_position`, stage 1, 20% cap) from the saved settings."""
+    capital = float(db.get_setting("capital_inr"))
+    risk_pct = float(db.get_setting("risk_per_trade_pct"))
+    return lambda plan: positions_api.size_position(capital, risk_pct, plan["entry"], plan["stop"])
 
 
 @router.get("/home")
@@ -132,5 +162,10 @@ def home() -> dict:
     counts = {k: 0 for k in summaries.STAGES}
     for s in stage.values():
         counts[s] += 1
-    return {**snap, "watchlist_stages": counts, "unseen_alerts": unseen, "plan_cards": cards,
-            **dashboard.extras()}  # fmt: skip
+    open_positions = positions_api.list_positions("open")
+    extra = dashboard.extras(open_positions)
+    held = {p["symbol"] for p in open_positions}
+    ideas, built = _ideas(cards, snap, held), extra["data"]["plan_built"]
+    step = next_step.decide(timeutil.now(), open_positions, ideas, built, _sizer(), _atr_of)
+    return {**snap, "watchlist_stages": counts, "unseen_alerts": unseen, "plan_cards": cards[:CARDS_MAX],
+            "plan_total": len(cards), "next_step": step, **extra}  # fmt: skip

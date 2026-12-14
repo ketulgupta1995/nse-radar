@@ -1,0 +1,242 @@
+# ruff: noqa: E501, F811
+"""N056 (SPEC §22.5 with the ticket's planner notes): Home's one next step, first match wins."""
+
+import json
+from datetime import datetime
+
+import pytest
+from test_dashboard import DAYS, world  # noqa: F401  (fixture)
+
+from app import db, timeutil
+from app.analytics import frames
+from app.config import TZ
+
+MON = "2026-11-09"
+BUILT_MON = {"day": MON, "at": "2026-11-09T18:52:00+05:30", "minutes": 19.5}
+BUILT_FRI = {"day": "2026-11-06", "at": "2026-11-06T18:40:00+05:30", "minutes": 20}
+PLAN = {"entry": 100.0, "stop": 95.0, "target": 110.0, "rr": 2.0}
+
+
+def at(monkeypatch, stamp: str) -> None:
+    now = datetime.fromisoformat(stamp).replace(tzinfo=TZ)
+    monkeypatch.setattr(timeutil, "now", lambda: now)
+
+
+def strategy_ids() -> list[int]:
+    with db.tx() as c:
+        return [r["id"] for r in c.execute("SELECT id FROM strategies ORDER BY id")]
+
+
+def setup(
+    ideas: dict[str, list[int]], built=BUILT_MON, plan_order: list[str] | None = None, hold=True
+) -> None:
+    """`ideas` = {symbol: [strategy ids that flag it]}. `hold=False` removes the world's open position."""
+    with db.tx() as c:
+        for sym, sids in ideas.items():
+            strategies = [
+                {"id": i, "name": f"S{i}", "style": "breakout", "live": {}, "plan": PLAN} for i in sids
+            ]
+            row = {"last_close": 100.0, "change_pct": 1.0, "strategies": strategies, "agree_count": len(sids),
+                   "sector": None, "regime_fit": True, "next_results": None}  # fmt: skip
+            c.execute("INSERT OR REPLACE INTO symbol_summary(symbol, as_of, data) VALUES (?,?,?)",
+                      (sym, DAYS[-1], json.dumps(row)))  # fmt: skip
+        snap = {"at": "t", "as_of": DAYS[-1], "regime": None, "plan": plan_order or list(ideas), "leaders": [],
+                "laggards": [], "sectors": [], "changed_overnight": []}  # fmt: skip
+        db.set_setting("home_snapshot", snap, c)
+        if built:
+            db.set_setting("evening_build", built, c)
+        db.set_setting("capital_inr", 50000, c)
+        db.set_setting("risk_per_trade_pct", 1, c)
+        if not hold:
+            c.execute("DELETE FROM positions")
+    frames.invalidate()
+
+
+def step(client) -> dict:
+    return client.get("/api/home").json()["next_step"]
+
+
+def position(symbol="AAA", stop=90.0, target=None, paper=0) -> None:
+    with db.tx() as c:
+        c.execute("INSERT INTO positions(symbol, qty, entry_date, entry_price, stop, target, paper, created_at) "
+                  "VALUES (?,?,?,?,?,?,?,'x')", (symbol, 5, "2026-11-02", 100, stop, target, paper))  # fmt: skip
+    frames.invalidate()
+
+
+def test_place_order_shows_the_slip_numbers(world, client, monkeypatch):  # noqa: F811
+    s1 = strategy_ids()[0]
+    setup({"AAA": [s1]}, hold=False)
+    at(monkeypatch, "2026-11-09T19:00")
+    got = step(client)
+    assert got["kind"] == "place_order" and got["symbol"] == "AAA"
+    assert got["title"] == "Tonight's idea: buy AAA"
+    assert got["body"] == "100 shares at ₹100 · stop ₹95 · ₹10,000 needed, at most ₹500 at risk."
+    assert got["order"] == {"qty": 100, "limit": 100.0, "stop": 95.0, "target": 110.0, "money_needed": 10000.0,
+                            "money_at_risk": 500.0, "capped": False, "strategy_id": s1}  # fmt: skip
+    assert got["action"] == {
+        "label": "Order slip",
+        "to": "/trades/slip/AAA?entry=100.0&stop=95.0&target=110.0",
+    }
+    # the same numbers as the order slip's own suggestion
+    s = client.get("/api/positions/suggest?symbol=UP&entry=100&stop=95").json()
+    assert (s["qty"], s["money_needed"], s["money_at_risk"]) == (100, 10000, 500)
+
+
+def test_most_strategies_agreeing_comes_first_then_plan_order(world, client, monkeypatch):  # noqa: F811
+    ids = strategy_ids()
+    assert len(ids) > 1
+    setup({"AAA": ids[:1], "BBB": ids[:1], "CCC": ids[:2]}, hold=False)
+    at(monkeypatch, "2026-11-09T19:00")
+    assert step(client)["symbol"] == "CCC"
+
+
+def test_exit_stop_beats_everything_even_before_tonights_build(world, client, monkeypatch):  # noqa: F811
+    setup({"AAA": strategy_ids()[:1]}, built=BUILT_FRI)
+    with db.tx() as c:
+        c.execute("UPDATE positions SET stop=300")  # the close (~249) is below it
+    frames.invalidate()
+    at(monkeypatch, "2026-11-09T19:00")  # evening, no build yet
+    got = step(client)
+    assert got["kind"] == "exit" and got["symbol"] == "UP"
+    assert got["body"] == "UP closed below its stop ₹300. Sell at tomorrow's open (AMO tonight)."
+    assert got["action"] == {"label": "Open My trades", "to": "/trades"}
+
+
+def test_exit_when_within_one_atr_of_target_or_past_it_and_paper_counts(world, client, monkeypatch):  # noqa: F811
+    setup({"AAA": strategy_ids()[:1]})
+    with db.tx() as c:
+        c.execute("UPDATE positions SET paper=1, target=250")  # close is ~249.5, ATR ~2: inside 1 ATR
+    frames.invalidate()
+    at(monkeypatch, "2026-11-09T19:00")
+    got = step(client)
+    assert (
+        got["kind"] == "exit"
+        and "close to its target ₹250" in got["body"]
+        and "(practice trade)" in got["body"]
+    )
+    with db.tx() as c:
+        c.execute("UPDATE positions SET target=240")
+    frames.invalidate()
+    assert "reached its target ₹240" in step(client)["body"]
+    with db.tx() as c:
+        c.execute("UPDATE positions SET target=300")  # far away: not an exit
+    frames.invalidate()
+    assert step(client)["kind"] == "place_order"
+
+
+@pytest.mark.parametrize(
+    ("stamp", "words"),
+    [
+        ("2026-11-09T08:59", "Sell at the next open (AMO now)."),
+        ("2026-11-09T09:00", "Sell now (the market is open)."),
+        ("2026-11-09T15:29", "Sell now (the market is open)."),
+        ("2026-11-09T15:30", "Sell at tomorrow's open (AMO tonight)."),
+        ("2026-11-14T12:00", "Sell at the next open (AMO now)."),  # Saturday
+    ],
+)
+def test_exit_wording_follows_the_ist_clock(world, client, monkeypatch, stamp, words):  # noqa: F811
+    setup({}, built=None)
+    with db.tx() as c:
+        c.execute("UPDATE positions SET stop=300")
+    frames.invalidate()
+    at(monkeypatch, stamp)
+    assert step(client)["body"].endswith(words)
+
+
+@pytest.mark.parametrize(
+    ("stamp", "built", "kind", "title"),
+    [
+        ("2026-11-09T08:59", BUILT_FRI, "place_order", "Today's idea: buy AAA"),
+        ("2026-11-09T09:00", BUILT_FRI, "place_order", "Today's idea: buy AAA"),
+        ("2026-11-09T15:29", BUILT_FRI, "place_order", "Today's idea: buy AAA"),
+        ("2026-11-09T15:30", BUILT_FRI, "wait", "Tonight's ideas are not ready yet"),
+        ("2026-11-09T15:30", BUILT_MON, "place_order", "Tonight's idea: buy AAA"),
+        ("2026-11-09T23:30", None, "wait", "Tonight's ideas are not ready yet"),
+        (
+            "2026-11-14T12:00",
+            BUILT_FRI,
+            "place_order",
+            "Today's idea: buy AAA",
+        ),  # Saturday: Friday's build is current
+        ("2026-11-15T22:00", BUILT_FRI, "place_order", "Today's idea: buy AAA"),  # Sunday night
+    ],
+)
+def test_ist_boundaries_and_not_ready_before_tonights_build(
+    world, client, monkeypatch, stamp, built, kind, title
+):  # noqa: F811
+    setup({"AAA": strategy_ids()[:1]}, built=built, hold=False)
+    at(monkeypatch, stamp)
+    got = step(client)
+    assert (got["kind"], got["title"]) == (kind, title)
+    if kind == "wait":
+        assert "20 minutes after NSE publishes" in got["body"]
+        assert ("6 Nov at 18:40" in got["body"]) == (built is BUILT_FRI)
+        assert got["symbol"] is None and got["action"] is None
+
+
+def test_not_ready_mentions_trades_but_a_hit_stop_still_comes_first(world, client, monkeypatch):  # noqa: F811
+    setup({"AAA": strategy_ids()[:1]}, built=BUILT_FRI)  # the world's open position stays
+    at(monkeypatch, "2026-11-09T19:00")
+    got = step(client)
+    assert (
+        got["title"] == "Tonight's ideas are not ready yet"
+        and "Meanwhile your 1 trade is inside" in got["body"]
+    )
+
+
+def test_a_bought_idea_real_or_paper_is_not_suggested_again(world, client, monkeypatch):  # noqa: F811
+    ids = strategy_ids()[:1]
+    setup({"UP": ids, "BBB": ids, "CCC": ids}, hold=True)  # UP is held (real position in the world)
+    at(monkeypatch, "2026-11-09T19:00")
+    assert step(client)["symbol"] == "BBB"
+    position("BBB", paper=1)
+    assert step(client)["symbol"] == "CCC"
+    position("CCC", paper=0)
+    got = step(client)  # everything is bought: nothing new to place
+    assert got["kind"] == "hold" and got["body"] == "Your 3 trades are inside their plans."
+
+
+def test_ideas_from_switched_off_strategies_do_not_count(world, client, monkeypatch):  # noqa: F811
+    sid = strategy_ids()[0]
+    setup({"AAA": [sid]}, hold=False)
+    at(monkeypatch, "2026-11-09T19:00")
+    assert step(client)["kind"] == "place_order"
+    with db.tx() as c:
+        c.execute("UPDATE strategies SET enabled=0 WHERE id=?", (sid,))
+    frames.invalidate()
+    d = client.get("/api/home").json()
+    assert d["next_step"]["kind"] == "wait" and d["plan_cards"] == [] and d["plan_total"] == 0
+
+
+def test_hold_with_one_and_two_trades_and_wait_without_ideas(world, client, monkeypatch):  # noqa: F811
+    setup({})
+    at(monkeypatch, "2026-11-09T19:00")
+    got = step(client)
+    assert (got["kind"], got["title"], got["body"]) == (
+        "hold",
+        "Nothing to do today",
+        "Your 1 trade is inside its plan.",
+    )
+    position("ZZZ")
+    assert step(client)["body"] == "Your 2 trades are inside their plans."
+    setup({}, hold=False)
+    got = step(client)
+    assert got["kind"] == "wait" and got["title"] == "No ideas tonight"
+    assert (
+        got["body"]
+        == "Doing nothing is a fine trade. The next ideas are due Tue 10 Nov evening, about 18:00."
+    )
+    at(monkeypatch, "2026-11-13T19:00")  # Friday evening, build done for Friday
+    setup({}, built={**BUILT_MON, "day": "2026-11-13"}, hold=False)
+    assert "due Mon 16 Nov evening" in step(client)["body"]
+    at(monkeypatch, "2026-11-10T10:00")
+    assert step(client)["title"] == "No ideas today" and "tonight, about 18:00" in step(client)["body"]
+
+
+def test_home_shows_the_top_3_and_counts_them_all(world, client, monkeypatch):  # noqa: F811
+    ids = strategy_ids()[:1]
+    names = ["AAA", "BBB", "CCC", "DDD", "EEE"]
+    setup(dict.fromkeys(names, ids), hold=False)
+    at(monkeypatch, "2026-11-09T19:00")
+    d = client.get("/api/home").json()
+    assert [c["symbol"] for c in d["plan_cards"]] == ["AAA", "BBB", "CCC"] and d["plan_total"] == 5
