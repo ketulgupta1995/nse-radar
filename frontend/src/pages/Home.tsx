@@ -103,7 +103,7 @@ export function PlanCardView({ card, showChanges }: { card: PlanCard; showChange
           current={card.last_close}
           explain="The strategy's plan: sell if the price falls to the stop, aim for the target. The tall line is the latest price."
         />
-        {card.plan && <IdeaBuyActions symbol={card.symbol} plan={card.plan} strategyId={card.strategy_id} />}
+        {card.plan && <IdeaBuyActions symbol={card.symbol} plan={card.plan} strategyId={card.strategy_id} held={card.held ?? null} />}
         {showChanges && card.changed.length > 0 && (
           <p className="mb-0 mt-2 text-sm text-warning" data-testid="changed-line">
             Changed: {card.changed.join(", ")}

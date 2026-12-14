@@ -826,6 +826,8 @@ export interface PlanCard {
   strategy: string | null;
   /** The plan's strategy (its id), so a paper buy is credited to it. */
   strategy_id?: number | null;
+  /** An open position in this stock ("paper" when it is only practice ones). */
+  held?: "real" | "paper" | null;
   /** What changed overnight: "new announcement", "results date reached", "moved +4.0%", ... */
   changed: string[];
 }
@@ -1257,6 +1259,8 @@ export interface IdeaRow {
   /** The plan of the flagging strategy with the best record; a forming row's plan is built on its trigger. */
   plan: { entry: number; stop: number; target: number; rr: number | null } | null;
   best_strategy_id: number | null;
+  /** An open position in this stock ("paper" when it is only practice ones). */
+  held?: "real" | "paper" | null;
   sector: { name: string; rs_1m: number | null; rank: number | null; of: number | null } | null;
   regime_fit: boolean;
   leaders_rank: number | null;

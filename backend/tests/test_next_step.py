@@ -303,3 +303,16 @@ def test_ideas_too_dear_for_the_capital_are_named_not_hidden(world, client, monk
     got = step(client)
     assert got["kind"] == "wait" and got["title"] == "No idea fits your capital tonight"
     assert "1 idea was skipped (AAA): not even one share fits" in got["body"]
+
+
+def test_held_stocks_are_marked_on_home_and_ideas(world, client, monkeypatch):  # noqa: F811
+    setup(dict.fromkeys(["AAA", "BBB", "CCC"], strategy_ids()[:1]), hold=False)
+    at(monkeypatch, "2026-11-09T19:00")
+    position("AAA", paper=0)
+    position("BBB", paper=1)
+    cards = {c["symbol"]: c["held"] for c in client.get("/api/home").json()["plan_cards"]}
+    assert cards == {"AAA": "real", "BBB": "paper", "CCC": None}
+    rows = {r["symbol"]: r["held"] for r in client.get("/api/ideas").json()["rows"]}
+    assert (rows["AAA"], rows["BBB"], rows["CCC"]) == ("real", "paper", None)
+    position("BBB", paper=0)  # a real one next to the paper one: real wins
+    assert {c["symbol"]: c["held"] for c in client.get("/api/home").json()["plan_cards"]}["BBB"] == "real"

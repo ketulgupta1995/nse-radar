@@ -181,6 +181,7 @@ def home() -> dict:
         cards = plan_cards(c, snap, wrows)
         settings = _home_settings(c)
         sold = _sold_since(c, snap.get("as_of"))
+        holding = positions_api.held_kinds(c)
     counts = {k: 0 for k in summaries.STAGES}
     for s in stage.values():
         counts[s] += 1
@@ -190,5 +191,6 @@ def home() -> dict:
     ideas = _ideas(cards, snap, held)
     step = next_step.decide(timeutil.now(), open_positions, ideas, settings.get("evening_build"),
                             _sizer(settings), _atr_of, extra["data"]["last_trading_date"])  # fmt: skip
-    return {**snap, "watchlist_stages": counts, "unseen_alerts": unseen, "plan_cards": cards[:CARDS_MAX],
+    shown = [{**card, "held": holding.get(card["symbol"])} for card in cards[:CARDS_MAX]]
+    return {**snap, "watchlist_stages": counts, "unseen_alerts": unseen, "plan_cards": shown,
             "plan_total": len(cards), "next_step": step, **extra}  # fmt: skip

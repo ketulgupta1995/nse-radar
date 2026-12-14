@@ -11,6 +11,7 @@ from fastapi import APIRouter, Query
 
 from app import db
 from app.analytics import frames, summaries
+from app.api import positions
 
 router = APIRouter()
 
@@ -107,10 +108,11 @@ def ideas(
     with db.tx() as c:
         try:
             got = c.execute(sql, tuple(forming)).fetchall()
+            holding = positions.held_kinds(c)
         except (sqlite3.OperationalError, ValueError) as e:  # new code before the drain's migration
             if "no such table" not in str(e).lower():
                 raise
-            got = []
+            got, holding = [], {}
     out: dict[str, dict] = {}
     as_of: str | None = None
     for r in got:
@@ -125,4 +127,5 @@ def ideas(
         if sym not in seen:
             out[sym] = _forming(r, None, fits)
     rows = sorted((r for r in out.values() if _keep(r, style, min_agree, strategy)), key=_order)
+    rows = [{**r, "held": holding.get(r["symbol"])} for r in rows]
     return {"as_of": as_of or radar.get("as_of"), "rows": rows}

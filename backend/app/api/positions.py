@@ -313,6 +313,15 @@ class QuickBuy(BaseModel):
     paper: bool = False  # practice trade, no money at risk (SPEC §21)
 
 
+def held_kinds(c: sqlite3.Connection) -> dict[str, str]:
+    """Open positions by symbol: "real", or "paper" when every open position in it is a practice one.
+    Idea cards use it to say "You hold this" instead of offering a second buy."""
+    paper = "paper" if db.has_column(c, "positions", "paper") else "0"
+    sql = f"SELECT symbol, MIN({paper}) AS paper FROM positions WHERE status='open' GROUP BY symbol"
+    rows = c.execute(sql)
+    return {r["symbol"]: "paper" if r["paper"] else "real" for r in rows}
+
+
 def _insert(c: sqlite3.Connection, cols: dict[str, Any], paper: bool) -> int:
     """Insert one position; `paper` is written only once migration 026 has added the column."""
     if db.has_column(c, "positions", "paper"):

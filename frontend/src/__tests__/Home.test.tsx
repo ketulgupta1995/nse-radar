@@ -258,6 +258,19 @@ test("exit and wait steps show their sentence and no buy buttons", async () => {
   expect(within(screen.getByTestId("next-step")).queryByRole("link")).toBeNull();
 });
 
+test("a held stock's plan card says 'You hold this' and offers no second buy", async () => {
+  mockApi(home({ plan_cards: [card({ symbol: "AAA", held: "real" }), card({ symbol: "BBB", held: "paper" }), card({ symbol: "CCC" })] }));
+  page();
+  const aaa = within(await screen.findByTestId("plan-card-AAA"));
+  expect(aaa.getByText("You hold this")).toBeTruthy();
+  expect(aaa.queryByRole("button", { name: "Paper buy" })).toBeNull();
+  expect(aaa.getByRole("link", { name: "See it in My trades" }).getAttribute("href")).toBe("/trades");
+  const bbb = within(screen.getByTestId("plan-card-BBB"));
+  expect(bbb.getByText("You hold this (paper)")).toBeTruthy();
+  expect(bbb.queryByRole("link", { name: "Order slip" })).toBeNull();
+  expect(within(screen.getByTestId("plan-card-CCC")).getByRole("button", { name: "Paper buy" })).toBeTruthy();
+});
+
 test("the plan shows only what the server sends and says 'See all N in Ideas' when there are more", async () => {
   mockApi(home({ plan_total: 7, plan_cards: [card({ symbol: "AAA" }), card({ symbol: "BBB" }), card({ symbol: "CCC" })] }));
   page();
