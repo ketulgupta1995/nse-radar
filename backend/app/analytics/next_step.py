@@ -140,7 +140,7 @@ def order_step(
              "capped": sized.get("capped", False), "strategy_id": idea.get("strategy_id")}  # fmt: skip
     action = {"label": "Order slip", "to": slip_path(sym, plan)}
     return _step("place_order", f"{lead}: buy {sym}", f"{body} {note}" if note else body,
-                 action, sym, order=order, note=note)  # fmt: skip
+                 action, sym, order=order, note=note, card=idea.get("card"))  # fmt: skip
 
 
 def next_build_due(now: datetime) -> str:

@@ -183,6 +183,21 @@ def test_disabled_strategy_is_ignored(uni):
     assert _build(uni)["rows"]["A1"]["strategies"] == []
 
 
+def test_each_strategy_entry_carries_its_report_card(uni):
+    """N055: one card per strategy, built once per run and shared by every stock the strategy flags."""
+    brk, qual = _strategy("breakout"), _strategy("quality")
+    _fire(brk["id"], "A1", "A2")
+    _fire(qual["id"], "A1")
+    with db.tx() as c:
+        c.execute("UPDATE strategies SET enabled=0 WHERE id=?", (qual["id"],))  # switched off: no card shown
+    rows = _build(uni)["rows"]
+    a1, a2 = rows["A1"]["strategies"], rows["A2"]["strategies"]
+    assert [s["id"] for s in a1] == [brk["id"]]
+    assert a1[0]["card"] == a2[0]["card"]
+    assert a1[0]["card"] == {"verdict": None, "test": None, "live": {
+        "since": None, "closed": 0, "up": 0, "avg_excess_pct": None, "enough": False}}  # fmt: skip
+
+
 def test_job_writes_rows_home_and_changes(uni):
     assert registry.get("summaries_build").default_schedule["kind"] == "manual"  # evening build (§22.9)
     brk = _strategy("breakout")

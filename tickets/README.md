@@ -69,7 +69,7 @@ Status values: `todo` · `done` · `blocked` (add a reason).
 | N052 | One yardstick for judging strategies | N027, N050 | sonnet → opus review | todo |
 | N053 | Strategy search on the laptop | N052 | sonnet → opus review; first run Opus + owner | todo |
 | N054 | Verdicts and switching strategies on evidence | N053 | sonnet → opus review | todo |
-| N055 | Report card on ideas | N054 | sonnet → opus review | todo |
+| N055 | Report card on ideas | N054 | sonnet → opus review | done |
 | N056 | Home: one next step, top 3 ideas | N055 | sonnet → opus review | done |
 | N057 | Quieter alerts | N056 | sonnet → opus review | todo |
 | N058 | Paper buy in one tap and the order slip | N057 | sonnet → opus review | done |

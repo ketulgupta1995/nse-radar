@@ -542,6 +542,7 @@ export interface Strategy {
   count: number;
   last_signal?: string | null;
   record?: StrategyRecord | null;
+  card?: ReportCardData | null;
 }
 
 
@@ -826,6 +827,8 @@ export interface PlanCard {
   strategy: string | null;
   /** The plan's strategy (its id), so a paper buy is credited to it. */
   strategy_id?: number | null;
+  /** The plan's strategy's report card (§22.4). */
+  card?: ReportCardData | null;
   /** An open position in this stock ("paper" when it is only practice ones). */
   held?: "real" | "paper" | null;
   /** What changed overnight: "new announcement", "results date reached", "moved +4.0%", ... */
@@ -851,6 +854,8 @@ export interface NextStep {
   symbol: string | null;
   /** Only for place_order from an older build (holiday, NSE late): which day's prices the idea is from. */
   note?: string | null;
+  /** Only for place_order: the idea's strategy's report card (§22.4). */
+  card?: ReportCardData | null;
   /** Only for place_order: the order slip's numbers (same sizing, 20% cap). */
   order?: {
     qty: number;
@@ -1220,6 +1225,37 @@ export interface TrackBacktest {
   trades: number;
 }
 
+/** SPEC §22.4 report card (N055): what a strategy did in a backtest and what its live ideas have done since. */
+export interface ReportCardData {
+  /** Always null until N054 (verdicts) lands. */
+  verdict: "pass" | "watch" | "fail" | null;
+  /** null = not tested yet. `weekly` years were not kept apart from tuning; `final` (N054) were. */
+  test: {
+    kind: "weekly" | "final";
+    from: string;
+    to: string;
+    start_inr: number;
+    end_inr: number;
+    market_end_inr: number | null;
+    /** Percent, negative. */
+    max_drawdown: number | null;
+    trades: number;
+    win_rate: number | null;
+    profit_factor: number | null;
+  } | null;
+  live: {
+    /** Day of the strategy's first live (not replayed) idea; null when it has none. */
+    since: string | null;
+    closed: number;
+    /** Closed ideas that ended above their entry. */
+    up: number;
+    /** Average points ahead of (or behind) the Nifty 500 over closed ideas. */
+    avg_excess_pct: number | null;
+    /** closed >= 30 */
+    enough: boolean;
+  };
+}
+
 /** `GET /api/symbols/{sym}/summary` (SPEC §19.4, N039): the nightly row nested under `data`, plus live parts. */
 export interface SummaryStrategy {
   id: number;
@@ -1228,6 +1264,8 @@ export interface SummaryStrategy {
   /** null when there is too little price history to size the stop (ATR). */
   plan: { entry: number; stop: number; target: number; rr: number | null } | null;
   live: { n: number; win_rate: number | null };
+  /** Missing in a summary built before N055. */
+  card?: ReportCardData | null;
 }
 export interface SummaryData {
   last_close: number | null;
@@ -1255,7 +1293,9 @@ export interface IdeaRow {
   name: string;
   state: "flagged" | "forming";
   agree_count: number;
-  strategies: { id: number; name: string; style: StrategyStyle }[];
+  strategies: { id: number; name: string; style: StrategyStyle; card?: ReportCardData | null }[];
+  /** The report card of the best-record flagging strategy (the one whose plan is shown). */
+  card?: ReportCardData | null;
   /** The plan of the flagging strategy with the best record; a forming row's plan is built on its trigger. */
   plan: { entry: number; stop: number; target: number; rr: number | null } | null;
   best_strategy_id: number | null;

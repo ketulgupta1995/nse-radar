@@ -46,7 +46,7 @@ def test_groups_per_symbol_best_record_plan(client):
     top = r["rows"][0]
     assert top["agree_count"] == 2 and top["state"] == "flagged" and top["name"] == "N AAA"
     assert [s["id"] for s in top["strategies"]] == [1, 2]
-    assert set(top["strategies"][0]) == {"id", "name", "style"}
+    assert set(top["strategies"][0]) == {"id", "name", "style", "card"}
     assert top["plan"]["entry"] == 102.0  # the plan of the best-record strategy (id 2, 70%)
     assert top["live"] == {"n": 55, "win_rate": 53.6}
     assert top["sector"]["name"] == "Alpha" and top["regime_fit"] is True and top["leaders_rank"] == 5

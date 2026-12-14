@@ -9,6 +9,7 @@ import re
 
 from app import db, timeutil
 from app.backtest import walkforward
+from app.signals import report_card
 
 log = logging.getLogger(__name__)
 
@@ -145,6 +146,7 @@ def save_records() -> int:
         ids = [r["id"] for r in c.execute("SELECT id FROM strategies")]
         records = track_record(c, ids)
         db.set_setting(RECORDS_KEY, {"at": timeutil.now_iso(), "records": records}, c)
+        report_card.save(c, ids)  # the report cards (N055) refresh with the records
     return len(records)
 
 

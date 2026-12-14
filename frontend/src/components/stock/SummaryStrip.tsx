@@ -6,6 +6,7 @@ import type { SymbolSummary } from "@/api/types";
 import Explain from "@/components/Explain";
 import Num from "@/components/Num";
 import ResultsBadge from "@/components/ResultsBadge";
+import ReportCard from "@/components/strategies/ReportCard";
 import { Badge } from "@/components/ui/badge";
 import BuyDialog from "@/components/trades/BuyDialog";
 import { Button } from "@/components/ui/button";
@@ -119,6 +120,7 @@ export default function SummaryStrip({ symbol, onAsk, className }: Props) {
                           <Explain text="How this strategy's real signals have ended since tracking began. Under 20 trades is too few to trust." />
                         </span>
                       </div>
+                      <ReportCard card={s.card} className="text-xs" />
                       {s.plan ? (
                         <PlanBar
                           stop={s.plan.stop}

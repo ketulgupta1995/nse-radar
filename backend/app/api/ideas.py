@@ -41,9 +41,10 @@ def _flagged(sym: str, name: str | None, d: dict) -> dict:
     best = max(strats, key=_rate) if strats else None
     return {
         "symbol": sym, "name": name or sym, "state": "flagged", "agree_count": len(strats),
-        "strategies": [{"id": s["id"], "name": s["name"], "style": s["style"]} for s in strats],
+        "strategies": [{"id": s["id"], "name": s["name"], "style": s["style"], "card": s.get("card")}
+                      for s in strats],
         "plan": best.get("plan") if best else None,
-        "best_strategy_id": best["id"] if best else None,
+        "best_strategy_id": best["id"] if best else None, "card": best.get("card") if best else None,
         "sector": d.get("sector"), "regime_fit": bool(d.get("regime_fit")),
         "leaders_rank": d.get("leaders_rank"), "live": _combined(strats),
         "last_close": d.get("last_close"), "change_pct": d.get("change_pct"),
@@ -60,7 +61,7 @@ def _forming(r: dict, d: dict | None, fits: bool) -> dict:
         "entry": entry, "stop": stop, "target": target, "rr": rr}  # fmt: skip
     return {
         "symbol": r["symbol"], "name": r.get("name") or r["symbol"], "state": "forming",
-        "agree_count": 0, "strategies": [], "plan": plan, "best_strategy_id": None,
+        "agree_count": 0, "strategies": [], "plan": plan, "best_strategy_id": None, "card": None,
         "sector": d.get("sector"), "regime_fit": fits,
         "leaders_rank": d.get("leaders_rank"), "live": {"n": 0, "win_rate": None},
         "last_close": r.get("close"), "change_pct": d.get("change_pct"),

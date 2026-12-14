@@ -1,4 +1,4 @@
-export type NumKind = "pct" | "inr" | "cr" | "plain";
+export type NumKind = "pct" | "inr" | "cr" | "lakh" | "plain";
 
 export function formatNum(value: number | null | undefined, kind: NumKind, digits?: number): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
@@ -16,6 +16,15 @@ export function formatNum(value: number | null | undefined, kind: NumKind, digit
         maximumFractionDigits: digits ?? 0,
       });
       return `${value < 0 ? "-" : ""}₹${s} Cr`;
+    }
+    case "lakh": {
+      // Rupees the way people say them: ₹90,000, ₹2.4 lakh, ₹1.2 crore.
+      const a = Math.abs(value);
+      const sign = value < 0 ? "-" : "";
+      const fmt = (v: number) => v.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: digits ?? 2 });
+      if (a >= 1e7) return `${sign}₹${fmt(a / 1e7)} crore`;
+      if (a >= 1e5) return `${sign}₹${fmt(a / 1e5)} lakh`;
+      return `${sign}₹${a.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
     }
     case "pct": {
       const d = digits ?? 1;

@@ -7,6 +7,7 @@ import Explain from "../components/Explain";
 import FirstRunPanel from "../components/FirstRunPanel";
 import { notifyStatusChanged } from "../components/StatusIndicator";
 import { MarketSentence, NextStepCard } from "@/components/home/NextStepCard";
+import ReportCard from "@/components/strategies/ReportCard";
 import { StockLink, usePeek } from "@/components/stock/peek";
 import IdeaBuyActions from "@/components/trades/PaperBuy";
 import { Badge } from "@/components/ui/badge";
@@ -103,6 +104,7 @@ export function PlanCardView({ card, showChanges }: { card: PlanCard; showChange
           current={card.last_close}
           explain="The strategy's plan: sell if the price falls to the stop, aim for the target. The tall line is the latest price."
         />
+        <ReportCard card={card.card} compact className="mb-2" />
         {card.plan && <IdeaBuyActions symbol={card.symbol} plan={card.plan} strategyId={card.strategy_id} held={card.held ?? null} />}
         {showChanges && card.changed.length > 0 && (
           <p className="mb-0 mt-2 text-sm text-warning" data-testid="changed-line">

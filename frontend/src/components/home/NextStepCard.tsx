@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { DashboardSince, NextStep, Regime } from "../../api/types";
 import Explain from "../Explain";
 import Num, { formatNum } from "../Num";
+import ReportCard from "@/components/strategies/ReportCard";
 import { StockLink } from "@/components/stock/peek";
 import IdeaBuyActions from "@/components/trades/PaperBuy";
 import { Button } from "@/components/ui/button";
@@ -109,6 +110,7 @@ export function NextStepCard({ step, since, loading }: { step: NextStep | undefi
       </p>
       <h2 className="m-0 mt-1 font-display text-2xl">{step.title}</h2>
       {step.order ? <OrderLine order={step.order} /> : <p className="m-0 mt-1 break-words">{step.body}</p>}
+      {step.kind === "place_order" && <ReportCard card={step.card} className="mt-2" />}
       {step.order && step.note && (
         <p className="m-0 mt-1 break-words text-sm text-warning" data-testid="order-note">{step.note}</p>
       )}

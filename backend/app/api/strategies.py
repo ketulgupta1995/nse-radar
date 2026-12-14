@@ -12,7 +12,7 @@ from app.analytics import rules, strategies
 from app.api import signals as signals_api
 from app.backtest.engine import BacktestConfig
 from app.jobs import runner
-from app.signals import track
+from app.signals import report_card, track
 
 router = APIRouter()
 
@@ -49,6 +49,7 @@ def _strategy(
     count: int = 0,
     record: dict | None = None,
     last_signal: str | None = None,
+    card: dict | None = None,
 ) -> dict:
     rule = json.loads(row["entry_rule"])
     return {
@@ -67,6 +68,7 @@ def _strategy(
         "last_run_as_of": last_run,  # "as of" date of the latest run
         "count": count,  # stocks matching in the latest run
         "last_signal": last_signal,  # newest logged or replayed signal day
+        "card": card,  # §22.4 report card {verdict, test, live}
         "record": record,  # §19.2 {live, bt12, bt4y, wf}, precomputed by the jobs; None before the first run
     }
 
@@ -89,7 +91,8 @@ def _full(c: sqlite3.Connection, strategy_id: int) -> dict:
     ).fetchone()
     record = track.load_records(c).get(str(strategy_id))
     sig = _last_signals(c, strategy_id).get(strategy_id)
-    return _strategy(row, _latest(last, strategies.last_runs(c).get(str(strategy_id))), n, record, sig)
+    card = report_card.build(c, [strategy_id])[strategy_id]  # fresh: one strategy, two small reads
+    return _strategy(row, _latest(last, strategies.last_runs(c).get(str(strategy_id))), n, record, sig, card)
 
 
 def _last_signals(c: sqlite3.Connection, strategy_id: int | None = None) -> dict[int, str]:
@@ -133,6 +136,7 @@ def list_strategies() -> list[dict]:
         ran = strategies.last_runs(c)
         records = track.load_records(c)
         signals_last = _last_signals(c)
+        cards = report_card.load(c, [r["id"] for r in rows])  # the stored cards: no equity blobs read here
     out = []
     for r in rows:
         last, n = stats.get(r["id"], (None, 0))
@@ -143,6 +147,7 @@ def list_strategies() -> list[dict]:
                 n,
                 records.get(str(r["id"])),
                 signals_last.get(r["id"]),
+                cards.get(r["id"]),
             )
         )
     return out
@@ -150,6 +155,12 @@ def list_strategies() -> list[dict]:
 
 def _slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "strategy"
+
+
+@router.get("/strategies/{strategy_id}")
+def get_strategy(strategy_id: int) -> dict:
+    with db.tx() as c:
+        return _full(c, strategy_id)
 
 
 @router.post("/strategies")

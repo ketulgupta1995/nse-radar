@@ -5,6 +5,7 @@ import { ApiError, api } from "../api/client";
 import type { BacktestListItem, ExitDefInfo, Signal, Strategy, StrategySignals } from "../api/types";
 import Explain from "../components/Explain";
 import Num from "../components/Num";
+import ReportCard from "../components/strategies/ReportCard";
 import { StrategySwitches } from "../components/strategies/StrategySwitches";
 import { StockLink } from "@/components/stock/peek";
 import { Badge } from "@/components/ui/badge";
@@ -179,7 +180,12 @@ export default function StrategyDetail() {
         </div>
       </Card>
       <Card className="flex flex-col gap-2">
-        <h2 className="m-0 text-base font-semibold">Track record</h2>
+        <h2 className="m-0 text-base font-semibold">
+          Report card
+          <Explain text="Two lines to judge this strategy by: what it did in a backtest (past prices) and what its real ideas have done since it went live. The live line is the one to trust more, once it has 30 closed ideas." />
+        </h2>
+        <ReportCard card={s.card} />
+        <h2 className="m-0 mt-2 text-base font-semibold">Track record</h2>
         <TrackRecord live={s.record?.live} bt12={s.record?.bt12} bt4y={s.record?.bt4y} />
         {wf ? (
           <p className="m-0 text-sm text-muted-foreground">

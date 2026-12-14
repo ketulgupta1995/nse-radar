@@ -15,7 +15,7 @@ import pandas as pd
 from app import db, timeutil
 from app.analytics import calendar, frames, indicators, sectors
 from app.signals import log as signal_log
-from app.signals import track
+from app.signals import report_card, track
 
 HOME_KEY = (
     "home_snapshot"  # internal setting: {at, regime, plan, leaders, laggards, sectors, changed_overnight}
@@ -140,8 +140,10 @@ def _read(conn, symbols: list[str]) -> dict:
     previous = {
         r["symbol"]: json.loads(r["data"]) for r in conn.execute("SELECT symbol, data FROM symbol_summary")
     }
+    on = [r["id"] for r in conn.execute("SELECT id FROM strategies WHERE enabled=1")]
+    cards = report_card.build(conn, on)  # one card per strategy, shared by every stock it flags
     return {
-        "firing": firing, "broker": broker, "previous": previous,
+        "firing": firing, "broker": broker, "previous": previous, "cards": cards,
         "results": calendar.next_results(conn, symbols),
         "records": track.load_records(conn),
         "fallback": (
@@ -235,7 +237,8 @@ def build(symbols: list[str], names: dict[str, str | None], ctx=None) -> dict:
             rec = (inp["records"].get(str(f["id"])) or {}).get("live") or {}
             plan = _plan(frame, bench, json.loads(f["exits"]), inp["fallback"]) if len(frame) else None
             strategies.append({"id": f["id"], "name": f["name"], "style": f["style"], "plan": plan,
-                               "live": {"n": rec.get("n", 0), "win_rate": rec.get("win_rate")}})  # fmt: skip
+                               "live": {"n": rec.get("n", 0), "win_rate": rec.get("win_rate")},
+                               "card": inp["cards"].get(f["id"])})  # fmt: skip
         sector_name = sectors.group_of(sym, classes)[0]
         rows[sym] = {
             "last_close": _r(close), "change_pct": change,

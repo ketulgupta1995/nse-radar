@@ -5,6 +5,7 @@ import type { IdeaRow, IdeasList, StrategyStyle } from "@/api/types";
 import Explain from "@/components/Explain";
 import Num from "@/components/Num";
 import IdeasHistory from "@/components/ideas/IdeasHistory";
+import ReportCard from "@/components/strategies/ReportCard";
 import { StockLink, usePeek } from "@/components/stock/peek";
 import IdeaBuyActions from "@/components/trades/PaperBuy";
 import { Badge } from "@/components/ui/badge";
@@ -41,6 +42,7 @@ const HELP = {
   plan: "Stop (red, left) is where the idea is wrong, target (green, right) is the profit goal. The tall line is today's price. The plan comes from the flagging strategy with the best record.",
   sector: "The stock's sector and where it ranks on 1-month strength against the other sectors (1 is strongest).",
   record: "How the flagging strategies' real signals have ended so far, all together. Under 20 trades is too few to trust.",
+  card: "What the best-record flagging strategy did in its latest backtest and what its live ideas have done since it went live. Tap the ⓘ for the full card.",
   fit: "Whether the market's mood today (trending, choppy or falling) suits at least one of these strategies' styles.",
 };
 
@@ -205,6 +207,13 @@ function Flagged() {
         accessorFn: (r) => r.live.win_rate ?? -1,
         meta: { label: "Record" },
         cell: ({ row }) => <Record row={row.original} />,
+      },
+      {
+        id: "card",
+        header: H("Report card", HELP.card),
+        enableSorting: false,
+        meta: { label: "Report card" },
+        cell: ({ row }) => <ReportCard card={row.original.card} compact className="min-w-40 py-1" />,
       },
       {
         id: "fit",

@@ -81,7 +81,7 @@ def _card(sym: str, data: dict, name: str | None, starred: bool, on_list: bool, 
         "change_pct": data.get("change_pct"), "sector": (data.get("sector") or {}).get("name"),
         "regime_fit": bool(data.get("regime_fit")), "plan": strat["plan"] if strat else None,
         "strategy": strat["name"] if strat else None, "strategy_id": strat.get("id") if strat else None,
-        "changed": why,
+        "card": strat.get("card") if strat else None, "changed": why,
     }  # fmt: skip
 
 
@@ -139,7 +139,8 @@ def _ideas(cards: list[dict], snap: dict, held: set[str]) -> list[dict]:
     order = {s: i for i, s in enumerate(snap.get("plan", []))}
     found = [c for c in cards if c["agree_count"] > 0 and c["plan"] and c["symbol"] not in held]
     found.sort(key=lambda c: (-c["agree_count"], order.get(c["symbol"], len(order))))
-    return [{"symbol": c["symbol"], "plan": c["plan"], "strategy_id": c["strategy_id"]} for c in found]
+    return [{"symbol": c["symbol"], "plan": c["plan"], "strategy_id": c["strategy_id"], "card": c["card"]}
+            for c in found]
 
 
 HOME_SETTINGS = ("capital_inr", "risk_per_trade_pct", "evening_build")
